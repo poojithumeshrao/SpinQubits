@@ -3,141 +3,125 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Spin–Valley Lindblad &amp; Elzerman Studio</title>
+  <title>Spin–Valley Multi-Layer Qubit Studio</title>
   <script src="/plotly.min.js"></script>
   <style>
     :root {
-      --bg: #0b1120;
-      --panel: #111827;
-      --border: #1e293b;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --purple: #a78bfa;
-      --amber: #fb923c;
-      --green: #34d399;
-      --red: #f87171;
+      --bg: #0b1120; --panel: #111827; --border: #1e293b;
+      --text: #e2e8f0; --muted: #94a3b8;
+      --cyan: #22d3ee; --blue: #38bdf8; --purple: #a78bfa;
+      --amber: #fb923c; --green: #34d399; --red: #f87171;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: Inter, system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      height: 100vh;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-      overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 12.5px;
+      height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; overflow: hidden;
     }
     header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 8px 14px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
     }
-    .brand { display: flex; align-items: baseline; gap: 8px; }
-    .brand h1 { font-size: 15px; font-weight: 700; }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand h1 { font-size: 14.5px; font-weight: 700; }
     .badge {
-      font-size: 10.5px; color: var(--accent); background: #0c2638;
-      padding: 2px 7px; border-radius: 99px; border: 1px solid #0369a1;
+      font-size: 10.5px; padding: 2px 7px; border-radius: 99px;
+      background: #0c2638; color: var(--blue); border: 1px solid #0369a1;
     }
-    .badge.ok { color: var(--green); background: #062b1f; border-color: #047857; }
-    .badge.warn { color: var(--amber); background: #331c06; border-color: #b45309; }
-    .stats { display: flex; gap: 11px; flex-wrap: wrap; font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--muted); }
+    .badge.ok { background: #062b1f; color: var(--green); border-color: #047857; }
+    .badge.warn { background: #331c06; color: var(--amber); border-color: #b45309; }
+    .badge.empty { background: #1e293b; color: var(--muted); border-color: #475569; }
+    .stats { display: flex; gap: 10px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
     .stats b { color: var(--text); font-weight: 600; }
-    .actions { display: flex; gap: 6px; }
+
+    .pulse-bar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 6px 14px; background: #0d1526; border-bottom: 1px solid var(--border);
+    }
+    .pulse-bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+    .pulse-bar .status-txt { margin-left: auto; font-size: 11px; color: var(--cyan); font-weight: 500; }
     button {
       background: #1e293b; color: var(--text); border: 1px solid #334155;
-      border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
     }
     button:hover { background: #334155; }
-    button.primary { background: #0284c7; border-color: #0369a1; }
-    button.elz { background: #059669; border-color: #047857; }
-    button.qt { background: #7c3aed; border-color: #6d28d9; }
+    button.load { background: #0e7490; border-color: #0891b2; }
+    button.unload { background: #475569; border-color: #64748b; }
+    button.edsr { background: #6d28d9; border-color: #7c3aed; }
+    button.ro { background: #047857; border-color: #059669; }
+    button.exp { background: #0369a1; border-color: #0284c7; }
+    button.tab { background: transparent; border: none; color: var(--muted); padding: 2px 8px; border-radius: 4px; }
+    button.tab.active { background: #1e293b; color: var(--text); }
 
     main {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      grid-template-rows: 1.45fr 1fr;
-      gap: 8px;
-      padding: 8px;
-      min-height: 0;
+      display: grid; grid-template-columns: 1.45fr 1fr; grid-template-rows: 1.45fr 1fr;
+      gap: 8px; padding: 8px; min-height: 0;
     }
     .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      min-height: 0; min-width: 0; overflow: hidden;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
     }
     .card-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 5px 10px; font-size: 11.5px; font-weight: 600;
-      color: var(--muted); border-bottom: 1px solid var(--border); flex-shrink: 0;
+      padding: 4px 10px; font-size: 11px; font-weight: 600; color: var(--muted);
+      border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 6px;
     }
-    .card-head button { padding: 2px 7px; font-size: 10.5px; }
+    .card-head button { padding: 2px 6px; font-size: 10.5px; }
     .plot { flex: 1; min-height: 0; width: 100%; }
     .right-stack { display: grid; grid-template-rows: 1.2fr 0.8fr; gap: 8px; min-height: 0; }
-    .bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1.35fr 0.85fr 1fr; gap: 8px; min-height: 0; }
+    .bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1.2fr 1.2fr; gap: 8px; min-height: 0; }
 
     footer {
-      background: var(--panel);
-      border-top: 1px solid var(--border);
-      padding: 7px 12px;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr) auto;
-      gap: 14px;
-      align-items: center;
+      background: var(--panel); border-top: 1px solid var(--border);
+      padding: 6px 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
     }
-    .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
-    .slider-row {
-      display: grid; grid-template-columns: 88px 1fr 56px;
-      align-items: center; gap: 6px; font-size: 11px;
-    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 3px; }
+    .ctrl-title { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-bottom: 1px; }
+    .slider-row { display: grid; grid-template-columns: 82px 1fr 50px; align-items: center; gap: 5px; font-size: 10.5px; }
     .slider-row label { color: var(--muted); white-space: nowrap; }
-    .slider-row input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .slider-row input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
     .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
-    .flags {
-      display: flex; flex-direction: column; gap: 5px; font-size: 11.5px;
-      padding-left: 10px; border-left: 1px solid var(--border);
-    }
-    .flags label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
-    .flags input { accent-color: var(--accent); }
-    .fid-box { font-size: 10.5px; color: var(--green); font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <h1>Spin–Valley Lindblad Studio</h1>
-      <span class="badge">5-Level QuTiP + Reservoir</span>
-      <span class="badge ok" id="elzStatus">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
+      <h1>Multi-Layer Spin–Valley Studio</h1>
+      <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
+      <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
     </div>
     <div class="stats">
-      <div>E<sub>Z</sub>: <b id="st_ez">50.4</b> µeV</div>
-      <div>f<sub>L1</sub>: <b id="st_fl1">12.16</b> GHz</div>
-      <div>f<sub>Rabi</sub>: <b id="st_fr">6.97</b> MHz</div>
+      <div>P(|0⟩): <b id="st_p0">1.00</b></div>
+      <div>P(|↓⟩): <b id="st_pdn" style="color:var(--blue)">0.00</b></div>
+      <div>P(|↑⟩): <b id="st_pup" style="color:var(--purple)">0.00</b></div>
+      <div>E<sub>Z</sub>: <b id="st_ez">47.5</b> µeV</div>
+      <div>f<sub>L1</sub>: <b id="st_fl1">11.49</b> GHz</div>
+      <div>f<sub>Rabi</sub>: <b id="st_fr">0.0</b> MHz</div>
       <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
-      <div>P(↑)<sub>EDSR</sub>: <b id="st_up" style="color:var(--purple)">0.00</b></div>
-      <div>dB<sub>x</sub>/dx: <b id="st_grad">-1.28</b> mT/nm</div>
-    </div>
-    <div class="actions">
-      <button id="btnSeq" class="primary">▶ Run Sequence</button>
-      <button id="btnShot" class="elz">Single Shot</button>
-      <button id="btnFid" class="qt">200-Shot Fidelity</button>
     </div>
   </header>
+
+  <div class="pulse-bar">
+    <button class="load"   onclick="sendPulse('load_sel')">Load Pulse (|↓⟩)</button>
+    <button class="load"   onclick="sendPulse('load_deep')">Deep Load (mix)</button>
+    <button class="unload" onclick="sendPulse('unload')">Unload → Reservoir</button>
+    <button class="edsr"   onclick="sendPulse('edsr')">EDSR Pulse</button>
+    <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
+    <button                onclick="sendPulse('full')">Full Sequence</button>
+    <button                onclick="sendPulse('empty')">Reset Empty</button>
+    <div class="sep"></div>
+    <button class="exp" onclick="runRabi()">Run Rabi</button>
+    <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
+    <button class="exp" onclick="runFidelity()">200-Shot Fidelity</button>
+    <span class="status-txt" id="animStatus">Dot 1 starts empty — click Load Pulse to bring an electron in from the reservoir.</span>
+  </div>
 
   <main>
     <section class="card">
       <div class="card-head">
-        <span>3D Device · Reservoir (x&lt;-220) · B<sub>RES</sub> Barrier · Potential U(x,y) · Dot 1 State</span>
+        <span>3D Overlapping Gate Stack (L1/L2/L3) · Reservoir · Potential U(x,y) · Electron Flow</span>
         <div style="display:flex;gap:4px">
-          <button onclick="setCam('3d')">3D View</button>
+          <button onclick="setCam('3d')">3D</button>
           <button onclick="setCam('xz')">Side (x–z)</button>
           <button onclick="setCam('xy')">Top (x–y)</button>
         </div>
@@ -147,7 +131,7 @@
 
     <div class="right-stack">
       <section class="card">
-        <div class="card-head"><span id="lvlHead">Elzerman Energy Ladder vs Reservoir Fermi Sea f(E)</span></div>
+        <div class="card-head"><span id="lvlHead">Energy Ladder vs Reservoir Fermi Sea f(E)</span></div>
         <div id="plotLvl" class="plot"></div>
       </section>
       <section class="card">
@@ -158,73 +142,81 @@
 
     <div class="bottom-row">
       <section class="card">
-        <div class="card-head"><span id="seqHead">5-Level Lindblad Populations: LOAD → EDSR → READOUT</span></div>
-        <div id="plotSeq" class="plot"></div>
-      </section>
-      <section class="card">
-        <div class="card-head"><span>Pulse Shape: Dot Level μ₁(t) − E<sub>F</sub></span></div>
-        <div id="plotPulse" class="plot"></div>
+        <div class="card-head"><span>5-Level Lindblad Pulse History: P(|0⟩ empty), P(|↓⟩), P(|↑⟩), P(v+)</span></div>
+        <div id="plotHist" class="plot"></div>
       </section>
       <section class="card">
         <div class="card-head">
-          <span id="elzHead">Single-Shot Elzerman Blip</span>
-          <span class="fid-box" id="fidBox"></span>
+          <div style="display:flex;gap:4px">
+            <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman Shot</button>
+            <button class="tab"        id="tabRabi" onclick="switchTab('rabi')">Rabi</button>
+            <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spectroscopy</button>
+          </div>
+          <span id="expNote" style="color:var(--green);font-size:10.5px"></span>
         </div>
-        <div id="plotElz" class="plot"></div>
+        <div id="plotExp" class="plot"></div>
       </section>
     </div>
   </main>
 
   <footer>
-    <div class="ctrl-group" id="grpRes"></div>
-    <div class="ctrl-group" id="grpQubit"></div>
-    <div class="ctrl-group" id="grpDecoh"></div>
-    <div class="ctrl-group" id="grpEdsr"></div>
-    <div class="flags">
-      <label><input type="checkbox" id="chkEdsr" checked> EDSR Pulse (Stage 2)</label>
-      <div style="font-size:10.5px;color:var(--muted)" id="seqSummary">INIT 40 µs · EDSR 72 ns · RO 50 µs</div>
-      <div style="font-size:10.5px;color:var(--muted)" id="resHint">Open B_RES for fast blips</div>
-    </div>
+    <div class="ctrl-group" id="grpRes"><div class="ctrl-title">Reservoir &amp; Barriers</div></div>
+    <div class="ctrl-group" id="grpDots"><div class="ctrl-title">Plungers &amp; 2DEG</div></div>
+    <div class="ctrl-group" id="grpPhys"><div class="ctrl-title">Field, Temp &amp; Decoherence</div></div>
+    <div class="ctrl-group" id="grpEdsr"><div class="ctrl-title">EDSR Microwave Drive</div></div>
   </footer>
 
 <script>
 const ENERGY_SCALE = 0.22;
-const DARK_LAYOUT = {
+const DARK = {
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "#0f172a",
   font: { color: "#cbd5e1", size: 10 },
-  margin: { l: 44, r: 12, t: 8, b: 30 },
+  margin: { l: 46, r: 14, t: 10, b: 32 },
 };
 
 const SLIDERS = [
-  { grp: "grpRes",   id: "v_bres",      label: "B_RES (V)",    min: -0.50, max: -0.04, step: 0.01, fmt: 2 },
-  { grp: "grpRes",   id: "mu_read_uEV", label: "μ₁ RO (µeV)",  min: -70.0, max:  70.0, step: 2.0,  fmt: 0 },
-  { grp: "grpRes",   id: "T_e_mK",      label: "T_e (mK)",     min:  20.0, max: 300.0, step: 5.0,  fmt: 0 },
+  { grp: "grpRes",  id: "ACC_RES",     label: "ACC_RES (V)", min:  0.00, max: 0.35, step: 0.01, fmt: 2 },
+  { grp: "grpRes",  id: "B_RES",       label: "B_RES (V)",   min: -0.50, max:-0.04, step: 0.01, fmt: 2 },
+  { grp: "grpRes",  id: "BM",          label: "BM (V)",      min: -0.50, max: 0.20, step: 0.01, fmt: 2 },
+  { grp: "grpRes",  id: "ISO",         label: "ISO (V)",     min: -0.75, max: 0.00, step: 0.02, fmt: 2 },
 
-  { grp: "grpQubit", id: "B0_T",        label: "B0 (T)",       min: -0.60, max:  0.60, step: 0.02, fmt: 2 },
-  { grp: "grpQubit", id: "E_v_uEV",     label: "E_v (µeV)",    min:  40.0, max: 350.0, step: 10.0, fmt: 0 },
-  { grp: "grpQubit", id: "E_F_3d",      label: "3D E_F (meV)", min: -25.0, max:  15.0, step: 1.0,  fmt: 0 },
+  { grp: "grpDots", id: "P2",          label: "P2 (V)",      min:  0.20, max: 1.10, step: 0.02, fmt: 2 },
+  { grp: "grpDots", id: "P_SET",       label: "P_SET (V)",   min:  0.20, max: 1.20, step: 0.02, fmt: 2 },
+  { grp: "grpDots", id: "E_F_3d",      label: "3D E_F (meV)",min: -40.0, max: 20.0, step: 1.0,  fmt: 0 },
+  { grp: "grpDots", id: "mu_read_uEV", label: "μ₁ RO (µeV)", min: -70.0, max: 70.0, step: 2.0,  fmt: 0 },
 
-  { grp: "grpDecoh", id: "T1_us",       label: "T1 (µs)",      min:   5.0, max: 300.0, step: 5.0,  fmt: 0 },
-  { grp: "grpDecoh", id: "T2_star_us",  label: "T2* (µs)",     min:   0.1, max:  10.0, step: 0.1,  fmt: 1 },
-  { grp: "grpDecoh", id: "noise_MHz",   label: "1/f σ (MHz)",  min:   0.0, max:   2.5, step: 0.05, fmt: 2 },
+  { grp: "grpPhys", id: "B0_T",        label: "B0 (T)",      min: -0.60, max: 0.60, step: 0.02, fmt: 2 },
+  { grp: "grpPhys", id: "T_e_mK",      label: "T_e (mK)",    min:  20.0, max: 300., step: 5.0,  fmt: 0 },
+  { grp: "grpPhys", id: "T1_us",       label: "T1 (µs)",     min:   5.0, max: 300., step: 5.0,  fmt: 0 },
+  { grp: "grpPhys", id: "T2_star_us",  label: "T2* (µs)",    min:   0.1, max: 10.0, step: 0.1,  fmt: 1 },
 
-  { grp: "grpEdsr",  id: "V_mw_mV",     label: "EDSR (mV)",    min:   0.0, max:  40.0, step: 1.0,  fmt: 0 },
-  { grp: "grpEdsr",  id: "edsr_dur_ns", label: "Pulse (ns)",   min:   5.0, max: 300.0, step: 1.0,  fmt: 0 },
-  { grp: "grpEdsr",  id: "df_MHz",      label: "Δf (MHz)",     min: -15.0, max:  15.0, step: 0.2,  fmt: 1 },
+  { grp: "grpEdsr", id: "V_mw_mV",     label: "EDSR (mV)",   min:   0.0, max: 80.0, step: 1.0,  fmt: 0 },
+  { grp: "grpEdsr", id: "edsr_dur_ns", label: "Pulse (ns)",  min:   5.0, max: 500., step: 5.0,  fmt: 0 },
+  { grp: "grpEdsr", id: "df_MHz",      label: "Δf (MHz)",    min: -25.0, max: 25.0, step: 0.5,  fmt: 1 },
+  { grp: "grpEdsr", id: "E_v_uEV",     label: "E_v (µeV)",   min:  40.0, max: 350., step: 10.0, fmt: 0 },
 ];
+
+const ROLE_META = {
+  reservoir:   { label: "L1 Reservoir Accum (ACC_RES)", color: "#06b6d4", opacity: 0.62 },
+  screening:   { label: "L1 Screening Gates (SCR)",     color: "#475569", opacity: 0.50 },
+  res_barrier: { label: "L2 Reservoir Barrier (B_RES)", color: "#f59e0b", opacity: 0.78 },
+  barrier:     { label: "L2 Barrier Gates (BM/BR/SET)", color: "#ef4444", opacity: 0.68 },
+  isolation:   { label: "L2 Isolation Gate (ISO)",      color: "#b91c1c", opacity: 0.72 },
+  plunger:     { label: "L3 Plunger Gates (P1/P2/SET)", color: "#2563eb", opacity: 0.62 },
+};
 
 const cams = {
   "3d": { eye: { x: -1.25, y: -1.55, z: 0.85 }, up: { x: 0, y: 0, z: 1 } },
-  "xz": { eye: { x:  0.00, y: -2.40, z: 0.10 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.40, z: 0.12 }, up: { x: 0, y: 0, z: 1 } },
   "xy": { eye: { x:  0.00, y: -0.01, z: 2.35 }, up: { x: 0, y: 1, z: 0 } },
 };
 
 let meta = null;
-let gateTraceIdx = [];
-let dotSphereIdx = -1;
-let animTimer = null;
-let debounceTimer = null;
+let electronIdx = -1;
+let activeTab = "elz";
+let lastShot = null, lastRabi = null, lastSpec = null;
+let animTimer = null, debounceTimer = null;
 
 function uToZ(U, z2deg) {
   return U.map(r => r.map(v => z2deg + ENERGY_SCALE * Math.max(-120, Math.min(180, v))));
@@ -232,51 +224,43 @@ function uToZ(U, z2deg) {
 function clip2d(M, lo, hi) {
   return M.map(r => r.map(v => Math.max(lo, Math.min(hi, v))));
 }
-function boxMesh(cx, cy, cz, lx, ly, lz, color, opacity, name, showlegend=false) {
-  const x0=cx-lx/2, x1=cx+lx/2, y0=cy-ly/2, y1=cy+ly/2, z0=cz-lz/2, z1=cz+lz/2;
+function boxMesh(x0, x1, y0, y1, z0, z1, color, opacity, name, showlegend=false, legendgroup="") {
   return {
     type: "mesh3d",
     x: [x0,x1,x1,x0,x0,x1,x1,x0], y: [y0,y0,y1,y1,y0,y0,y1,y1], z: [z0,z0,z0,z0,z1,z1,z1,z1],
     i: [7,0,0,0,4,4,6,6,4,0,3,2], j: [3,4,1,2,5,6,5,2,0,1,6,3], k: [0,7,2,3,6,7,1,1,5,5,7,6],
-    color, opacity, name, flatshading: true, showlegend, hoverinfo: "name",
+    color, opacity, name, flatshading: true, showlegend, legendgroup, hoverinfo: "name",
   };
 }
 
-function buildControls(params) {
+function buildSliders(params) {
   for (const s of SLIDERS) {
-    const row = document.createElement("div");
-    row.className = "slider-row";
+    const row = document.createElement("div"); row.className = "slider-row";
     const lbl = document.createElement("label"); lbl.textContent = s.label;
     const inp = document.createElement("input");
     inp.type = "range"; inp.id = `sl_${s.id}`;
     inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = params[s.id];
-    const val = document.createElement("span");
-    val.className = "val"; val.id = `val_${s.id}`;
+    const val = document.createElement("span"); val.className = "val"; val.id = `val_${s.id}`;
     val.textContent = Number(params[s.id]).toFixed(s.fmt);
     inp.addEventListener("input", () => {
       val.textContent = Number(inp.value).toFixed(s.fmt);
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(refreshSequence, 130);
+      debounceTimer = setTimeout(syncParams, 130);
     });
     row.append(lbl, inp, val);
     document.getElementById(s.grp).appendChild(row);
   }
-  document.getElementById("chkEdsr").checked = params.edsr_on;
-  document.getElementById("chkEdsr").addEventListener("change", refreshSequence);
 }
-
 function readParams() {
   const p = {};
   for (const s of SLIDERS) p[s.id] = Number(document.getElementById(`sl_${s.id}`).value);
-  p.edsr_on = document.getElementById("chkEdsr").checked;
   return p;
 }
 
 function puddleData(st) {
-  const z2deg = meta.z_2deg;
-  const ef = st.params.E_F_3d;
-  const zU = uToZ(st.scene_3d.U_xy, z2deg);
-  const zEf = z2deg + ENERGY_SCALE * Math.max(-120, Math.min(180, ef));
+  const z2 = meta.z_2deg, ef = st.params.E_F_3d;
+  const zU = uToZ(st.scene_3d.U_xy, z2);
+  const zEf = z2 + ENERGY_SCALE * Math.max(-120, Math.min(180, ef));
   const zPud = st.scene_3d.U_xy.map(r => r.map(u => (u < ef ? zEf - 0.6 : null)));
   const nPud = st.scene_3d.U_xy.map((r, j) => r.map((u, i) => (u < ef ? st.scene_3d.n_xy[j][i] : null)));
   return { zU, zEf, zPud, nPud };
@@ -286,299 +270,303 @@ function initPlots(m) {
   const st = m.state;
   const { zU, zEf, zPud, nPud } = puddleData(st);
 
-  // 3D device traces
   const traces3d = [
     {
       type: "surface", x: m.x_disp, y: m.y_disp, z: zU,
-      surfacecolor: clip2d(st.scene_3d.U_xy, -60, 160),
-      colorscale: "RdBu", reversescale: true, cmin: -60, cmax: 160,
-      opacity: 0.82, name: "3D Potential U(x,y)", showscale: false,
+      surfacecolor: clip2d(st.scene_3d.U_xy, -80, 160),
+      colorscale: "RdBu", reversescale: true, cmin: -80, cmax: 160,
+      opacity: 0.80, name: "3D Potential U(x,y)", showscale: false,
       contours: { z: { show: true, color: "rgba(255,255,255,0.2)", width: 1 } },
     },
     {
       type: "surface", x: m.x_disp, y: m.y_disp, z: zPud, surfacecolor: nPud,
       colorscale: "Tealgrn", cmin: 0, cmax: 0.8, opacity: 0.78, showscale: false,
-      name: "2DEG Puddles (U < E_F)",
+      name: "2DEG Sea & Puddles (U < E_F)",
     },
     {
       type: "surface", x: m.bounds.x, y: m.bounds.y,
       z: [[zEf, zEf], [zEf, zEf]], surfacecolor: [[0,0],[0,0]],
-      colorscale: [[0,"#22c55e"],[1,"#22c55e"]], opacity: 0.16, showscale: false,
+      colorscale: [[0,"#22c55e"],[1,"#22c55e"]], opacity: 0.14, showscale: false,
       name: "Fermi Plane E_F", hoverinfo: "name",
-    },
-    // 2DEG Electron Reservoir block on the left (x in [-260, -234])
-    boxMesh(-247, 0, m.z_2deg, 26, 220, 8, "#06b6d4", 0.55, "2DEG Reservoir", true),
-    // Strained-Si QW rim
-    {
-      type: "scatter3d", mode: "lines",
-      x: [m.bounds.x[0],m.bounds.x[1],m.bounds.x[1],m.bounds.x[0],m.bounds.x[0]],
-      y: [m.bounds.y[0],m.bounds.y[0],m.bounds.y[1],m.bounds.y[1],m.bounds.y[0]],
-      z: [-50,-50,-50,-50,-50], line: { color: "#00d4ff", width: 2.5 },
-      name: "Si QW (-50..-40 nm)", hoverinfo: "name",
     },
   ];
 
-  // Dot 1 live qubit occupancy / spin indicator marker
-  dotSphereIdx = traces3d.length;
+  // Live animated electron marker (STARTS EMPTY in Dot 1!)
+  electronIdx = traces3d.length;
   traces3d.push({
     type: "scatter3d", mode: "markers",
     x: [m.dot1_x], y: [0], z: [m.z_2deg + 10],
-    marker: { size: 14, color: "#38bdf8", opacity: 0.95, line: { color: "#fff", width: 1.5 } },
-    name: "Dot 1 Electron State", hoverinfo: "name",
+    marker: { size: 9, color: "#64748b", opacity: 0.25, symbol: "circle-open", line: { color: "#94a3b8", width: 2 } },
+    name: "Electron (Dot 1 ↔ Reservoir)", hoverinfo: "name",
   });
 
-  // Surface gates (BL labeled B_RES!)
-  gateTraceIdx = [];
+  // 3-layer overlapping gate stack grouped cleanly by ROLE in the legend!
+  const seenRoles = new Set();
   const lx=[], ly=[], lz=[], lt=[];
-  m.gates.forEach((g, idx) => {
-    const v = st.scene_3d.v[g.key] ?? 0;
-    gateTraceIdx.push(traces3d.length);
-    const col = g.name === "B_RES" ? "#f59e0b" : (v < 0 ? "#ef4444" : "#3b82f6");
-    traces3d.push(boxMesh(g.xc, 0, g.h/2, g.w, g.y_len, g.h, col, 0.72, "Surface Gates", idx === 0));
-    lx.push(g.xc); ly.push(0); lz.push(g.h + 5); lt.push(g.name);
-  });
+  for (const g of m.gates) {
+    const rm = ROLE_META[g.role];
+    const first = !seenRoles.has(g.role);
+    seenRoles.add(g.role);
+    traces3d.push(boxMesh(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, rm.color, rm.opacity, rm.label, first, g.role));
+    if (!g.name.startsWith("SCR_")) {
+      lx.push(0.5 * (g.x0 + g.x1));
+      ly.push(g.role === "plunger" ? -60 : 80);
+      lz.push(g.z1 + 4);
+      lt.push(g.name);
+    }
+  }
   traces3d.push({
     type: "scatter3d", mode: "text", x: lx, y: ly, z: lz, text: lt,
-    textfont: { size: 9, color: "#e2e8f0" }, showlegend: false, hoverinfo: "skip",
+    textfont: { size: 8.5, color: "#e2e8f0" }, showlegend: false, hoverinfo: "skip",
   });
 
-  // Cobalt micromagnets
+  // Cobalt micromagnets hovering above Layer 3
   m.micromagnets.forEach((mm, idx) => {
-    traces3d.push(boxMesh(mm.cx, mm.cy, mm.cz, mm.lx, mm.ly, mm.lz,
-      "#b08968", 0.30, "Cobalt Micromagnets", idx === 0));
+    traces3d.push(boxMesh(
+      mm.cx - mm.lx/2, mm.cx + mm.lx/2, mm.cy - mm.ly/2, mm.cy + mm.ly/2,
+      mm.cz - mm.lz/2, mm.cz + mm.lz/2, "#b08968", 0.26,
+      "Cobalt Micromagnets (magpylib)", idx === 0, "magnets"
+    ));
   });
 
-  // Optional 3D B-field cones
+  // Optional 3D magnetic field cones
   const bc = m.b_cones;
   traces3d.push({
     type: "cone", x: bc.x, y: bc.y, z: bc.z, u: bc.u, v: bc.v, w: bc.w,
     sizemode: "absolute", sizeref: 14, anchor: "tail",
     colorscale: "Viridis", showscale: false, opacity: 0.8,
-    name: "3D B-field (magpylib)", visible: "legendonly",
+    name: "3D B-field Vectors", visible: "legendonly",
   });
 
   Plotly.newPlot("plot3d", traces3d, {
     paper_bgcolor: "rgba(0,0,0,0)",
-    font: { color: "#cbd5e1", size: 10 },
+    font: { color: "#cbd5e1", size: 9.5 },
     margin: { l: 0, r: 0, t: 0, b: 0 },
-    legend: { x: 0.01, y: 0.99, bgcolor: "rgba(15,23,42,0.75)", font: { size: 9.5 } },
+    legend: { x: 0.005, y: 0.995, bgcolor: "rgba(15,23,42,0.82)", font: { size: 9 }, itemsizing: "constant" },
     scene: {
       xaxis: { title: "x (nm)", range: m.bounds.x, backgroundcolor: "#0f172a", gridcolor: "#1e293b" },
       yaxis: { title: "y (nm)", range: m.bounds.y, backgroundcolor: "#0f172a", gridcolor: "#1e293b" },
-      zaxis: { title: "z (nm, U @ QW)", range: [-95, 92], backgroundcolor: "#0f172a", gridcolor: "#1e293b" },
-      aspectmode: "manual", aspectratio: { x: 2.15, y: 1.1, z: 0.92 },
+      zaxis: { title: "z (nm, L1/L2/L3 + U)", range: [-95, 114], backgroundcolor: "#0f172a", gridcolor: "#1e293b" },
+      aspectmode: "manual", aspectratio: { x: 2.1, y: 1.15, z: 1.0 },
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
 
-  // Energy ladder vs Fermi-Dirac f(E)
-  Plotly.newPlot("plotLvl", [], {
-    ...DARK_LAYOUT,
-    margin: { l: 48, r: 14, t: 10, b: 32 },
-    xaxis: { title: "Reservoir Occupancy f(E)", range: [-0.15, 1.35] },
-    yaxis: { title: "E − E_F (µeV)", range: [-150, 210] },
-  }, { responsive: true, displaylogo: false });
-
-  // Stray magnetic field
   Plotly.newPlot("plotB", [
     { x: m.x_3d, y: st.scene_3d.Bz_1d, name: "Bz (T)", line: { color: "#38bdf8", width: 2 } },
-    { x: m.x_3d, y: st.scene_3d.Bx_1d, name: "Bx (T)", line: { color: "#f87171", width: 1.8, dash: "dash" } },
+    { x: m.x_3d, y: st.scene_3d.Bx_1d, name: "Bx (T)", line: { color: "#f87171", width: 1.7, dash: "dash" } },
   ], {
-    ...DARK_LAYOUT,
-    legend: { orientation: "h", x: 0.01, y: 1.04 },
-    xaxis: { title: "x (nm)", range: m.bounds.x },
-    yaxis: { title: "B (T)", range: [-0.8, 0.8] },
+    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.05 },
+    xaxis: { title: "x (nm)", range: m.bounds.x }, yaxis: { title: "B (T)", range: [-0.8, 0.8] },
   }, { responsive: true, displaylogo: false });
 
-  // 5-level Lindblad populations
-  Plotly.newPlot("plotSeq", [
-    { x: [], y: [], name: "P(|0⟩ empty)", line: { color: "#64748b", width: 1.8, dash: "dot" } },
-    { x: [], y: [], name: "P(|↓⟩)",       line: { color: "#38bdf8", width: 2.0 } },
-    { x: [], y: [], name: "P(|↑⟩)",       line: { color: "#a78bfa", width: 2.2 } },
-    { x: [], y: [], name: "P(v+)",        line: { color: "#fb923c", width: 1.5, dash: "dash" } },
+  Plotly.newPlot("plotHist", [
+    { x: [0], y: [1], name: "P(|0⟩ empty)", line: { color: "#94a3b8", width: 1.9, dash: "dot" } },
+    { x: [0], y: [0], name: "P(|↓⟩)",       line: { color: "#38bdf8", width: 2.1 } },
+    { x: [0], y: [0], name: "P(|↑⟩)",       line: { color: "#a78bfa", width: 2.2 } },
+    { x: [0], y: [0], name: "P(v+)",        line: { color: "#fb923c", width: 1.5, dash: "dash" } },
   ], {
-    ...DARK_LAYOUT,
-    legend: { orientation: "h", x: 0.01, y: 1.04 },
-    xaxis: { title: "Sequence Stage", tickvals: [0.5, 1.5, 2.5], ticktext: ["1. LOAD", "2. EDSR", "3. READOUT"], range: [0, 3] },
-    yaxis: { title: "Population", range: [-0.04, 1.04] },
-    shapes: [
-      { type: "rect", x0: 0, x1: 1, y0: -0.04, y1: 1.04, fillcolor: "rgba(56,189,248,0.06)", line: { width: 0 } },
-      { type: "rect", x0: 1, x1: 2, y0: -0.04, y1: 1.04, fillcolor: "rgba(167,139,250,0.07)", line: { width: 0 } },
-      { type: "rect", x0: 2, x1: 3, y0: -0.04, y1: 1.04, fillcolor: "rgba(52,211,153,0.06)", line: { width: 0 } },
-    ],
-  }, { responsive: true, displaylogo: false });
-
-  // Pulse shape plot
-  Plotly.newPlot("plotPulse", [], {
-    ...DARK_LAYOUT,
-    showlegend: false,
-    xaxis: { title: "Stage", tickvals: [0.5, 1.5, 2.5], ticktext: ["LOAD", "EDSR", "RO"], range: [0, 3] },
-    yaxis: { title: "μ₁ − E_F (µeV)", range: [-160, 90] },
-    shapes: [{ type: "line", x0: 0, x1: 3, y0: 0, y1: 0, line: { color: "#22c55e", width: 1.2, dash: "dash" } }],
-  }, { responsive: true, displaylogo: false });
-
-  // Single-shot Elzerman
-  Plotly.newPlot("plotElz", [], {
-    ...DARK_LAYOUT,
-    showlegend: false,
-    xaxis: { title: "Readout Time (µs)" },
-    yaxis: { title: "I_SET (nA)", range: [0, 1.4] },
+    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.05 },
+    xaxis: { title: "Pulse Step" }, yaxis: { title: "Population", range: [-0.04, 1.04] },
   }, { responsive: true, displaylogo: false });
 
   renderState(st);
-}
-
-function renderElzerman(shot) {
-  Plotly.react("plotElz", [
-    { x: shot.t_us, y: shot.i_nA, line: { color: "#22c55e", width: 1.6 } },
-    { x: [shot.t_us[0], shot.t_us[shot.t_us.length-1]], y: [shot.threshold, shot.threshold],
-      line: { color: "#f87171", width: 1.2, dash: "dash" } },
-  ], {
-    ...DARK_LAYOUT, showlegend: false,
-    xaxis: { title: "Readout Time (µs)" },
-    yaxis: { title: "I_SET (nA)", range: [0, 1.4] },
-  }, { responsive: true, displaylogo: false });
-  document.getElementById("elzHead").textContent =
-    `Elzerman Shot · True=${shot.true_up ? "UP" : "DN"} | Det=${shot.detected ? "BLIP" : "FLAT"}`;
-}
-
-function renderLevelLadder(lv, ph) {
-  const r = lv.read;
-  Plotly.react("plotLvl", [
-    { x: lv.f_curve, y: lv.e_grid, fill: "tozerox", fillcolor: "rgba(34,197,94,0.18)",
-      line: { color: "#22c55e", width: 2 }, name: "f(E)" },
-    { x: [0, 1.28], y: [0, 0], line: { color: "#22c55e", width: 1.5, dash: "dash" }, name: "E_F = 0" },
-    { x: [0.08, 1.12], y: [r[0], r[0]], line: { color: "#38bdf8", width: 3 }, name: `E↓ (${r[0].toFixed(1)} µeV)` },
-    { x: [0.08, 1.12], y: [r[1], r[1]], line: { color: "#a78bfa", width: 3 }, name: `E↑ (${r[1].toFixed(1)} µeV)` },
-    { x: [0.08, 1.12], y: [r[2], r[2]], line: { color: "#fb923c", width: 1.8, dash: "dot" }, name: `v+ (${r[2].toFixed(0)} µeV)` },
-  ], {
-    ...DARK_LAYOUT,
-    margin: { l: 48, r: 12, t: 10, b: 32 },
-    legend: { x: 0.42, y: 0.99, bgcolor: "rgba(15,23,42,0.7)", font: { size: 9.5 } },
-    xaxis: { title: "Reservoir Occupancy f(E)", range: [-0.05, 1.28] },
-    yaxis: { title: "E − E_F (µeV)", range: [-140, Math.max(120, r[2] + 40)] },
-  }, { responsive: true, displaylogo: false });
-  document.getElementById("lvlHead").textContent =
-    `READOUT Level Ladder · f(E↓)=${ph.f_dn_read.toFixed(2)} (trap), f(E↑)=${ph.f_up_read.toFixed(2)} (tunnel)`;
+  renderExpPanel();
 }
 
 function renderState(st) {
-  const ph = st.physics;
-  const sq = st.sequence;
-
-  // Header stats
+  const ph = st.physics, sp = st.state_probs;
+  document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
+  document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
+  document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
   document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
   document.getElementById("st_fl1").textContent = ph.f_L1_GHz.toFixed(3);
   document.getElementById("st_fr").textContent = ph.f_rabi_MHz.toFixed(2);
   document.getElementById("st_tau").textContent = ph.tau_res_us.toFixed(1);
-  document.getElementById("st_up").textContent = sq.p_up_after_edsr.toFixed(3);
-  document.getElementById("st_grad").textContent = ph.dBx_dx_mT_nm.toFixed(2);
-  document.getElementById("seqSummary").textContent = `INIT 40 µs · EDSR ${sq.t_edsr_ns} ns · RO 50 µs`;
 
-  const elzBadge = document.getElementById("elzStatus");
-  if (ph.elz_aligned) {
-    elzBadge.textContent = "E↓ < E_F < E↑ ✓";
-    elzBadge.className = "badge ok";
-  } else {
-    elzBadge.textContent = "E_F misaligned!";
-    elzBadge.className = "badge warn";
-  }
-  const hint = document.getElementById("resHint");
-  if (ph.tau_res_us > 40) hint.textContent = "B_RES pinched: T1 kills blips!";
-  else if (ph.tau_res_us < 1.2) hint.textContent = "B_RES wide open: blips too brief!";
-  else hint.textContent = "B_RES tuned for single-shot readout";
+  const sb = document.getElementById("stateBadge");
+  sb.textContent = st.stage;
+  sb.className = sp.p0 > 0.7 ? "badge empty" : "badge";
 
-  // 3D scene update
+  const eb = document.getElementById("elzBadge");
+  eb.textContent = ph.elz_aligned ? "E↓ < E_F < E↑ ✓" : "E_F misaligned";
+  eb.className = ph.elz_aligned ? "badge ok" : "badge warn";
+
+  // 3D potential + 2DEG update
   const { zU, zEf, zPud, nPud } = puddleData(st);
   Plotly.restyle("plot3d", {
     z: [zU, zPud, [[zEf, zEf], [zEf, zEf]]],
-    surfacecolor: [clip2d(st.scene_3d.U_xy, -60, 160), nPud, [[0,0],[0,0]]],
+    surfacecolor: [clip2d(st.scene_3d.U_xy, -80, 160), nPud, [[0,0],[0,0]]],
   }, [0, 1, 2]);
 
-  // Update Dot 1 electron marker color based on post-EDSR spin
-  const dotCol = sq.p_up_after_edsr > 0.5 ? "#a78bfa" : "#38bdf8";
-  Plotly.restyle("plot3d", { "marker.color": [dotCol] }, [dotSphereIdx]);
+  // Static electron marker matching persistent state (when not animating)
+  if (!st.anim) {
+    setElectronMarker(meta.dot1_x, sp.p0, sp.pup);
+  }
 
-  // B-field & Energy Ladder & Populations & Pulse & Elzerman
+  // B-field & Energy Ladder & Pulse History
   Plotly.restyle("plotB", { y: [st.scene_3d.Bz_1d, st.scene_3d.Bx_1d] }, [0, 1]);
-  renderLevelLadder(st.levels, ph);
-  Plotly.restyle("plotSeq", {
-    x: [sq.t_norm, sq.t_norm, sq.t_norm, sq.t_norm],
-    y: [sq.p0, sq.pdn, sq.pup, sq.pvu],
-  }, [0, 1, 2, 3]);
-  Plotly.react("plotPulse", [{
-    x: [0, 1, 1, 2, 2, 3],
-    y: [sq.mu_load, sq.mu_load, sq.mu_ctrl, sq.mu_ctrl, sq.mu_read, sq.mu_read],
-    line: { color: "#38bdf8", width: 2.2 },
-  }], {
-    ...DARK_LAYOUT, showlegend: false,
-    xaxis: { title: "Stage", tickvals: [0.5, 1.5, 2.5], ticktext: ["LOAD", "EDSR", "RO"], range: [0, 3] },
-    yaxis: { title: "μ₁ − E_F (µeV)", range: [Math.min(-150, sq.mu_ctrl - 20), Math.max(85, sq.mu_read + 25)] },
-    shapes: [{ type: "line", x0: 0, x1: 3, y0: 0, y1: 0, line: { color: "#22c55e", width: 1.3, dash: "dash" } }],
+
+  const lv = st.levels, cur = lv.cur;
+  Plotly.react("plotLvl", [
+    { x: lv.f_curve, y: lv.e_grid, fill: "tozerox", fillcolor: "rgba(34,197,94,0.18)", line: { color: "#22c55e", width: 2 }, name: "f(E)" },
+    { x: [0, 1.25], y: [0, 0], line: { color: "#22c55e", width: 1.4, dash: "dash" }, name: "E_F = 0" },
+    { x: [0.06, 1.08], y: [cur[0], cur[0]], line: { color: "#38bdf8", width: 3 }, name: `E↓ (${cur[0].toFixed(1)} µeV)` },
+    { x: [0.06, 1.08], y: [cur[1], cur[1]], line: { color: "#a78bfa", width: 3 }, name: `E↑ (${cur[1].toFixed(1)} µeV)` },
+    { x: [0.06, 1.08], y: [cur[2], cur[2]], line: { color: "#fb923c", width: 1.7, dash: "dot" }, name: `v+ (${cur[2].toFixed(0)} µeV)` },
+  ], {
+    ...DARK, margin: { l: 48, r: 12, t: 10, b: 32 },
+    legend: { x: 0.42, y: 0.99, bgcolor: "rgba(15,23,42,0.75)", font: { size: 9.5 } },
+    xaxis: { title: "Occupancy f(E)", range: [-0.05, 1.25] },
+    yaxis: { title: "E − E_F (µeV)", range: [Math.min(-160, cur[0]-35), Math.max(120, cur[2]+35)] },
   }, { responsive: true, displaylogo: false });
-  renderElzerman(st.shot);
+  document.getElementById("lvlHead").textContent =
+    `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
+
+  const h = st.history;
+  Plotly.restyle("plotHist", {
+    x: [h.t, h.t, h.t, h.t],
+    y: [h.p0, h.pdn, h.pup, h.pvu],
+  }, [0, 1, 2, 3]);
+
+  if (st.shot) { lastShot = st.shot; if (activeTab === "elz") renderExpPanel(); }
+  if (st.anim) playElectronAnim(st.anim);
 }
 
-// Smoothly animate the Dot 1 electron marker along the 3-stage sequence!
-function animateDot(sq) {
+function setElectronMarker(xPos, p0, pup) {
+  const occupied = 1.0 - p0;
+  const col = occupied < 0.25 ? "#64748b" : (pup > 0.45 * occupied ? "#a78bfa" : "#38bdf8");
+  const sz = Math.max(8, 17 * Math.max(0.35, occupied));
+  const sym = occupied < 0.25 ? "circle-open" : "circle";
+  Plotly.restyle("plot3d", {
+    x: [[xPos]], y: [[0]], z: [[meta.z_2deg + 10]],
+    "marker.size": [sz], "marker.color": [col],
+    "marker.opacity": [Math.max(0.28, occupied)], "marker.symbol": [sym],
+  }, [electronIdx]);
+}
+
+function playElectronAnim(anim) {
   clearInterval(animTimer);
+  document.getElementById("animStatus").textContent = anim.label;
   let k = 0;
-  const n = sq.t_norm.length;
   animTimer = setInterval(() => {
-    if (k >= n) { clearInterval(animTimer); return; }
-    const p0 = sq.p0[k], pdn = sq.pdn[k], pup = sq.pup[k];
-    const sz = Math.max(5, 18 * (1.0 - p0));
-    const col = p0 > 0.65 ? "#64748b" : (pup > pdn ? "#a78bfa" : "#38bdf8");
-    const stage = sq.t_norm[k] < 1 ? "LOAD" : (sq.t_norm[k] < 2 ? "EDSR" : "READOUT");
-    document.getElementById("seqHead").textContent =
-      `5-Level Lindblad [${stage}] · P(0)=${p0.toFixed(2)} P(↓)=${pdn.toFixed(2)} P(↑)=${pup.toFixed(2)}`;
-    Plotly.restyle("plot3d", { "marker.size": [sz], "marker.color": [col], "marker.opacity": [Math.max(0.25, 1 - 0.75 * p0)] }, [dotSphereIdx]);
-    k += 3;
-  }, 55);
+    if (k >= anim.x.length) { clearInterval(animTimer); return; }
+    // During enter/exit show a solid glowing electron traveling across B_RES!
+    if (anim.kind === "enter" || anim.kind === "exit" || (anim.kind === "readout" && anim.label.startsWith("BLIP"))) {
+      const col = anim.pup[k] > 0.45 ? "#a78bfa" : "#22d3ee";
+      Plotly.restyle("plot3d", {
+        x: [[anim.x[k]]], y: [[0]], z: [[meta.z_2deg + 10]],
+        "marker.size": [15], "marker.color": [col], "marker.opacity": [0.95], "marker.symbol": ["circle"],
+      }, [electronIdx]);
+    } else {
+      setElectronMarker(anim.x[k], anim.p0[k], anim.pup[k]);
+    }
+    k++;
+  }, 45);
 }
 
-async function refreshSequence(doAnimate=false) {
-  const r = await fetch("/api/sequence", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(readParams()),
+function switchTab(tab) {
+  activeTab = tab;
+  ["elz", "rabi", "spec"].forEach(t => {
+    document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab);
   });
-  const st = await r.json();
-  if (!st.error) {
-    renderState(st);
-    if (doAnimate) animateDot(st.sequence);
+  renderExpPanel();
+}
+
+function renderExpPanel() {
+  const note = document.getElementById("expNote");
+  if (activeTab === "elz") {
+    if (!lastShot) {
+      note.textContent = "Click Readout (Elzerman)";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Readout Time (µs)" }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    note.textContent = `True=${lastShot.true_up ? "UP" : "DN"} · Det=${lastShot.detected ? "BLIP" : "FLAT"}`;
+    Plotly.react("plotExp", [
+      { x: lastShot.t_us, y: lastShot.i_nA, name: "I_SET", line: { color: "#22c55e", width: 1.7 } },
+      { x: [lastShot.t_us[0], lastShot.t_us[lastShot.t_us.length-1]], y: [lastShot.threshold, lastShot.threshold],
+        name: "Threshold", line: { color: "#f87171", width: 1.2, dash: "dash" } },
+    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)" }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+  } else if (activeTab === "rabi") {
+    if (!lastRabi) {
+      note.textContent = "Click Run Rabi";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "EDSR Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    note.textContent = `f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`;
+    Plotly.react("plotExp", [
+      { x: lastRabi.t_ns, y: lastRabi.p_up, name: "Lindblad P(|↑⟩)", line: { color: "#a78bfa", width: 2.2 } },
+      { x: lastRabi.shot_t_ns, y: lastRabi.shot_p_up, name: "Elzerman Shots", mode: "markers", marker: { color: "#34d399", size: 6 } },
+    ], {
+      ...DARK, legend: { orientation: "h", x: 0.01, y: 1.06 },
+      xaxis: { title: "EDSR Pulse Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
+      shapes: [{ type: "line", x0: lastRabi.pi_time_ns, x1: lastRabi.pi_time_ns, y0: 0, y1: 1, line: { color: "#fbbf24", width: 1, dash: "dot" } }],
+    }, { responsive: true, displaylogo: false });
+  } else {
+    if (!lastSpec) {
+      note.textContent = "Click Run Spectroscopy";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Detuning Δf (MHz)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    note.textContent = `f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz (ΔBz=${lastSpec.dBz_mT} mT)`;
+    Plotly.react("plotExp", [
+      { x: lastSpec.df_MHz, y: lastSpec.p_up, name: "EDSR Line", fill: "tozeroy", fillcolor: "rgba(56,189,248,0.16)", line: { color: "#38bdf8", width: 2.2 } },
+    ], {
+      ...DARK, showlegend: false,
+      xaxis: { title: `Microwave Detuning from f_L1 = ${lastSpec.f_L1_GHz} GHz (MHz)` },
+      yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
+    }, { responsive: true, displaylogo: false });
   }
 }
 
-function setCam(key) {
-  Plotly.relayout("plot3d", { "scene.camera": cams[key] });
+async function syncParams() {
+  const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(readParams()) });
+  const st = await r.json();
+  if (!st.error) renderState(st);
 }
+async function sendPulse(kind) {
+  const r = await fetch("/api/pulse", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, params: readParams() }),
+  });
+  const st = await r.json();
+  if (!st.error) renderState(st);
+}
+async function runRabi() {
+  switchTab("rabi");
+  document.getElementById("expNote").textContent = "sweeping Rabi...";
+  const r = await fetch("/api/rabi", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ params: readParams() }),
+  });
+  lastRabi = await r.json();
+  renderExpPanel();
+}
+async function runSpectroscopy() {
+  switchTab("spec");
+  document.getElementById("expNote").textContent = "sweeping frequency...";
+  const r = await fetch("/api/spectroscopy", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ params: readParams() }),
+  });
+  lastSpec = await r.json();
+  renderExpPanel();
+}
+async function runFidelity() {
+  document.getElementById("animStatus").textContent = "Running 200-shot Elzerman fidelity...";
+  const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n_shots: 200 }) });
+  const f = await r.json();
+  document.getElementById("animStatus").textContent =
+    `Fidelity (200 shots): F↑=${(f.F_up*100).toFixed(1)}% · F↓=${(f.F_dn*100).toFixed(1)}% · Vis=${(f.visibility*100).toFixed(1)}% (τ=${f.tau_res_us} µs)`;
+}
+function setCam(k) { Plotly.relayout("plot3d", { "scene.camera": cams[k] }); }
 
 async function boot() {
   const r = await fetch("/api/init");
   meta = await r.json();
-  buildControls(meta.state.params);
+  buildSliders(meta.state.params);
   initPlots(meta);
-
-  document.getElementById("btnSeq").onclick = () => refreshSequence(true);
-  document.getElementById("btnShot").onclick = async () => {
-    const res = await fetch("/api/shot", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(readParams()),
-    });
-    renderElzerman(await res.json());
-  };
-  document.getElementById("btnFid").onclick = async () => {
-    const box = document.getElementById("fidBox");
-    box.textContent = "running 200 shots...";
-    const res = await fetch("/api/fidelity", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ n_shots: 200 }),
-    });
-    const f = await res.json();
-    box.textContent = `F↑=${(f.F_up*100).toFixed(1)}% F↓=${(f.F_dn*100).toFixed(1)}% Vis=${(f.visibility*100).toFixed(1)}%`;
-  };
 }
-
 boot();
 </script>
 </body>
