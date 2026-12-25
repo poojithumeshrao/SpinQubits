@@ -2,3 +2,15 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 .vscode/
+
+# Generated CAD, field, and plot artifacts
+*.step
+*.stp
+*.stl
+*.svg
+*.npz
+/*.html
+/*.html
+*_views.png
+*_preview.png
+*_results.png
