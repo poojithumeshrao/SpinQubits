@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spin–Valley DQD Studio (3D + 2D)</title>
+  <script src="/plotly.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+      --amber: #fb923c;
+      --green: #34d399;
+      --red: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; }
+    .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand span { font-size: 11px; color: var(--accent); background: #0c2638; padding: 2px 7px; border-radius: 99px; border: 1px solid #0369a1; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--muted); }
+    .stats b { color: var(--text); font-weight: 600; }
+    .actions { display: flex; gap: 6px; }
+    button {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: #0284c7; border-color: #0369a1; }
+    button.primary:hover { background: #0369a1; }
+    button.pulse { background: #4f46e5; border-color: #4338ca; }
+    button.elz { background: #059669; border-color: #047857; }
+    button.qt { background: #7c3aed; border-color: #6d28d9; }
+
+    main {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      grid-template-rows: 1.55fr 0.9fr;
+      gap: 8px;
+      padding: 8px;
+      min-height: 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .card-head .cam-btns { display: flex; gap: 4px; }
+    .card-head button { padding: 2px 7px; font-size: 10.5px; }
+    .plot { flex: 1; min-height: 0; width: 100%; }
+
+    .right-stack {
+      display: grid;
+      grid-template-rows: 1.25fr 0.85fr;
+      gap: 8px;
+      min-height: 0;
+    }
+    .bottom-row {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      min-height: 0;
+    }
+
+    footer {
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      padding: 7px 12px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr) auto;
+      gap: 14px;
+      align-items: center;
+    }
+    .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 72px 1fr 48px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .slider-row label { color: var(--muted); white-space: nowrap; }
+    .slider-row input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+    .flags { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; padding-left: 8px; border-left: 1px solid var(--border); }
+    .flags label { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+    .flags input { accent-color: var(--accent); }
+    .qutip-note { font-size: 10.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Spin–Valley DQD Studio</h1>
+      <span>3D Laplace + magpylib + QuTiP</span>
+    </div>
+    <div class="stats" id="statsBar">
+      <div>t: <b id="st_t">0.00</b> ps</div>
+      <div>M: <b id="st_M">+0.85</b></div>
+      <div>P(Dot1): <b id="st_p1">1.00</b></div>
+      <div>P(Dot2): <b id="st_p2">0.00</b></div>
+      <div>P(↑): <b id="st_up" style="color:var(--purple)">0.00</b></div>
+      <div>P(v+): <b id="st_vu" style="color:var(--amber)">0.00</b></div>
+      <div>I<sub>SET</sub>: <b id="st_iset" style="color:var(--green)">0.00</b> nA</div>
+    </div>
+    <div class="actions">
+      <button id="btnRun" class="primary">⏸ Pause</button>
+      <button id="btnPulse" class="pulse">Pulse P1→P2</button>
+      <button id="btnElz" class="elz">Elzerman Shot</button>
+      <button id="btnQt" class="qt">QuTiP Rabi</button>
+      <button id="btnReset">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="card-head">
+        <span>3D Device · Potential U(x, y) · 2DEG Puddles (U &lt; E<sub>F</sub>) · Wavepacket</span>
+        <div class="cam-btns">
+          <button onclick="setCam('3d')">3D View</button>
+          <button onclick="setCam('xz')">Side (x–z)</button>
+          <button onclick="setCam('xy')">Top (x–y)</button>
+        </div>
+      </div>
+      <div id="plot3d" class="plot"></div>
+    </section>
+
+    <div class="right-stack">
+      <section class="card">
+        <div class="card-head"><span>2D Cross-Section (x, z) · Screened U &amp; Spinor Cloud</span></div>
+        <div id="plot2d" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><span>3D Cobalt Micromagnet Stray Field at 2DEG (Hysteretic)</span></div>
+        <div id="plotB" class="plot"></div>
+      </section>
+    </div>
+
+    <div class="bottom-row">
+      <section class="card">
+        <div class="card-head"><span>Spin Flip P(↑) &amp; Valley Leakage P(v+)</span></div>
+        <div id="plotSpin" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><span>Continuous SET Readout I<sub>SET</sub></span></div>
+        <div id="plotSet" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><span id="elzHead">Single-Shot Elzerman Blip</span></div>
+        <div id="plotElz" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><span>QuTiP 4-Level Lindblad Rabi <small class="qutip-note" id="qtNote">(click QuTiP Rabi)</small></span></div>
+        <div id="plotQt" class="plot"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="ctrl-group" id="grpGates"></div>
+    <div class="ctrl-group" id="grpMag"></div>
+    <div class="ctrl-group" id="grpEdsr"></div>
+    <div class="ctrl-group" id="grpNoise"></div>
+    <div class="flags">
+      <label><input type="checkbox" id="chkEdsr"> EDSR Drive</label>
+      <label><input type="checkbox" id="chkScr" checked> TF Screening</label>
+      <label><input type="checkbox" id="chkNoise" checked> Noise (1/f + B)</label>
+    </div>
+  </footer>
+
+<script>
+const ENERGY_SCALE = 0.22;
+const Z_2DEG_DEFAULT = -45.0;
+const DARK_LAYOUT = {
+  paper_bgcolor: "rgba(0,0,0,0)",
+  plot_bgcolor: "#0f172a",
+  font: { color: "#cbd5e1", size: 10 },
+  margin: { l: 42, r: 12, t: 8, b: 30 },
+};
+
+const SLIDERS = [
+  { grp: "grpGates", id: "P1",    label: "P1 (V)",     min: -0.20, max: 0.55, step: 0.01, fmt: 2 },
+  { grp: "grpGates", id: "BM",    label: "BM (V)",     min: -0.50, max: 0.20, step: 0.01, fmt: 2 },
+  { grp: "grpGates", id: "P2",    label: "P2 (V)",     min: -0.20, max: 0.55, step: 0.01, fmt: 2 },
+
+  { grp: "grpMag",   id: "P_SET", label: "P_SET (V)",  min:  0.05, max: 0.40, step: 0.01, fmt: 2 },
+  { grp: "grpMag",   id: "E_F",   label: "E_F (meV)",  min: -40.0, max: 40.0, step: 1.0,  fmt: 0 },
+  { grp: "grpMag",   id: "B0",    label: "B0 (T)",     min: -0.60, max: 0.60, step: 0.01, fmt: 2 },
+
+  { grp: "grpEdsr",  id: "Ev",    label: "E_v (meV)",  min:  0.10, max: 6.00, step: 0.05, fmt: 2 },
+  { grp: "grpEdsr",  id: "V_mw",  label: "EDSR (V)",   min:  0.00, max: 0.22, step: 0.01, fmt: 2 },
+  { grp: "grpEdsr",  id: "f_mw",  label: "f_mw (THz)", min:  0.20, max: 2.00, step: 0.01, fmt: 2 },
+
+  { grp: "grpNoise", id: "noise", label: "1/f Noise",  min:  0.00, max: 0.06, step: 0.002, fmt: 3 },
+  { grp: "grpNoise", id: "B_nuc", label: "Overhauser", min:  0.00, max: 0.08, step: 0.002, fmt: 3 },
+];
+
+const cams = {
+  "3d": { eye: { x: -1.15, y: -1.55, z: 0.85 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.40, z: 0.10 }, up: { x: 0, y: 0, z: 1 } },
+  "xy": { eye: { x:  0.00, y: -0.01, z: 2.35 }, up: { x: 0, y: 1, z: 0 } },
+};
+
+let initMeta = null;
+let running = true;
+let inFlight = false;
+let gateTraceIdx = [];
+let gateLabelTraceIdx = -1;
+
+function uToZ(U, z2deg) {
+  return U.map(row => row.map(v => z2deg + ENERGY_SCALE * Math.max(-120, Math.min(180, v))));
+}
+function clip2d(M, lo, hi) {
+  return M.map(row => row.map(v => Math.max(lo, Math.min(hi, v))));
+}
+function boxMesh(cx, cy, cz, lx, ly, lz, color, opacity, name, showlegend=false) {
+  const x0 = cx - lx/2, x1 = cx + lx/2;
+  const y0 = cy - ly/2, y1 = cy + ly/2;
+  const z0 = cz - lz/2, z1 = cz + lz/2;
+  return {
+    type: "mesh3d",
+    x: [x0,x1,x1,x0,x0,x1,x1,x0],
+    y: [y0,y0,y1,y1,y0,y0,y1,y1],
+    z: [z0,z0,z0,z0,z1,z1,z1,z1],
+    i: [7,0,0,0,4,4,6,6,4,0,3,2],
+    j: [3,4,1,2,5,6,5,2,0,1,6,3],
+    k: [0,7,2,3,6,7,1,1,5,5,7,6],
+    color, opacity, name, flatshading: true, showlegend, hoverinfo: "name",
+  };
+}
+
+function buildSliders(params) {
+  for (const s of SLIDERS) {
+    const row = document.createElement("div");
+    row.className = "slider-row";
+    const lbl = document.createElement("label");
+    lbl.textContent = s.label;
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = `sl_${s.id}`;
+    inp.min = s.min; inp.max = s.max; inp.step = s.step;
+    inp.value = params[s.id];
+    const val = document.createElement("span");
+    val.className = "val"; val.id = `val_${s.id}`;
+    val.textContent = Number(params[s.id]).toFixed(s.fmt);
+    inp.addEventListener("input", () => { val.textContent = Number(inp.value).toFixed(s.fmt); });
+    row.append(lbl, inp, val);
+    document.getElementById(s.grp).appendChild(row);
+  }
+  document.getElementById("chkEdsr").checked = params.edsr_on;
+  document.getElementById("chkScr").checked = params.screening_on;
+  document.getElementById("chkNoise").checked = params.noise_on;
+}
+
+function readParams() {
+  const p = {};
+  for (const s of SLIDERS) p[s.id] = Number(document.getElementById(`sl_${s.id}`).value);
+  p.edsr_on = document.getElementById("chkEdsr").checked;
+  p.screening_on = document.getElementById("chkScr").checked;
+  p.noise_on = document.getElementById("chkNoise").checked;
+  return p;
+}
+
+function computePuddleAndPsi(snap, z2deg) {
+  const zU = uToZ(snap.U_xy, z2deg);
+  const zEf = z2deg + ENERGY_SCALE * Math.max(-120, Math.min(180, snap.E_F));
+  const zPud = snap.U_xy.map(r => r.map(u => (u < snap.E_F ? zEf - 0.6 : null)));
+  const nPud = snap.U_xy.map((r, j) => r.map((u, i) => (u < snap.E_F ? snap.n_xy[j][i] : null)));
+  const zPsi = snap.prob_xy.map((r, j) => r.map((p, i) => (p > 0.04 ? zU[j][i] + p * 34.0 + 1.0 : null)));
+  return { zU, zEf, zPud, nPud, zPsi };
+}
+
+function initPlots(meta) {
+  const s = meta.snapshot;
+  const z2deg = meta.z_2deg;
+  const { zU, zEf, zPud, nPud, zPsi } = computePuddleAndPsi(s, z2deg);
+
+  // 3D traces: [0]=U(x,y), [1]=2DEG puddles, [2]=wavepacket, [3]=Fermi plane
+  const traces3d = [
+    {
+      type: "surface", x: meta.x_disp, y: meta.y_disp, z: zU,
+      surfacecolor: clip2d(s.U_xy, -60, 160),
+      colorscale: "RdBu", reversescale: true, cmin: -60, cmax: 160,
+      opacity: 0.84, name: "3D Potential U(x,y)", showscale: false,
+      contours: { z: { show: true, color: "rgba(255,255,255,0.22)", width: 1 } },
+    },
+    {
+      type: "surface", x: meta.x_disp, y: meta.y_disp, z: zPud, surfacecolor: nPud,
+      colorscale: "Tealgrn", cmin: 0, cmax: 0.8, opacity: 0.78, showscale: false,
+      name: "2DEG Puddles (U < E_F)",
+    },
+    {
+      type: "surface", x: meta.x_disp, y: meta.y_disp, z: zPsi, surfacecolor: s.prob_xy,
+      colorscale: "Inferno", cmin: 0, cmax: 0.95, opacity: 0.96, showscale: false,
+      name: "Wavepacket |ψ|²",
+    },
+    {
+      type: "surface", x: meta.bounds.x, y: meta.bounds.y,
+      z: [[zEf, zEf], [zEf, zEf]], surfacecolor: [[0,0],[0,0]],
+      colorscale: [[0,"#22c55e"],[1,"#22c55e"]], opacity: 0.16, showscale: false,
+      name: "Fermi Plane E_F", hoverinfo: "name",
+    },
+    // Strained-Si QW rim at z=-50..-40 nm
+    {
+      type: "scatter3d", mode: "lines",
+      x: [meta.bounds.x[0],meta.bounds.x[1],meta.bounds.x[1],meta.bounds.x[0],meta.bounds.x[0]],
+      y: [meta.bounds.y[0],meta.bounds.y[0],meta.bounds.y[1],meta.bounds.y[1],meta.bounds.y[0]],
+      z: [-50,-50,-50,-50,-50], line: { color: "#00d4ff", width: 3 },
+      name: "Si QW (z=-50..-40)", hoverinfo: "name",
+    },
+    {
+      type: "scatter3d", mode: "lines",
+      x: [meta.bounds.x[0],meta.bounds.x[1],meta.bounds.x[1],meta.bounds.x[0],meta.bounds.x[0]],
+      y: [meta.bounds.y[0],meta.bounds.y[0],meta.bounds.y[1],meta.bounds.y[1],meta.bounds.y[0]],
+      z: [-40,-40,-40,-40,-40], line: { color: "#00d4ff", width: 2 },
+      showlegend: false, hoverinfo: "skip",
+    },
+  ];
+
+  // Surface gates
+  gateTraceIdx = [];
+  const lx = [], ly = [], lz = [], lt = [];
+  meta.gates.forEach((g, idx) => {
+    const v = s.v[g.name] ?? 0;
+    gateTraceIdx.push(traces3d.length);
+    traces3d.push(boxMesh(g.xc, 0, g.h/2, g.w, g.y_len, g.h,
+      v < 0 ? "#ef4444" : "#3b82f6", 0.72, "Surface Gates", idx === 0));
+    lx.push(g.xc); ly.push(0); lz.push(g.h + 5); lt.push(g.name);
+  });
+  gateLabelTraceIdx = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "text", x: lx, y: ly, z: lz, text: lt,
+    textfont: { size: 9, color: "#e2e8f0" }, showlegend: false, hoverinfo: "skip",
+  });
+
+  // Cobalt micromagnets + standoffs
+  meta.micromagnets.forEach((m, idx) => {
+    traces3d.push(boxMesh(m.cx, m.cy, m.cz, m.lx, m.ly, m.lz,
+      "#b08968", 0.32, "Cobalt Micromagnets", idx === 0));
+    const zBot = m.cz - m.lz/2;
+    for (const sy of [-108, 108]) {
+      traces3d.push(boxMesh(m.cx, sy, zBot/2, m.lx - 8, 20, zBot,
+        "#64748b", 0.25, "Standoffs", false));
+    }
+  });
+
+  // Optional 3D magnetic field cones
+  const bc = meta.b_cones;
+  traces3d.push({
+    type: "cone", x: bc.x, y: bc.y, z: bc.z, u: bc.u, v: bc.v, w: bc.w,
+    sizemode: "absolute", sizeref: 14, anchor: "tail",
+    colorscale: "Viridis", showscale: false, opacity: 0.8,
+    name: "3D B-field (magpylib)", visible: "legendonly",
+  });
+
+  Plotly.newPlot("plot3d", traces3d, {
+    paper_bgcolor: "rgba(0,0,0,0)",
+    font: { color: "#cbd5e1", size: 10 },
+    margin: { l: 0, r: 0, t: 0, b: 0 },
+    legend: { x: 0.01, y: 0.99, bgcolor: "rgba(15,23,42,0.75)", font: { size: 10 } },
+    scene: {
+      xaxis: { title: "x (nm)", range: meta.bounds.x, gridcolor: "#1e293b", backgroundcolor: "#0f172a" },
+      yaxis: { title: "y (nm)", range: meta.bounds.y, gridcolor: "#1e293b", backgroundcolor: "#0f172a" },
+      zaxis: { title: "z (nm, U @ QW)", range: [-95, 92], gridcolor: "#1e293b", backgroundcolor: "#0f172a" },
+      aspectmode: "manual", aspectratio: { x: 2.15, y: 1.1, z: 0.92 },
+      camera: cams["3d"],
+    },
+  }, { responsive: true, displaylogo: false });
+
+  // 2D (x, z) Heatmap + semi-transparent spinor probability contour
+  Plotly.newPlot("plot2d", [
+    {
+      type: "heatmap", x: meta.x_2d, y: meta.z_2d, z: clip2d(s.U_xz, -120, 220),
+      colorscale: "RdBu", reversescale: true, zmin: -120, zmax: 220,
+      colorbar: { title: "meV", thickness: 10, len: 0.85 },
+    },
+    {
+      type: "heatmap", x: meta.x_2d, y: meta.z_2d,
+      z: s.prob_xz.map(r => r.map(v => v > 0.04 ? v : null)),
+      colorscale: "Inferno", zmin: 0, zmax: 0.9, opacity: 0.85, showscale: false,
+    },
+  ], {
+    ...DARK_LAYOUT,
+    xaxis: { title: "x (nm)", range: meta.bounds.x },
+    yaxis: { title: "z (nm)", range: [-85, -15] },
+    shapes: [{
+      type: "line", x0: meta.bounds.x[0], x1: meta.bounds.x[1], y0: z2deg, y1: z2deg,
+      line: { color: "#22c55e", width: 1, dash: "dash" },
+    }],
+  }, { responsive: true, displaylogo: false });
+
+  // B-field plot
+  Plotly.newPlot("plotB", [
+    { x: meta.x_2d, y: s.Bz, name: "Bz(x) (T)", line: { color: "#38bdf8", width: 2 } },
+    { x: meta.x_2d, y: s.Bx, name: "Bx(x) (T)", line: { color: "#f87171", width: 1.8, dash: "dash" } },
+  ], {
+    ...DARK_LAYOUT,
+    legend: { orientation: "h", x: 0.01, y: 1.02 },
+    xaxis: { title: "x (nm)", range: meta.bounds.x },
+    yaxis: { title: "B (T)", range: [-0.8, 0.8] },
+  }, { responsive: true, displaylogo: false });
+
+  // Spin & Valley probability plot
+  Plotly.newPlot("plotSpin", [
+    { x: s.t_hist, y: s.pup_hist, name: "P(|↑⟩)", line: { color: "#a78bfa", width: 2 } },
+    { x: s.t_hist, y: s.pv_hist, name: "P(v+)", line: { color: "#fb923c", width: 1.7, dash: "dash" } },
+  ], {
+    ...DARK_LAYOUT,
+    legend: { orientation: "h", x: 0.01, y: 1.02 },
+    xaxis: { title: "t (ps)" },
+    yaxis: { title: "Prob", range: [-0.04, 1.04] },
+  }, { responsive: true, displaylogo: false });
+
+  // Continuous SET current
+  Plotly.newPlot("plotSet", [
+    { x: s.t_hist, y: s.iset_hist, name: "I_SET", line: { color: "#34d399", width: 1.8 } },
+  ], {
+    ...DARK_LAYOUT,
+    xaxis: { title: "t (ps)" },
+    yaxis: { title: "nA", range: [0, 1.45] },
+  }, { responsive: true, displaylogo: false });
+
+  // Elzerman shot
+  renderElzerman(meta.elzerman);
+
+  // QuTiP placeholder
+  Plotly.newPlot("plotQt", [
+    { x: [], y: [], name: "P(|↑⟩)", line: { color: "#a78bfa", width: 2 } },
+    { x: [], y: [], name: "P(v+)", line: { color: "#fb923c", width: 1.5, dash: "dash" } },
+  ], {
+    ...DARK_LAYOUT,
+    legend: { orientation: "h", x: 0.01, y: 1.02 },
+    xaxis: { title: "Pulse (ns)" },
+    yaxis: { title: "Prob", range: [-0.04, 1.04] },
+  }, { responsive: true, displaylogo: false });
+}
+
+function renderElzerman(e) {
+  Plotly.react("plotElz", [
+    { x: e.t_us, y: e.i_nA, name: "I_SET", line: { color: "#22c55e", width: 1.5 } },
+    { x: [e.t_us[0], e.t_us[e.t_us.length-1]], y: [e.threshold, e.threshold],
+      name: "Thresh", line: { color: "#f87171", width: 1.2, dash: "dash" } },
+  ], {
+    ...DARK_LAYOUT,
+    showlegend: false,
+    xaxis: { title: "Window (µs)" },
+    yaxis: { title: "nA", range: [0, 1.45] },
+  }, { responsive: true, displaylogo: false });
+  document.getElementById("elzHead").textContent =
+    `Elzerman · True=${e.true_up ? "UP" : "DN"} | Det=${e.detected ? "BLIP" : "FLAT"}`;
+}
+
+function applySnapshot(s) {
+  document.getElementById("st_t").textContent = s.t.toFixed(2);
+  document.getElementById("st_M").textContent = (s.M >= 0 ? "+" : "") + s.M.toFixed(2);
+  document.getElementById("st_p1").textContent = s.p1.toFixed(2);
+  document.getElementById("st_p2").textContent = s.p2.toFixed(2);
+  document.getElementById("st_up").textContent = s.p_up.toFixed(3);
+  document.getElementById("st_vu").textContent = s.p_vu.toFixed(3);
+  document.getElementById("st_iset").textContent = s.i_set.toFixed(2);
+
+  const { zU, zEf, zPud, nPud, zPsi } = computePuddleAndPsi(s, initMeta.z_2deg);
+  Plotly.restyle("plot3d", {
+    z: [zU, zPud, zPsi, [[zEf, zEf], [zEf, zEf]]],
+    surfacecolor: [clip2d(s.U_xy, -60, 160), nPud, s.prob_xy, [[0,0],[0,0]]],
+  }, [0, 1, 2, 3]);
+
+  // Update gate colors live during EDSR / Pulse
+  const gColors = initMeta.gates.map(g => (s.v[g.name] < 0 ? "#ef4444" : "#3b82f6"));
+  Plotly.restyle("plot3d", { color: gColors }, gateTraceIdx);
+
+  Plotly.restyle("plot2d", {
+    z: [clip2d(s.U_xz, -120, 220), s.prob_xz.map(r => r.map(v => v > 0.04 ? v : null))],
+  }, [0, 1]);
+
+  Plotly.restyle("plotB", { y: [s.Bz, s.Bx] }, [0, 1]);
+  Plotly.restyle("plotSpin", { x: [s.t_hist, s.t_hist], y: [s.pup_hist, s.pv_hist] }, [0, 1]);
+  Plotly.restyle("plotSet", { x: [s.t_hist], y: [s.iset_hist] }, [0]);
+}
+
+function setCam(key) {
+  Plotly.relayout("plot3d", { "scene.camera": cams[key] });
+}
+
+async function tick() {
+  if (!running || inFlight || !initMeta) return;
+  inFlight = true;
+  try {
+    const res = await fetch("/api/step", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(readParams()),
+    });
+    const s = await res.json();
+    if (!s.error) applySnapshot(s);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    inFlight = false;
+  }
+}
+
+async function boot() {
+  const res = await fetch("/api/init");
+  initMeta = await res.json();
+  buildSliders(initMeta.params);
+  initPlots(initMeta);
+
+  document.getElementById("btnRun").onclick = () => {
+    running = !running;
+    document.getElementById("btnRun").textContent = running ? "⏸ Pause" : "▶ Run";
+  };
+  document.getElementById("btnPulse").onclick = () => fetch("/api/pulse", { method: "POST" });
+  document.getElementById("btnElz").onclick = async () => {
+    const r = await fetch("/api/elzerman", { method: "POST" });
+    renderElzerman(await r.json());
+  };
+  document.getElementById("btnReset").onclick = async () => {
+    const r = await fetch("/api/reset", { method: "POST" });
+    applySnapshot(await r.json());
+  };
+  document.getElementById("btnQt").onclick = async () => {
+    const note = document.getElementById("qtNote");
+    note.textContent = "(solving...)";
+    const r = await fetch("/api/qutip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ V_mw_mV: 15.0 }),
+    });
+    const q = await r.json();
+    if (q.error) { note.textContent = "(error)"; return; }
+    note.textContent = `(f_R=${q.f_rabi_MHz} MHz, π=${q.pi_time_ns} ns, f_L1=${q.f_L1_GHz} GHz)`;
+    Plotly.restyle("plotQt", {
+      x: [q.t_ns, q.t_ns],
+      y: [q.p_up, q.p_vu],
+    }, [0, 1]);
+  };
+
+  setInterval(tick, 90);
+}
+
+boot();
+</script>
+</body>
+</html>
