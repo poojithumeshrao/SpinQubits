@@ -1,9 +1,15 @@
 from collections import deque
+from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from matplotlib.widgets import Slider, Button, CheckButtons
+from scipy.interpolate import RegularGridInterpolator
 from scipy.ndimage import gaussian_filter
+
+FIELDS_NPZ_PATH = Path(__file__).with_name("dqd_fields_3d.npz")
+_FIELDS_3D = np.load(FIELDS_NPZ_PATH) if FIELDS_NPZ_PATH.exists() else None
+USING_3D_FIELDS = _FIELDS_3D is not None
 
 
 # =============================================================================
@@ -39,15 +45,23 @@ def apply_thomas_fermi_screening(U_bare_meV, E_F=-18.0, kT=0.5, gamma=0.35, alph
 # =============================================================================
 def micromagnet_field(x_nm, B0_ext, M_state):
     """
-    Models two cobalt micromagnet strips placed laterally over the DQD region.
     Returns longitudinal field B_z(x) and transverse gradient field B_x(x) in Tesla.
+    Uses exact 3D magpylib cobalt micromagnet fields from dqd_fields_3d.npz when
+    available; otherwise falls back to the 2D analytical strip model.
     """
-    # Strip centers at -200 nm and -20 nm, scaled by normalized magnetization M in [-1, 1]
+    if USING_3D_FIELDS:
+        x_3d = _FIELDS_3D["x"]
+        z_3d = _FIELDS_3D["z"]
+        iz = int(np.argmin(np.abs(z_3d - float(_FIELDS_3D["z_2deg"]))))
+        Bz_unit = np.interp(x_nm, x_3d, _FIELDS_3D["B_xz_unit"][iz, :, 2])
+        Bx_unit = np.interp(x_nm, x_3d, _FIELDS_3D["B_xz_unit"][iz, :, 0])
+        return B0_ext + M_state * Bz_unit, M_state * Bx_unit
+
+    # Fallback analytical model (2 strips at -195 nm and -25 nm)
     d1 = (x_nm + 195.0) / 55.0
     d2 = (x_nm + 25.0) / 55.0
     Bz_stray = 0.14 * M_state * (1.0 / (1.0 + d1**2) + 1.0 / (1.0 + d2**2))
     Bx_stray = 0.22 * M_state * (d1 / (1.0 + d1**2) - d2 / (1.0 + d2**2))
-    # Add a small intentional linear driving gradient inside Dot 1 for fast demo EDSR
     Bx_drive = 0.12 * M_state * ((x_nm + 162.0) / 15.0)
     return B0_ext + Bz_stray, Bx_stray + Bx_drive
 
@@ -94,10 +108,26 @@ dz = z[1] - z[0]
 X, Z = np.meshgrid(x, z)
 idx_2deg = int(np.argmin(np.abs(z - z_2deg)))
 
-unit_phi = {
-    name: davies_gate_potential(X, Z, xc - w / 2, xc + w / 2, 1.0)
-    for name, xc, w, _ in gate_specs
-}
+if USING_3D_FIELDS:
+    _x3d = _FIELDS_3D["x"]
+    _z3d = _FIELDS_3D["z"]  # Z-up: [-85, 0] nm, matching -z in simulate.py
+    _names3d = [str(n) for n in _FIELDS_3D["gate_names"]]
+    _pts = np.stack([-Z, X], axis=-1)
+    unit_phi = {}
+    for name, _, _, _ in gate_specs:
+        gi = _names3d.index(name)
+        interp = RegularGridInterpolator((_z3d, _x3d), _FIELDS_3D["unit_phi_xz"][gi],
+                                         bounds_error=False, fill_value=0.0)
+        unit_phi[name] = interp(_pts)
+    DOT1_X0 = float(_FIELDS_3D["x_dot1"])
+    MODEL_TAG = "3D Laplace + magpylib"
+else:
+    unit_phi = {
+        name: davies_gate_potential(X, Z, xc - w / 2, xc + w / 2, 1.0)
+        for name, xc, w, _ in gate_specs
+    }
+    DOT1_X0 = -162.0
+    MODEL_TAG = "2D Davies + Lorentzian"
 
 # Vertical 2DEG confinement + soft edge walls
 U_qw = 120.0 * (1.0 - np.exp(-0.5 * ((Z - z_2deg) / qw_width) ** 2))
@@ -128,6 +158,8 @@ exp_T = np.exp(-1j * T_k * dt / hbar)
 g_x = 1.998 + 0.008 * np.tanh((x + 110.0) / 35.0)
 # Spatially varying valley phase phi_v(x) modeling an atomic interface step near x = -135 nm
 phi_v_x = 0.35 * np.pi * np.tanh((x + 135.0) / 14.0)
+cos_hv_2d = np.cos(0.5 * phi_v_x)[np.newaxis, :]
+sin_hv_2d = np.sin(0.5 * phi_v_x)[np.newaxis, :]
 
 # Scale factor for Zeeman energy so spin flips happen in ~1-3 ps instead of 100 ns
 ZEEMAN_SPEEDUP = 45.0
@@ -192,27 +224,59 @@ def apply_pauli_rotation_2x2(a, b, hx, hz, dt_step):
     return a_new, b_new
 
 
-def make_initial_spinor():
-    """Creates normalized 4-component spinor in Dot 1: |down, v_lower>."""
-    x0, z0 = -162.0, z_2deg
+def local_spin_angle(Bz_1d, Bx_1d):
+    """Local Zeeman quantization tilt angle theta(x) for the lower valley."""
+    return np.arctan2(g_x * Bx_1d, (g_x - 0.015) * Bz_1d)[np.newaxis, :]
+
+
+def make_initial_spinor(Bz_1d=None, Bx_1d=None):
+    """Creates normalized 4-component spinor in Dot 1 in the local ground eigenstate |down_B(x), v_lower(x)>."""
+    x0, z0 = DOT1_X0, z_2deg
     env = np.exp(-0.25 * ((X - x0) / 12.0) ** 2 - 0.25 * ((Z - z0) / 4.8) ** 2).astype(np.complex128)
     env /= np.sqrt(np.sum(np.abs(env) ** 2) * dx * dz)
-    psi = np.zeros((4, nz, nx), dtype=np.complex128)
+
+    if Bz_1d is None or Bx_1d is None:
+        Bz_1d, Bx_1d = micromagnet_field(x, 0.35, 0.85)
+    theta_2d = local_spin_angle(Bz_1d, Bx_1d)
+    cs_up = -np.sin(0.5 * theta_2d)
+    cs_dn = np.cos(0.5 * theta_2d)
+    cv_up = -sin_hv_2d
+    cv_dn = cos_hv_2d
+
+    psi = np.empty((4, nz, nx), dtype=np.complex128)
     # Index mapping: 0=(up,v+), 1=(down,v+), 2=(up,v-), 3=(down,v-)
-    psi[3] = env
+    psi[0] = env * (cs_up * cv_up)
+    psi[1] = env * (cs_dn * cv_up)
+    psi[2] = env * (cs_up * cv_dn)
+    psi[3] = env * (cs_dn * cv_dn)
     return psi
 
 
-def compute_observables(psi):
+def compute_observables(psi, Bz_1d=None, Bx_1d=None):
     prob_tot = np.sum(np.abs(psi) ** 2, axis=0)
     p_dot1 = float(np.sum(prob_tot[mask_dot1]) * dx * dz)
     p_dot2 = float(np.sum(prob_tot[mask_dot2]) * dx * dz)
 
-    # Reduced spin density sums over both valleys
-    p_up = float(np.sum(np.abs(psi[0]) ** 2 + np.abs(psi[2]) ** 2) * dx * dz)
-    p_dn = float(np.sum(np.abs(psi[1]) ** 2 + np.abs(psi[3]) ** 2) * dx * dz)
-    p_v_upper = float(np.sum(np.abs(psi[0]) ** 2 + np.abs(psi[1]) ** 2) * dx * dz)
-    coherence_ud = np.sum(np.conj(psi[0]) * psi[1] + np.conj(psi[2]) * psi[3]) * dx * dz
+    # Project onto local valley eigenbasis (upper valley = true valley leakage)
+    vu_up = cos_hv_2d * psi[0] + sin_hv_2d * psi[2]
+    vu_dn = cos_hv_2d * psi[1] + sin_hv_2d * psi[3]
+    p_v_upper = float(np.sum(np.abs(vu_up) ** 2 + np.abs(vu_dn) ** 2) * dx * dz)
+
+    # Project onto local spin eigenbasis aligned with B(x)
+    if Bz_1d is None or Bx_1d is None:
+        Bz_1d, Bx_1d = micromagnet_field(x, 0.35, 0.85)
+    theta_2d = local_spin_angle(Bz_1d, Bx_1d)
+    cth = np.cos(0.5 * theta_2d)
+    sth = np.sin(0.5 * theta_2d)
+
+    su_vp = cth * psi[0] + sth * psi[1]
+    sd_vp = -sth * psi[0] + cth * psi[1]
+    su_vm = cth * psi[2] + sth * psi[3]
+    sd_vm = -sth * psi[2] + cth * psi[3]
+
+    p_up = float(np.sum(np.abs(su_vp) ** 2 + np.abs(su_vm) ** 2) * dx * dz)
+    p_dn = float(np.sum(np.abs(sd_vp) ** 2 + np.abs(sd_vm) ** 2) * dx * dz)
+    coherence_ud = np.sum(np.conj(su_vp) * sd_vp + np.conj(su_vm) * sd_vm) * dx * dz
     sx = float(2.0 * np.real(coherence_ud))
     sy = float(-2.0 * np.imag(coherence_ud))
     sz = p_up - p_dn
@@ -225,8 +289,9 @@ def compute_observables(psi):
 noise_p1 = PinkNoise1f()
 noise_p2 = PinkNoise1f()
 
+Bz_init, Bx_init = micromagnet_field(x, 0.35, 0.85)
 state = {
-    "psi": make_initial_spinor(),
+    "psi": make_initial_spinor(Bz_init, Bx_init),
     "t": 0.0,
     "edsr_on": False,
     "screening_on": True,
@@ -259,7 +324,7 @@ init_v = {name: val for name, _, _, val in gate_specs}
 phi0 = sum(init_v[name] * unit_phi[name] for name in init_v)
 U0_bare = -1000.0 * phi0
 U0_scr, _ = apply_thomas_fermi_screening(U0_bare)
-prob0, p1_0, p2_0, pup0, pv0, *_ = compute_observables(state["psi"])
+prob0, p1_0, p2_0, pup0, pv0, *_ = compute_observables(state["psi"], Bz_init, Bx_init)
 
 # --- Top-Left: 2D Screened Potential + Live Spinor Cloud ---
 im_U = ax_2d.pcolormesh(X, Z, U0_scr, shading="auto", cmap="RdBu_r", vmin=-180, vmax=240)
@@ -278,17 +343,17 @@ for name, xc, w, v in gate_specs:
 ax_2d.axhline(z_2deg, color="lime", ls="--", lw=1.0, alpha=0.5)
 ax_2d.set_ylim(85, 8)
 ax_2d.set_ylabel("Depth $z$ (nm)")
-title_txt = ax_2d.set_title("Research-Grade Spin–Valley DQD + SET | t = 0.00 ps")
+title_txt = ax_2d.set_title(f"Spin–Valley DQD + SET [{MODEL_TAG}] | t = 0.00 ps")
 plt.colorbar(im_U, ax=ax_2d, pad=0.012, label="Screened $U$ (meV)")
 
 # --- Top-Right: Micromagnet Stray Field Profile B_z(x), B_x(x) ---
 Bz0, Bx0 = micromagnet_field(x, 0.35, state["M_mag"])
 line_Bz, = ax_b.plot(x, Bz0, color="#1f77b4", lw=2.0, label="$B_z(x)$ (T)")
 line_Bx, = ax_b.plot(x, Bx0, color="#d62728", lw=1.8, ls="--", label="$B_x(x)$ (T)")
-ax_b.set_title("Micromagnet Stray Field (Hysteretic)")
+ax_b.set_title("Cobalt Micromagnet Stray Field (3D)" if USING_3D_FIELDS else "Micromagnet Stray Field (Hysteretic)")
 ax_b.set_xlabel("Position $x$ (nm)")
 ax_b.set_ylabel("Magnetic Field (T)")
-ax_b.set_ylim(-1.2, 1.2)
+ax_b.set_ylim(-0.8, 0.8)
 ax_b.legend(loc="upper right", fontsize=8.0)
 ax_b.grid(alpha=0.3)
 
@@ -332,9 +397,9 @@ slider_layout = [
     ("P_SET",  "P_SET (V)",    0.05, 0.30,  0.16, 0, 3),
 
     ("B0",     "B0_ext (T)",  -0.60, 0.60,  0.35, 1, 0),
-    ("Ev",     "E_v (meV)",    0.10, 6.00,  2.20, 1, 1),
+    ("Ev",     "E_v (meV)",    0.10, 6.00,  3.20 if USING_3D_FIELDS else 2.20, 1, 1),
     ("V_mw",   "EDSR Amp(V)",  0.00, 0.22,  0.10, 1, 2),
-    ("f_mw",   "EDSR f(THz)",  0.20, 4.50,  1.80, 1, 3),
+    ("f_mw",   "EDSR f(THz)",  0.20, 4.50,  0.55 if USING_3D_FIELDS else 0.63, 1, 3),
 
     ("noise",  "1/f Noise",    0.00, 0.06,  0.015, 2, 0),
     ("B_nuc",  "Overhauser",   0.00, 0.08,  0.015, 2, 1),
@@ -365,7 +430,10 @@ def on_chk(_):
 
 
 def on_elz_shot(_):
-    _, _, _, pup_now, *_ = compute_observables(state["psi"])
+    Bz_ro, Bx_ro = micromagnet_field(x, sliders["B0"].val, state["M_mag"])
+    if state["noise_on"]:
+        Bz_ro = Bz_ro + state["delta_B_nuc"]
+    _, _, _, pup_now, *_ = compute_observables(state["psi"], Bz_ro, Bx_ro)
     t_ro, i_ro, th, true_up, det = simulate_elzerman_shot(sliders["P_SET"].val, pup_now)
     line_elz.set_data(t_ro, i_ro)
     line_elz_th.set_ydata([th, th])
@@ -378,10 +446,13 @@ def on_pulse(_):
 
 
 def on_reset(_):
-    state["psi"] = make_initial_spinor()
+    state["delta_B_nuc"] = float(np.random.normal(0.0, sliders["B_nuc"].val))
+    Bz_r, Bx_r = micromagnet_field(x, sliders["B0"].val, state["M_mag"])
+    if state["noise_on"]:
+        Bz_r = Bz_r + state["delta_B_nuc"]
+    state["psi"] = make_initial_spinor(Bz_r, Bx_r)
     state["t"] = 0.0
     state["pulse_timer"] = 0.0
-    state["delta_B_nuc"] = float(np.random.normal(0.0, sliders["B_nuc"].val))
     t_hist.extend([0.0] * history_len)
     pup_hist.extend([0.0] * history_len)
     pv_hist.extend([0.0] * history_len)
@@ -484,7 +555,7 @@ def update(_frame):
     state["psi"] = psi
 
     # Update visuals
-    prob_now, p1, p2, p_up, p_vu, sx, sy, sz = compute_observables(psi)
+    prob_now, p1, p2, p_up, p_vu, sx, sy, sz = compute_observables(psi, Bz_1d, Bx_1d)
     im_U.set_array(U_disp.ravel())
     im_psi.set_data(prob_now)
     line_Bz.set_ydata(Bz_1d)
@@ -509,7 +580,7 @@ def update(_frame):
     ax_set.set_xlim(min(t_arr), max(t_arr) + 1e-6)
 
     title_txt.set_text(
-        f"Spin–Valley DQD + SET | t={state['t']:.2f} ps | M={state['M_mag']:+.2f} | "
+        f"Spin–Valley DQD + SET [{MODEL_TAG}] | t={state['t']:.2f} ps | M={state['M_mag']:+.2f} | "
         f"P(↑)={p_up:.2f} | P(v+)={p_vu:.2f} | S=({sx:+.2f},{sy:+.2f},{sz:+.2f})"
     )
     return (im_U, im_psi, line_Bz, line_Bx, line_pup, line_pv, line_iset, title_txt)
