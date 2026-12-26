@@ -276,11 +276,11 @@
         <a href="/st0" class="active">1Q S–T₀ DQD</a>
         <a href="/2q">2Q Double Dot</a>
       </nav>
-      <span class="badge empty" id="stateBadge">NO B_z · |S(0,2)⟩</span>
+      <span class="badge empty" id="stateBadge">NO B_z · EMPTY (0,0)</span>
       <span class="badge ok" id="psbBadge">PSB Ready ✓</span>
     </div>
     <div class="hdr-controls">
-      <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (T−, T0, T+ degenerate). Click "Ramp B_z ON" on the left rail to split S &amp; T!</span>
+      <span class="status-txt" id="animStatus">Step 0: EMPTY (0,0), B_z = 0 T. Ramp B_z ON, then click "Load 2e⁻ → |S(0,2)⟩" to load 2 electrons sequentially from the reservoir!</span>
       <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
       <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     </div>
@@ -315,7 +315,7 @@
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="1" data-tone="cyan">
-          <button class="load" onclick="sendPulse('init_s')">Init |S(0,2)⟩<span class="s-hint">Reload singlet in Dot 2</span></button>
+          <button class="load" id="btnInitS" onclick="sendPulse('init_s')">Load 2e⁻ → |S(0,2)⟩<span class="s-hint">e⁻#1, e⁻#2 from reservoir</span></button>
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="2" data-tone="cyan">
@@ -367,8 +367,9 @@
       <div id="plot3d" class="plot"></div>
       <div class="hero-telemetry" aria-label="Live S-T0 Telemetry">
         <div class="ht-head">S–T₀ Telemetry</div>
-        <div class="ht-row"><span>P(|S⟩) total</span><b id="st_ps" style="color:var(--blue)">1.00</b></div>
-        <div class="ht-row"><span>P(|S(0,2)⟩)</span><b id="st_ps02" style="color:var(--cyan)">1.00</b></div>
+        <div class="ht-row"><span>Charge</span><b id="st_chg" style="color:var(--cyan)">(0,0)</b></div>
+        <div class="ht-row"><span>P(|S⟩) total</span><b id="st_ps" style="color:var(--blue)">0.00</b></div>
+        <div class="ht-row"><span>P(|S(0,2)⟩)</span><b id="st_ps02" style="color:var(--cyan)">0.00</b></div>
         <div class="ht-row"><span>P(|T0⟩)</span><b id="st_pt0" style="color:var(--purple)">0.00</b></div>
         <div class="ht-row"><span>P(|T±⟩)</span><b id="st_ptpm" style="color:var(--amber)">0.00</b></div>
         <div class="ht-sep"></div>
@@ -377,13 +378,13 @@
         <div class="ht-row"><span>f<sub>ΔBz</sub></span><span><b id="st_fdbz" style="color:var(--purple)">0.0</b> MHz</span></div>
         <div class="ht-row"><span>E<sub>Z</sub></span><span><b id="st_ez">0.0</b> µeV</span></div>
         <div class="ht-row"><span>t<sub>c</sub></span><span><b id="st_tc">1.8</b> µeV</span></div>
-        <div class="ht-row"><span>I<sub>SET</sub></span><span><b id="st_iset" style="color:var(--green)">0.22</b> nA</span></div>
+        <div class="ht-row"><span>I<sub>SET</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
       </div>
       <div class="hero-overlay">
         <div>ε: <b id="ov_eps">+300</b> µeV</div>
         <div>t<sub>c</sub>: <b id="ov_tc">1.8</b> µeV</div>
         <div>J(ε): <b id="ov_j" style="color:var(--amber)">—</b> MHz</div>
-        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">0.22</b> nA</div>
+        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">1.15</b> nA</div>
         <div>M<sub>Co</sub>: <b id="ov_M">+0.00</b></div>
         <div>ΔB<sub>z,eff</sub>: <b id="ov_dbz">0.00</b> mT</div>
       </div>
@@ -471,9 +472,10 @@
 const SIM_MODE = "st0";
 const ENERGY_SCALE = 0.42;
 const B_RIBBON_SCALE = 60.0;
-const I_SET_S02 = 0.22;
-const I_SET_11 = 0.88;
-const I_SET_THRESH = 0.55;
+const I_SET_00 = 1.15;
+const I_SET_S02 = 0.25;
+const I_SET_11 = 0.60;
+const I_SET_THRESH = 0.425;
 
 const DARK = {
   paper_bgcolor: "rgba(0,0,0,0)",
@@ -685,12 +687,12 @@ const GUIDE_STEPS = [
     action: () => sendPulse("mag_on"),
   },
   {
-    short: "2. Init |S(0,2)⟩",
-    title: "Step 2 · Initialize Ground Singlet |S(0,2)⟩",
-    text: "Pulse detuning deep positive (<b>ε = +ε_PSB</b>) so both electrons sit in Dot 2 as the Pauli-allowed singlet <b>|S(0,2)⟩</b> (cyan cloud in Dot 2, <b>I_SET ≈ 0.22 nA</b>).",
-    focus: ["eps_read_uEV", "BM"],
-    btn: "Init |S(0,2)⟩",
-    done: (st) => st && st.state_probs.ps02 >= 0.85,
+    short: "2. Load 2e⁻",
+    title: "Step 2 · Load 2 Electrons Sequentially → |S(0,2)⟩",
+    text: "Starts <b>EMPTY (0,0)</b> (I_SET = 1.15 nA). Clicking <b>Load 2e⁻</b> opens <b>B_RES</b> to tunnel e⁻ #1 into D1 <b>(1,0)</b>, shuttles it across <b>BM</b> into D2 <b>(0,1)</b>, loads e⁻ #2 into D1 <b>(1,1)</b>, and pulses <b>ε → +ε_PSB</b> to pair them as <b>|S(0,2)⟩</b> (0.25 nA)!",
+    focus: ["eps_read_uEV", "BM", "B_RES"],
+    btn: "Load 2e⁻ → |S(0,2)⟩",
+    done: (st) => st && st.charge_state === "2e" && st.state_probs.ps02 >= 0.85,
     action: () => { didInit = true; sendPulse("init_s"); },
   },
   {
@@ -714,7 +716,7 @@ const GUIDE_STEPS = [
   {
     short: "5. PSB Readout",
     title: "Step 5 · Pauli Spin Blockade (PSB) Readout",
-    text: "Pulse <b>ε → +ε_PSB</b>. <b>|S(1,1)⟩</b> quickly tunnels into <b>|S(0,2)⟩</b> (<b>I_SET LOW ~0.22 nA</b>), while triplets <b>|T0⟩, |T−⟩, |T+⟩</b> are Pauli-blockaded in (1,1) (<b>I_SET HIGH ~0.88 nA</b>)!",
+    text: "Pulse <b>ε → +ε_PSB</b>. <b>|S(1,1)⟩</b> drops down the diagonal <b>S(0,2)</b> branch (<b>E = −ε</b>) into Dot 2 (<b>I_SET LOW ≈ 0.25 nA</b>), while triplets <b>|T0⟩, |T−⟩, |T+⟩</b> stay flat &amp; Pauli-blockaded in (1,1) (<b>I_SET HIGH ≈ 0.60 nA</b>)!",
     focus: ["eps_read_uEV", "T1_st_us"],
     btn: "Run PSB Readout",
     done: () => didPsb,
@@ -895,10 +897,14 @@ function readParams() {
   return p;
 }
 
-function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow=0.0) {
+function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow=0.0, opts=null) {
   const z2 = meta.z_2deg;
+  const dvBres = opts && opts.dvBres ? opts.dvBres : 0.0;
+  const bridgeXY = opts && opts.bridgeXY ? opts.bridgeXY : null;
+  const bridgeAmt = opts && opts.bridgeAmt ? opts.bridgeAmt : 0.0;
   const U = baseU.map((row, j) => row.map((u, i) =>
     u + dvP1 * meta.du_p1_xy[j][i]
+      + (meta.du_bres_xy ? dvBres * meta.du_bres_xy[j][i] : 0.0)
       + (meta.du_p2_xy ? dvP2 * meta.du_p2_xy[j][i] : 0.0)
       + (meta.du_bm_xy ? dvBm * meta.du_bm_xy[j][i] : 0.0)
   ));
@@ -908,11 +914,11 @@ function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11,
   const nPud = U.map(row => row.map(u => (u < ef ? Math.min(1.0, Math.log1p(Math.exp(Math.min(40, (ef - u) / 2.0))) * 0.14) : null)));
 
   const xs = meta.x_disp, ys = meta.y_disp;
-  // Electron densities:
-  //   Singlet S: (1,1) puts 1 in D1 & 1 in D2; (0,2) puts 0 in D1 & 2 in D2!
-  //   Triplet T: always blockaded in (1,1) -> 1 in D1 & 1 in D2!
-  const d1S = pS11, d2S = pS11 + 1.85 * pS02;
-  const d1T = pT,   d2T = pT;
+  // Electron densities: explicit (d1S, d2S) during sequential 2e- loading,
+  // or derived from 5-level (S(1,1), S(0,2), T) populations.
+  const d1S = opts && opts.d1S !== undefined ? opts.d1S : pS11;
+  const d2S = opts && opts.d2S !== undefined ? opts.d2S : (pS11 + 1.85 * pS02);
+  const d1T = pT, d2T = pT;
   const zS = [], zT = [];
   for (let j = 0; j < ys.length; j++) {
     const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
@@ -920,6 +926,9 @@ function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11,
     for (let i = 0; i < xs.length; i++) {
       let valS = d1S * psiDot1[j][i] + d2S * psiDot2[j][i];
       let valT = d1T * psiDot1[j][i] + d2T * psiDot2[j][i];
+      if (bridgeXY && bridgeAmt > 0.02) {
+        valS += bridgeAmt * bridgeXY[j][i];
+      }
       if (jGlow > 0.01) {
         const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
         valS += 0.45 * jGlow * gy * ex;
@@ -932,8 +941,13 @@ function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11,
   return { U, zU, zEf, zPud, nPud, zS, zT };
 }
 
-function historyIset(ps02Arr) {
-  return ps02Arr.map(v => +(I_SET_11 - (I_SET_11 - I_SET_S02) * Math.max(0.0, Math.min(1.0, v))).toFixed(3));
+function historyIset(h) {
+  if (h && Array.isArray(h.iset) && h.iset.length === h.t.length) return h.iset;
+  return h.ps02.map((v, i) => {
+    const n1 = h.ps11[i] + h.pt0[i] + h.ptm[i] + h.ptp[i];
+    const n2 = n1 + 2.0 * v;
+    return +(I_SET_00 - 0.10 * n1 - 0.45 * n2).toFixed(3);
+  });
 }
 function updateSetReadout(iSet) {
   currentIset = iSet;
@@ -943,7 +957,7 @@ function updateSetReadout(iSet) {
   if (stEl) { stEl.textContent = iSet.toFixed(2); stEl.style.color = isHigh ? "#34d399" : "#38bdf8"; }
 }
 function setElectronCoords(phase, iSet) {
-  const norm = Math.max(0.0, Math.min(1.0, (iSet - I_SET_S02) / (I_SET_11 - I_SET_S02)));
+  const norm = Math.max(0.0, Math.min(1.0, (iSet - I_SET_S02) / (I_SET_00 - I_SET_S02)));
   const xs = [], ys = [], zs = [];
   for (let k = 0; k < SET_ELECTRONS; k++) {
     const u = (k / SET_ELECTRONS + phase) % 1.0;
@@ -958,7 +972,7 @@ function initPlots(m) {
   const st = m.state;
   currentBase = st;
   const sp = st.state_probs;
-  const f0 = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.ps11, sp.ps02, sp.pt);
+  const f0 = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.d1_s || 0, 0, sp.pt, 0, { d1S: sp.d1_s || 0, d2S: sp.d2_s || 0 });
   currentIset = st.physics.i_set_now;
   const ec0 = setElectronCoords(0.0, currentIset);
 
@@ -1054,22 +1068,22 @@ function initPlots(m) {
     legend: { orientation: "h", x: 0.01, y: 1.12, font: { size: 8.5 } },
     xaxis: { title: "Pulse Frame" },
     yaxis: { title: "ε (µeV)", range: [-460, 460] },
-    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.15], color: "#34d399", showgrid: false },
+    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.35], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   Plotly.newPlot("plotHist", [
     { x: [0], y: [0], name: "S(1,1)", line: { color: "#38bdf8", width: 2.0 } },
-    { x: [0], y: [1], name: "S(0,2)", line: { color: "#06b6d4", width: 2.0, dash: "dash" } },
+    { x: [0], y: [0], name: "S(0,2)", line: { color: "#06b6d4", width: 2.0, dash: "dash" } },
     { x: [0], y: [0], name: "T0",     line: { color: "#c026d3", width: 2.1 } },
     { x: [0], y: [0], name: "T−",     line: { color: "#fb923c", width: 1.5, dash: "dot" } },
     { x: [0], y: [0], name: "T+",     line: { color: "#f87171", width: 1.4, dash: "dot" } },
-    { x: [0], y: [I_SET_S02], name: "I_SET", yaxis: "y2", line: { color: "#34d399", width: 2.0 } },
+    { x: [0], y: [I_SET_00], name: "I_SET", yaxis: "y2", line: { color: "#34d399", width: 2.0 } },
   ], {
     ...DARK, margin: { l: 42, r: 44, t: 8, b: 26 },
     legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.0 } },
     xaxis: { title: "Pulse Step" },
     yaxis: { title: "Population", range: [-0.04, 1.04] },
-    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.15], color: "#34d399", showgrid: false },
+    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.35], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   renderState(st);
@@ -1080,21 +1094,24 @@ function renderEnergyDiagram(lv, ph, epsMark=null, eSMark=null) {
   const epsNow = epsMark !== null ? epsMark : lv.eps_now;
   const eSNow = eSMark !== null ? eSMark : lv.e_s_now;
   const isDeg = ph.E_Z_uEV < 2.0;
+  const isEmpty = currentBase && currentBase.charge_state === "00";
   const yMax = Math.max(120, Math.min(260, ph.E_Z_uEV + 40));
   const yMin = -Math.max(120, Math.min(360, Math.max(ph.E_Z_uEV + 40, Math.abs(eSNow) + 60)));
 
   Plotly.react("plotLvl", [
-    { x: lv.eps_grid, y: lv.e_s,     line: { color: "#38bdf8", width: 2.8 }, name: "S (ground)" },
-    { x: lv.eps_grid, y: lv.e_t0,    line: { color: "#c026d3", width: 2.6 }, name: "T₀" },
-    { x: lv.eps_grid, y: lv.e_tm,    line: { color: "#fb923c", width: 2.0, dash: isDeg ? "dash" : "solid" }, name: isDeg ? "T− = T₀" : "T−" },
-    { x: lv.eps_grid, y: lv.e_tp,    line: { color: "#f87171", width: 1.8, dash: isDeg ? "dash" : "solid" }, name: isDeg ? "T+ = T₀" : "T+" },
-    { x: lv.eps_grid, y: lv.e_s_exc, line: { color: "#0ea5e9", width: 1.3, dash: "dot" }, name: "S* (exc)" },
-    { x: [epsNow], y: [eSNow], mode: "markers", marker: { size: 9, color: "#22d3ee", line: { color: "#fff", width: 1.5 } }, name: "Live ε" },
-    { x: [epsNow], y: [0],     mode: "markers", marker: { size: 7, color: "#e879f9", line: { color: "#fff", width: 1.0 } }, showlegend: false },
+    // Thin dashed bare charge asymptote: S(0,2) slopes diagonally as E = -ε because BOTH e- sit in Dot 2!
+    { x: [-yMax, -yMin], y: [yMax, yMin], line: { color: "rgba(56,189,248,0.28)", width: 1.0, dash: "dot" }, name: "bare S(0,2): −ε", hoverinfo: "skip" },
+    { x: lv.eps_grid, y: lv.e_s,     line: { color: "#38bdf8", width: 2.8 }, name: "S (hybrid)" },
+    { x: lv.eps_grid, y: lv.e_t0,    line: { color: "#c026d3", width: 2.6 }, name: "T₀ (1,1)" },
+    { x: lv.eps_grid, y: lv.e_tm,    line: { color: "#fb923c", width: 2.0, dash: isDeg ? "dash" : "solid" }, name: isDeg ? "T− = T₀" : "T− (1,1)" },
+    { x: lv.eps_grid, y: lv.e_tp,    line: { color: "#f87171", width: 1.8, dash: isDeg ? "dash" : "solid" }, name: isDeg ? "T+ = T₀" : "T+ (1,1)" },
+    { x: lv.eps_grid, y: lv.e_s_exc, line: { color: "#0ea5e9", width: 1.2, dash: "dot" }, name: "S* (exc)" },
+    { x: [epsNow], y: [eSNow], mode: "markers", marker: { size: isEmpty ? 6 : 9, color: isEmpty ? "#64748b" : "#22d3ee", line: { color: "#fff", width: 1.5 } }, name: isEmpty ? "ε (empty)" : "Live ε" },
+    { x: [epsNow], y: [0],     mode: "markers", marker: { size: isEmpty ? 5 : 7, color: isEmpty ? "#64748b" : "#e879f9", line: { color: "#fff", width: 1.0 } }, showlegend: false },
   ], {
     ...DARK, margin: { l: 46, r: 8, t: 8, b: 26 },
-    legend: { x: 1.02, xanchor: "left", y: 0.98, yanchor: "top", bgcolor: "rgba(7,13,25,0.72)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.2 }, tracegroupgap: 1 },
-    xaxis: { title: "Detuning ε (µeV)   [(1,1) ← 0 → (0,2) PSB]", range: [-460, 440] },
+    legend: { x: 1.02, xanchor: "left", y: 0.98, yanchor: "top", bgcolor: "rgba(7,13,25,0.72)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.0 }, tracegroupgap: 1 },
+    xaxis: { title: "Detuning ε (µeV)  [(1,1) flat ← 0 → S(0,2) slope −ε]", range: [-460, 440] },
     yaxis: { title: "Energy (µeV)", range: [yMin, yMax] },
     shapes: [
       { type: "rect", x0: 60, x1: 440, y0: yMin, y1: yMax, fillcolor: "rgba(16,185,129,0.08)", line: { width: 0 }, layer: "below" },
@@ -1103,15 +1120,18 @@ function renderEnergyDiagram(lv, ph, epsMark=null, eSMark=null) {
     ],
     annotations: [
       { x: 250, y: yMax - 12, text: "PSB (0,2)", showarrow: false, font: { size: 8.5, color: "#34d399" } },
-      { x: -310, y: yMax - 12, text: "(1,1) ΔB_z", showarrow: false, font: { size: 8.5, color: "#a78bfa" } },
+      { x: -305, y: yMax - 12, text: "S(1,1) flat", showarrow: false, font: { size: 8.3, color: "#38bdf8" } },
+      { x: Math.min(200, Math.max(95, -yMin * 0.58)), y: Math.max(yMin + 34, -Math.min(200, Math.max(95, -yMin * 0.58)) - 8), text: "S(0,2): E = −ε", showarrow: false, font: { size: 7.8, color: "#38bdf8" }, textangle: 32 },
     ].concat(!isDeg && lv.eps_stm > -420 && lv.eps_stm < 380 ? [
       { x: lv.eps_stm, y: -ph.E_Z_uEV, text: "S–T−", showarrow: true, arrowhead: 2, ax: -22, ay: 18, font: { size: 8, color: "#fb923c" }, arrowcolor: "#fb923c" }
     ] : []),
   }, { responsive: true, displaylogo: false });
 
-  document.getElementById("lvlHead").textContent = isDeg
-    ? `S & T Energy Levels (B_z=0: T−, T₀, T+ DEGENERATE)`
-    : `S & T Levels (ε=${epsNow.toFixed(0)} µeV, J=${ph.J_MHz.toFixed(1)} MHz, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV)`;
+  document.getElementById("lvlHead").textContent = isEmpty
+    ? `S & T Energy Levels (EMPTY (0,0) — 2e⁻ diagram; load 2e⁻ first!)`
+    : (isDeg
+        ? `S & T Levels (B_z=0: T−, T₀, T+ DEGENERATE · S diagonal for ε>0)`
+        : `S & T Levels (ε=${epsNow.toFixed(0)} µeV, J=${ph.J_MHz.toFixed(1)} MHz, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV)`);
 }
 
 function renderState(st) {
@@ -1120,6 +1140,8 @@ function renderState(st) {
   if (!st.anim) {
     clearInterval(animTimer);
     isMagnetRamping = false;
+    const chgEl = document.getElementById("st_chg");
+    if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
     document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
     document.getElementById("st_ps02").textContent = sp.ps02.toFixed(2);
     document.getElementById("st_pt0").textContent = sp.pt0.toFixed(2);
@@ -1138,6 +1160,12 @@ function renderState(st) {
       const sl = document.getElementById("sl_" + id), vl = document.getElementById("val_" + id);
       if (sl && vl) { sl.value = st.params[id]; vl.textContent = Number(st.params[id]).toFixed(id === "B0_T" ? 2 : 0); }
     });
+  }
+  const btnInit = document.getElementById("btnInitS");
+  if (btnInit) {
+    btnInit.innerHTML = st.charge_state === "00"
+      ? 'Load 2e⁻ → |S(0,2)⟩<span class="s-hint">e⁻#1, e⁻#2 from reservoir</span>'
+      : 'Re-Init |S(0,2)⟩<span class="s-hint">Reset both e⁻ to Dot 2</span>';
   }
 
   const btnM = document.getElementById("btnMagnet"), ledC = document.getElementById("ledCryo");
@@ -1162,7 +1190,7 @@ function renderState(st) {
   }, [idxBz, idxBx]);
 
   if (!st.anim) {
-    const f = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.ps11, sp.ps02, sp.pt);
+    const f = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.ps11, sp.ps02, sp.pt, 0, { d1S: sp.d1_s, d2S: sp.d2_s });
     updateSetReadout(ph.i_set_now);
     updateInstrumentReadouts(currentIset, st.params.eps_uEV, 0.0);
     Plotly.restyle("plot3d", {
@@ -1178,7 +1206,7 @@ function renderState(st) {
 
   const h = st.history;
   if (!st.anim) {
-    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, historyIset(h.ps02)] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, historyIset(h)] }, [0,1,2,3,4,5]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
     renderExpPanel();
@@ -1193,15 +1221,16 @@ function playRealTimePulse(st, anim) {
   document.getElementById("animStatus").textContent = anim.label;
   const N = anim.ps11.length;
   const h = st.history, hLen = h.t.length;
+  const hIsetFull = historyIset(h);
   const prevLen = anim.kind === "full" ? 1 : Math.max(1, Math.min(lastHistLen, hLen - 1));
   isMagnetRamping = (anim.kind === "magnet");
   if (anim.kind === "magnet" && !bFieldVisible) toggleBField();
 
   Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
   if (anim.kind === "full") {
-    Plotly.restyle("plotHist", { x: [[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]]], y: [[h.ps11[0]],[h.ps02[0]],[h.pt0[0]],[h.ptm[0]],[h.ptp[0]],[historyIset([h.ps02[0]])[0]]] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]]], y: [[h.ps11[0]],[h.ps02[0]],[h.pt0[0]],[h.ptm[0]],[h.ptp[0]],[hIsetFull[0]]] }, [0,1,2,3,4,5]);
   }
-  const baseU = st.scene_3d.U_xy, psiDot1 = st.scene_3d.psi_dot1, psiDot2 = st.scene_3d.psi_dot2, ef = st.params.E_F_3d;
+  const baseU = st.scene_3d.U_xy, psiDot1 = st.scene_3d.psi_dot1, psiDot2 = st.scene_3d.psi_dot2, bridgeXY = st.scene_3d.bridge_xy, ef = st.params.E_F_3d;
   const wfX = [], wfEps = [], wfBm = [], wfIset = [];
   let k = 0, psbInitialized = false;
 
@@ -1209,10 +1238,12 @@ function playRealTimePulse(st, anim) {
     if (k >= N) {
       clearInterval(animTimer);
       isMagnetRamping = false;
-      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.barrier.color, ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] }, [gateIdx["P1"], gateIdx["BM"], gateIdx["P2"]]);
-      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, historyIset(h.ps02)] }, [0,1,2,3,4,5]);
+      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, hIsetFull] }, [0,1,2,3,4,5]);
       lastHistLen = hLen;
       const sp = st.state_probs, ph = st.physics;
+      const chgEl = document.getElementById("st_chg");
+      if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
       document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
       document.getElementById("st_ps02").textContent = sp.ps02.toFixed(2);
       document.getElementById("st_pt0").textContent = sp.pt0.toFixed(2);
@@ -1233,20 +1264,26 @@ function playRealTimePulse(st, anim) {
     if (isUserDragging) return;
 
     const dvP1 = anim.dv_p1[k], dvP2 = anim.dv_p2[k], dvBm = anim.dv_bm[k];
+    const dvBres = anim.dv_bres ? anim.dv_bres[k] : 0.0;
+    const bridgeAmt = anim.bridge ? anim.bridge[k] : 0.0;
     const epsNow = anim.eps_trace[k];
     const pS11 = anim.ps11[k], pS02 = anim.ps02[k], pT = anim.pt[k];
+    const d1S = anim.d1_s ? anim.d1_s[k] : pS11;
+    const d2S = anim.d2_s ? anim.d2_s[k] : (pS11 + 1.85 * pS02);
     const jGlow = (anim.kind === "j_pulse" || anim.kind === "sep_s") ? Math.min(1.0, Math.abs(dvBm) / 0.14) : 0.0;
-    const f = buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow);
+    const f = buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow, { dvBres, bridgeXY, bridgeAmt, d1S, d2S });
 
     let liveIset;
     if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
       const si = Math.min(lastShot.i_nA.length - 1, Math.floor(anim.shot_frac[k] * (lastShot.i_nA.length - 1)));
       liveIset = Math.max(0.05, lastShot.i_nA[si]);
+    } else if (anim.iset) {
+      liveIset = anim.iset[k];
     } else {
       liveIset = I_SET_11 - (I_SET_11 - I_SET_S02) * pS02;
     }
     updateSetReadout(liveIset);
-    setPhase = (setPhase + 0.004 + 0.075 * Math.max(0, (liveIset - I_SET_S02) / (I_SET_11 - I_SET_S02))) % 1.0;
+    setPhase = (setPhase + 0.004 + 0.075 * Math.max(0, (liveIset - I_SET_S02) / (I_SET_00 - I_SET_S02))) % 1.0;
     const ec = setElectronCoords(setPhase, liveIset);
 
     Plotly.restyle("plot3d", {
@@ -1255,16 +1292,21 @@ function playRealTimePulse(st, anim) {
     }, [idxU, idxPud, idxCloudS, idxCloudT]);
     Plotly.restyle("plot3d", { x: [ec.xs], y: [ec.ys], z: [ec.zs], "marker.color": [ec.color], "marker.size": [ec.size], "marker.opacity": [ec.opacity] }, [idxSetFlow]);
     Plotly.restyle("plot3d", {
-      color: [dvP1 < -0.04 ? "#f97316" : (dvP1 > 0.04 ? "#38bdf8" : ROLE_META.plunger.color), dvBm > 0.04 ? "#fde047" : ROLE_META.barrier.color, dvP2 > 0.04 ? "#38bdf8" : (dvP2 < -0.04 ? "#f97316" : ROLE_META.plunger.color)],
-      opacity: [Math.abs(dvP1) > 0.04 ? 0.85 : ROLE_META.plunger.opacity, dvBm > 0.04 ? 0.90 : ROLE_META.barrier.opacity, Math.abs(dvP2) > 0.04 ? 0.85 : ROLE_META.plunger.opacity],
-    }, [gateIdx["P1"], gateIdx["BM"], gateIdx["P2"]]);
+      color: [dvP1 < -0.04 ? "#f97316" : (dvP1 > 0.04 ? "#38bdf8" : ROLE_META.plunger.color), dvBres > 0.04 ? "#fde047" : ROLE_META.res_barrier.color, dvBm > 0.04 ? "#fde047" : ROLE_META.barrier.color, dvP2 > 0.04 ? "#38bdf8" : (dvP2 < -0.04 ? "#f97316" : ROLE_META.plunger.color)],
+      opacity: [Math.abs(dvP1) > 0.04 ? 0.85 : ROLE_META.plunger.opacity, dvBres > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity, dvBm > 0.04 ? 0.90 : ROLE_META.barrier.opacity, Math.abs(dvP2) > 0.04 ? 0.85 : ROLE_META.plunger.opacity],
+    }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
     updateInstrumentReadouts(liveIset, epsNow, dvBm);
 
     const endIdx = Math.max(2, Math.min(hLen, Math.round(prevLen + ((k + 1) / N) * (hLen - prevLen))));
     Plotly.restyle("plotHist", {
       x: [h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx)],
-      y: [h.ps11.slice(0,endIdx),h.ps02.slice(0,endIdx),h.pt0.slice(0,endIdx),h.ptm.slice(0,endIdx),h.ptp.slice(0,endIdx),historyIset(h.ps02.slice(0,endIdx))],
+      y: [h.ps11.slice(0,endIdx),h.ps02.slice(0,endIdx),h.pt0.slice(0,endIdx),h.ptm.slice(0,endIdx),h.ptp.slice(0,endIdx),hIsetFull.slice(0,endIdx)],
     }, [0,1,2,3,4,5]);
+
+    const chgEl = document.getElementById("st_chg");
+    if (chgEl && anim.kind === "load_2e") {
+      chgEl.textContent = k < 12 ? "(0→1,0)" : (k < 24 ? "(1,0→0,1)" : (k < 36 ? "(0,1→1,1)" : "(1,1→0,2)"));
+    }
 
     wfX.push(k); wfEps.push(epsNow); wfBm.push(dvBm * 1000.0); wfIset.push(+liveIset.toFixed(3));
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfEps, wfBm, wfIset] }, [0, 1, 2]);
@@ -1328,16 +1370,19 @@ function renderExpPanel(psbLen=null) {
   }
   if (activeTab === "psb") {
     if (!lastShot) {
-      const h = currentBase && currentBase.history ? currentBase.history : { t: [0], ps02: [1] };
-      const hi = historyIset(h.ps02);
+      const h = currentBase && currentBase.history ? currentBase.history : { t: [0], ps11: [0], ps02: [0], pt0: [0], ptm: [0], ptp: [0], iset: [I_SET_00] };
+      const hi = historyIset(h);
       const tx = h.t.length > 1 ? h.t.map((_, i) => +((i * 25) / Math.max(h.t.length - 1, 1)).toFixed(2)) : [0, 25];
       const iy = hi.length > 1 ? hi : [hi[0], hi[0]];
       const iNow = iy[iy.length - 1];
-      note.textContent = iNow >= I_SET_THRESH ? `Live I_SET=${iNow.toFixed(2)} nA (1,1 · T blockaded)` : `Live I_SET=${iNow.toFixed(2)} nA (0,2 · S unblocked)`;
+      const isEmpty = currentBase && currentBase.charge_state === "00";
+      note.textContent = isEmpty
+        ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY 0,0 · load 2e⁻)`
+        : (iNow >= I_SET_THRESH ? `Live I_SET=${iNow.toFixed(2)} nA (1,1 · T blockaded)` : `Live I_SET=${iNow.toFixed(2)} nA (0,2 · S unblocked)`);
       Plotly.react("plotExp", [
         { x: tx, y: iy, line: { color: "#22c55e", width: 1.9, shape: "hv" } },
         { x: [0, 25], y: [I_SET_THRESH, I_SET_THRESH], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-      ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Window (µs)", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.15] } }, { responsive: true, displaylogo: false });
+      ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Window (µs)", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
       return;
     }
     const tx = psbLen ? lastShot.t_us.slice(0, psbLen) : lastShot.t_us;
@@ -1347,7 +1392,7 @@ function renderExpPanel(psbLen=null) {
     Plotly.react("plotExp", [
       { x: tx, y: iy, line: { color: lastShot.detected_triplet ? "#c026d3" : "#38bdf8", width: 1.9, shape: "hv" } },
       { x: [0, 25], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-    ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Time (µs) [HIGH=T(1,1), LOW=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.15] } }, { responsive: true, displaylogo: false });
+    ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "dbz") {
     if (!lastDbz) {
       note.textContent = "Click Run ΔB_z Osc";
@@ -1451,7 +1496,7 @@ async function runLiveSweep(mode) {
       document.getElementById("animStatus").textContent = `LIVE J(ε) RAMSEY [${i + 1}/${values.length}]: τ_J=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Triplet PSB hits (${pt.p_t_meas.toFixed(2)})`;
     }
     const h = pt.history;
-    Plotly.restyle("plotHist", { x: [h.t,h.t,h.t,h.t,h.t,h.t], y: [h.ps11,h.ps02,h.pt0,h.ptm,h.ptp,historyIset(h.ps02)] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [h.t,h.t,h.t,h.t,h.t,h.t], y: [h.ps11,h.ps02,h.pt0,h.ptm,h.ptp,historyIset(h)] }, [0,1,2,3,4,5]);
     lastHistLen = h.t.length;
     document.getElementById("st_ps").textContent = pt.state_probs.ps.toFixed(2);
     document.getElementById("st_ps02").textContent = pt.state_probs.ps02.toFixed(2);

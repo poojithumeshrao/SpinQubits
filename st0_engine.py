@@ -44,14 +44,17 @@ MU_B_UEV_T = 57.883818        # µeV / T
 H_UEV_GHZ = 4.135667696       # µeV / GHz
 K_UEV_TO_RAD_US = 2.0 * np.pi / H_UEV_GHZ * 1e3  # 1 µeV -> rad/µs
 
-# SET current levels for DQD charge readout:
-# The SET sits at x = +160 nm right next to Dot 2 (x = -55 nm).
-# When an electron moves from Dot 1 -> Dot 2 ((1,1) -> (0,2), Singlet),
-# the extra charge near the SET pushes I_SET LOW (~0.22 nA).
-# Triplets stay blockaded in (1,1) -> I_SET stays HIGH (~0.88 nA).
-I_SET_S02 = 0.22
-I_SET_11 = 0.88
-I_SET_THRESHOLD = 0.5 * (I_SET_S02 + I_SET_11)  # 0.55 nA
+# SET current levels for DQD charge sensing (SET at x = +160 nm sits next to Dot 2 at x = -55 nm):
+#   I_SET(n1, n2) = 1.15 - 0.10 * n1 - 0.45 * n2
+#     (0,0) empty      : 1.15 nA
+#     (1,0) 1st e- D1  : 1.05 nA
+#     (0,1) 1st e- D2  : 0.70 nA
+#     (1,1) Triplet T  : 0.60 nA  (PSB blockaded!)
+#     (0,2) Singlet S  : 0.25 nA  (PSB unblocked -> tunnels into D2!)
+I_SET_00 = 1.15
+I_SET_S02 = 0.25
+I_SET_11 = 0.60
+I_SET_THRESHOLD = 0.5 * (I_SET_S02 + I_SET_11)  # 0.425 nA
 
 # 5-level basis: 0=|S(1,1)>, 1=|T0>, 2=|T->, 3=|T+>, 4=|S(0,2)>
 DIM_ST = 5
@@ -110,12 +113,18 @@ def exchange_from_eps_tc(eps_uEV, t_c_uEV):
     return e_s, e_s_exc, J, p_s02
 
 
-def set_current_dqd(p_s02, noise_std=0.032, add_noise=True):
-    """SET current (nA) for DQD PSB charge sensing: 0.88 nA in (1,1), 0.22 nA in (0,2)."""
-    val = I_SET_11 - (I_SET_11 - I_SET_S02) * np.asarray(p_s02, dtype=np.float64)
+def set_current_from_occ(n1, n2, noise_std=0.030, add_noise=True):
+    """Linear capacitive SET current (nA) matching Dot 2 proximity to SET sensor."""
+    val = I_SET_00 - 0.10 * np.asarray(n1, dtype=np.float64) - 0.45 * np.asarray(n2, dtype=np.float64)
     if add_noise:
         val = val + np.random.normal(0.0, noise_std, size=np.shape(val))
     return val
+
+
+def set_current_dqd(p_s02, noise_std=0.030, add_noise=True):
+    """SET current (nA) inside the 2-electron PSB subspace: 0.60 nA in (1,1), 0.25 nA in (0,2)."""
+    p02 = np.asarray(p_s02, dtype=np.float64)
+    return set_current_from_occ(1.0 - p02, 1.0 + p02, noise_std=noise_std, add_noise=add_noise)
 
 
 class SingletTripletEngine:
@@ -188,9 +197,11 @@ class SingletTripletEngine:
             "charge_noise_uEV": 3.5, # RMS charge noise σ_ε (µeV)
         }
 
-        self.rho = P_S02.copy()
-        self.stage_label = "NO B_z · |S(0,2)⟩"
-        self.history = {"t": [0.0], "ps11": [0.0], "ps02": [1.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0]}
+        # Start EMPTY (0,0) with magnet OFF (B0 = 0 T: T-, T0, T+ degenerate!)
+        self.charge_state = "00"  # "00" = empty (no electrons), "2e" = 2 electrons loaded in S-T subspace
+        self.rho = 0.0 * P_S02
+        self.stage_label = "NO B_z · EMPTY (0,0)"
+        self.history = {"t": [0.0], "ps11": [0.0], "ps02": [0.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0], "iset": [I_SET_00]}
         self.t_cursor = 0.0
         self.last_shot = None
 
@@ -465,15 +476,30 @@ class SingletTripletEngine:
             "u": _r(Bx, 4), "v": _r(By, 4), "w": _r(Bz, 4),
         }
 
-    def _append_hist(self, ps11, ps02, pt0, ptm, ptp):
+    def _append_hist(self, ps11, ps02, pt0, ptm, ptp, iset_arr=None):
+        ps11 = np.asarray(ps11, dtype=np.float64)
+        ps02 = np.asarray(ps02, dtype=np.float64)
+        pt0 = np.asarray(pt0, dtype=np.float64)
+        ptm = np.asarray(ptm, dtype=np.float64)
+        ptp = np.asarray(ptp, dtype=np.float64)
+        if iset_arr is None:
+            if self.charge_state == "00":
+                iset_arr = np.full_like(ps11, I_SET_00)
+            else:
+                n1 = ps11 + pt0 + ptm + ptp
+                n2 = n1 + 2.0 * ps02
+                iset_arr = set_current_from_occ(n1, n2, add_noise=False)
+        else:
+            iset_arr = np.asarray(iset_arr, dtype=np.float64)
         ts = np.linspace(self.t_cursor, self.t_cursor + 1.0, len(ps11))
         self.t_cursor += 1.0
         self.history["t"].extend(ts[1:].tolist())
-        self.history["ps11"].extend(np.asarray(ps11)[1:].tolist())
-        self.history["ps02"].extend(np.asarray(ps02)[1:].tolist())
-        self.history["pt0"].extend(np.asarray(pt0)[1:].tolist())
-        self.history["ptm"].extend(np.asarray(ptm)[1:].tolist())
-        self.history["ptp"].extend(np.asarray(ptp)[1:].tolist())
+        self.history["ps11"].extend(ps11[1:].tolist())
+        self.history["ps02"].extend(ps02[1:].tolist())
+        self.history["pt0"].extend(pt0[1:].tolist())
+        self.history["ptm"].extend(ptm[1:].tolist())
+        self.history["ptp"].extend(ptp[1:].tolist())
+        self.history["iset"].extend(iset_arr[1:].tolist())
         if len(self.history["t"]) > 240:
             for k in self.history:
                 self.history[k] = self.history[k][-240:]
@@ -503,20 +529,26 @@ class SingletTripletEngine:
         p_s11, p_t0, p_tm, p_tp, p_s02 = probs
         p_s_tot = p_s11 + p_s02
         p_t_tot = p_t0 + p_tm + p_tp
-        rx, ry, rz = self._bloch_st()
+        rx, ry, rz = self._bloch_st() if self.charge_state == "2e" else (0.0, 0.0, 0.0)
 
         # Dot 1 and Dot 2 electron densities for the 3D potential view:
-        # In (1,1): Dot 1 has 1 e- and Dot 2 has 1 e-.
-        # In (0,2): Dot 1 has 0 e- and Dot 2 has 2 e- (shown brighter/taller!).
-        d1_s = p_s11
-        d1_t = p_t_tot
-        d2_s = p_s11 + 2.0 * p_s02
-        d2_t = p_t_tot
+        if self.charge_state == "00":
+            d1_s = d1_t = d2_s = d2_t = 0.0
+            i_set_now = I_SET_00
+        else:
+            d1_s = p_s11
+            d1_t = p_t_tot
+            d2_s = p_s11 + 2.0 * p_s02
+            d2_t = p_t_tot
+            n1_now = p_s11 + p_t_tot
+            n2_now = n1_now + 2.0 * p_s02
+            i_set_now = float(set_current_from_occ(n1_now, n2_now, add_noise=False))
 
         U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, _, _, v_3d = self._scene_3d(p)
         return {
             "params": p,
             "M_mag": round(self.M_mag, 2),
+            "charge_state": self.charge_state,
             "stage": self.stage_label,
             "state_probs": {
                 "ps11": round(p_s11, 4),
@@ -552,7 +584,7 @@ class SingletTripletEngine:
                 "eps_stm_uEV": round(phys["eps_stm_uEV"], 1),
                 "psb_ready": phys["psb_ready"],
                 "zeeman_ready": phys["zeeman_ready"],
-                "i_set_now": round(float(set_current_dqd(p_s02, add_noise=False)), 3),
+                "i_set_now": round(i_set_now, 3),
             },
             "levels": self._energy_diagram(phys),
             "history": {k: _r(v, 4) for k, v in self.history.items()},
@@ -571,7 +603,8 @@ class SingletTripletEngine:
             },
         }
 
-    def _pack_st_frames(self, n_frames, ps11_a, ps02_a, pt0_a, ptm_a, ptp_a, eps_a, dv_bm_a, label, kind, shot_upto=None):
+    def _pack_st_frames(self, n_frames, ps11_a, ps02_a, pt0_a, ptm_a, ptp_a, eps_a, dv_bm_a, label, kind,
+                        shot_upto=None, dv_bres_a=None, bridge_a=None, d1_s_a=None, d2_s_a=None, iset_a=None):
         s = np.linspace(0.0, 1.0, n_frames)
         idx_src = np.linspace(0.0, 1.0, len(ps11_a))
         ps11 = np.interp(s, idx_src, ps11_a)
@@ -579,8 +612,19 @@ class SingletTripletEngine:
         pt0 = np.interp(s, idx_src, pt0_a)
         ptm = np.interp(s, idx_src, ptm_a)
         ptp = np.interp(s, idx_src, ptp_a)
+        pt = pt0 + ptm + ptp
         eps_f = np.interp(s, np.linspace(0.0, 1.0, len(eps_a)), eps_a)
         dv_bm = np.interp(s, np.linspace(0.0, 1.0, len(dv_bm_a)), dv_bm_a)
+        dv_bres = np.interp(s, np.linspace(0.0, 1.0, len(dv_bres_a)), dv_bres_a) if dv_bres_a is not None else np.zeros(n_frames)
+        bridge = np.interp(s, np.linspace(0.0, 1.0, len(bridge_a)), bridge_a) if bridge_a is not None else np.zeros(n_frames)
+        d1_s = np.interp(s, np.linspace(0.0, 1.0, len(d1_s_a)), d1_s_a) if d1_s_a is not None else ps11
+        d2_s = np.interp(s, np.linspace(0.0, 1.0, len(d2_s_a)), d2_s_a) if d2_s_a is not None else (ps11 + 1.85 * ps02)
+        if iset_a is not None:
+            iset_f = np.interp(s, np.linspace(0.0, 1.0, len(iset_a)), iset_a)
+        else:
+            n1 = np.maximum(0.0, d1_s + pt)
+            n2 = np.maximum(0.0, d2_s + pt)
+            iset_f = set_current_from_occ(n1, n2, add_noise=False)
         dv_tilt = eps_f / 2200.0
         return {
             "kind": kind,
@@ -590,13 +634,49 @@ class SingletTripletEngine:
             "pt0": _r(pt0, 3),
             "ptm": _r(ptm, 3),
             "ptp": _r(ptp, 3),
-            "pt": _r(pt0 + ptm + ptp, 3),
+            "pt": _r(pt, 3),
+            "d1_s": _r(d1_s, 3),
+            "d2_s": _r(d2_s, 3),
+            "bridge": _r(bridge, 3),
+            "iset": _r(iset_f, 3),
             "eps_trace": _r(eps_f, 1),
             "dv_p1": _r(-0.5 * dv_tilt, 3),
             "dv_p2": _r(+0.5 * dv_tilt, 3),
             "dv_bm": _r(dv_bm, 3),
+            "dv_bres": _r(dv_bres, 3),
             "shot_frac": _r(shot_upto, 3) if shot_upto is not None else None,
         }
+
+    def _build_sequential_load_2e(self, eps_ro):
+        """
+        Physical 4-stage sequential 2-electron loading from the 2DEG reservoir into |S(0,2)⟩:
+          1. (0,0) -> (1,0): B_RES opens, P1 dips -> e- #1 tunnels into Dot 1 (WKB bridge!)
+          2. (1,0) -> (0,1): BM opens, P1 up / P2 down -> e- #1 shuttles to Dot 2
+          3. (0,1) -> (1,1): B_RES opens, P1 dips -> e- #2 tunnels into Dot 1 (WKB bridge!)
+          4. (1,1) -> (0,2): ε pulses to +ε_PSB, BM opens -> e- #2 joins e- #1 in Dot 2 as |S(0,2)⟩
+        """
+        n_seg = 12
+        s = np.linspace(0.0, 1.0, n_seg)
+        env = np.sin(np.pi * s)
+        z = np.zeros(n_seg)
+
+        # Dot occupancies (d1, d2) through all 4 stages
+        d1 = np.concatenate([s, 1.0 - s, s, 1.0 - s])
+        d2 = np.concatenate([z, s, np.ones(n_seg), 1.0 + s])
+        # Gate pulses (B_RES opens on stages 1 & 3; BM opens on stages 2 & 4; ε tilts)
+        dv_bres = np.concatenate([0.24 * env, z, 0.24 * env, z])
+        dv_bm = np.concatenate([z, 0.20 * env, z, 0.14 * env])
+        bridge = np.concatenate([0.95 * env, z, 0.95 * env, z])
+        eps_tr = np.concatenate([
+            np.full(n_seg, -120.0),
+            np.linspace(-120.0, +160.0, n_seg),
+            np.linspace(+160.0, -140.0, n_seg),
+            np.linspace(-140.0, eps_ro, n_seg),
+        ])
+        ps11 = np.concatenate([z, z, s, 1.0 - s])
+        ps02 = np.concatenate([z, z, z, s])
+        iset = set_current_from_occ(d1, d2, add_noise=False)
+        return d1, d2, dv_bres, dv_bm, bridge, eps_tr, ps11, ps02, iset
 
     def update_params(self, updates):
         with self.lock:
@@ -619,26 +699,28 @@ class SingletTripletEngine:
             anim = None
 
             if kind in ("empty", "reset"):
-                self.rho = P_S02.copy()
-                self.params["eps_uEV"] = float(p["eps_read_uEV"])
-                self.stage_label = "NO B_z · |S(0,2)⟩" if phys["E_Z_uEV"] < 5.0 else "RESET |S(0,2)⟩"
+                self.charge_state = "00"
+                self.rho = 0.0 * P_S02
+                self.params["eps_uEV"] = 0.0
+                self.stage_label = "NO B_z · EMPTY (0,0)" if phys["E_Z_uEV"] < 5.0 else "EMPTY (0,0)"
                 self.t_cursor = 0.0
-                self.history = {"t": [0.0], "ps11": [0.0], "ps02": [1.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0]}
+                self.history = {"t": [0.0], "ps11": [0.0], "ps02": [0.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0], "iset": [I_SET_00]}
                 self.last_shot = None
 
             elif kind in ("mag_on", "mag_off"):
                 b_start = float(p["B0_T"])
                 m_start = float(self.M_mag)
+                cs_tag = "EMPTY (0,0)" if self.charge_state == "00" else self.stage_label.split(" · ")[-1]
                 if kind == "mag_on":
                     b_target = 0.35 if abs(b_start) < 0.10 else b_start
                     m_target = 1.0 if b_target >= 0 else -1.0
                     lbl = f"MAGNET RAMP ON: B0 {b_start:+.2f} → {b_target:+.2f} T · T− & T+ split from T0! Co ΔB_z enables S ↔ T0!"
-                    self.stage_label = "B_z ON · |S(0,2)⟩"
+                    self.stage_label = f"B_z ON · {cs_tag}"
                 else:
                     b_target = 0.0
                     m_target = 0.0
                     lbl = f"MAGNET OFF: B0 {b_start:+.2f} → 0.00 T · T−, T0, T+ collapse to degeneracy!"
-                    self.stage_label = "NO B_z · DEGENERATE"
+                    self.stage_label = "NO B_z · EMPTY (0,0)" if self.charge_state == "00" else "NO B_z · DEGENERATE"
 
                 self.params["B0_T"] = b_target
                 self.M_mag = m_target
@@ -667,10 +749,13 @@ class SingletTripletEngine:
                 fdbz_arr = np.abs(g_avg * MU_B_UEV_T * dbz_eff_arr * 1e-3) / H_UEV_GHZ * 1e3
 
                 pr = self._rho_probs()
+                d_zero = np.zeros(N) if self.charge_state == "00" else None
+                iset_m = np.full(N, I_SET_00) if self.charge_state == "00" else None
                 anim = self._pack_st_frames(
                     N, np.full(N, pr[0]), np.full(N, pr[4]), np.full(N, pr[1]),
                     np.full(N, pr[2]), np.full(N, pr[3]),
                     np.full(N, p["eps_uEV"]), np.zeros(N), lbl, "magnet",
+                    d1_s_a=d_zero, d2_s_a=d_zero, iset_a=iset_m,
                 )
                 anim["b0_trace"] = _r(b_arr, 3)
                 anim["m_trace"] = _r(m_arr, 3)
@@ -679,24 +764,49 @@ class SingletTripletEngine:
                 anim["fdbz_trace"] = _r(fdbz_arr, 2)
 
             elif kind == "init_s":
-                # Reload deep in (0,2): relaxes cleanly into ground singlet |S(0,2)⟩
                 eps_prev = float(p["eps_uEV"])
                 eps_ro = float(p["eps_read_uEV"])
                 self.params["eps_uEV"] = eps_ro
                 p = dict(self.params)
                 phys = self.extract_physics(p)
-                r = self._evolve_st(self.rho, 600.0, 32, eps_ro, phys, p, include_dbz=False)
-                # Finish optical-like reload flush into |S(0,2)⟩
-                self.rho = P_S02.copy()
-                self.stage_label = "INIT |S(0,2)⟩"
-                self._append_hist(r["ps11"], np.linspace(float(r["ps02"][0]), 1.0, 32), r["pt0"], r["ptm"], r["ptp"])
-                N = 30
-                eps_tr = np.linspace(eps_prev, eps_ro, N)
+                if self.charge_state == "00":
+                    # Sequential 2-electron load from 2DEG reservoir: (0,0) -> (1,0) -> (0,1) -> (1,1) -> |S(0,2)⟩!
+                    d1, d2, dv_bres, dv_bm, bridge, eps_tr, ps11, ps02, iset = self._build_sequential_load_2e(eps_ro)
+                    self.charge_state = "2e"
+                    self.rho = P_S02.copy()
+                    self.stage_label = "LOADED |S(0,2)⟩ (2e⁻)"
+                    z_tr = np.zeros_like(ps11)
+                    self._append_hist(ps11, ps02, z_tr, z_tr, z_tr, iset_arr=iset)
+                    anim = self._pack_st_frames(
+                        len(d1), ps11, ps02, z_tr, z_tr, z_tr,
+                        eps_tr, dv_bm,
+                        "LOAD 2e⁻ → |S(0,2)⟩: 1. e⁻#1→D1 (1,0) → 2. Shuttle→D2 (0,1) → 3. e⁻#2→D1 (1,1) → 4. ε>+ε_PSB |S(0,2)⟩!",
+                        "load_2e", dv_bres_a=dv_bres, bridge_a=bridge, d1_s_a=d1, d2_s_a=d2, iset_a=iset,
+                    )
+                else:
+                    # Already 2 electrons loaded -> re-initialize directly into |S(0,2)⟩
+                    r = self._evolve_st(self.rho, 600.0, 32, eps_ro, phys, p, include_dbz=False)
+                    self.rho = P_S02.copy()
+                    self.stage_label = "INIT |S(0,2)⟩"
+                    ps02_r = np.linspace(float(r["ps02"][0]), 1.0, 32)
+                    self._append_hist(r["ps11"], ps02_r, r["pt0"], r["ptm"], r["ptp"])
+                    N = 30
+                    eps_tr = np.linspace(eps_prev, eps_ro, N)
+                    anim = self._pack_st_frames(
+                        N, r["ps11"], ps02_r, r["pt0"], r["ptm"], r["ptp"],
+                        eps_tr, 0.04 * np.sin(np.pi * np.linspace(0, 1, N)),
+                        f"RE-INIT |S(0,2)⟩: ε pulsed to +{eps_ro:.0f} µeV → both electrons reset to Dot 2 singlet!",
+                        "init_s",
+                    )
+
+            elif kind in ("sep_s", "dbz_pulse", "j_pulse", "st_minus", "psb_readout") and self.charge_state == "00":
+                # Honest guard: cannot manipulate or PSB-read an empty (0,0) double dot!
+                N = 10
                 anim = self._pack_st_frames(
-                    N, r["ps11"], np.linspace(float(r["ps02"][0]), 1.0, 32), r["pt0"], r["ptm"], r["ptp"],
-                    eps_tr, 0.04 * np.sin(np.pi * np.linspace(0, 1, N)),
-                    f"INIT |S(0,2)⟩: ε pulsed to +{eps_ro:.0f} µeV → both electrons sit in Dot 2 as singlet!",
-                    "init_s",
+                    N, np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N),
+                    np.full(N, p["eps_uEV"]), np.zeros(N),
+                    "[EMPTY (0,0)!] Click 'Load 2e⁻ → |S(0,2)⟩' first to load 2 electrons from the reservoir.",
+                    "empty_warn", d1_s_a=np.zeros(N), d2_s_a=np.zeros(N), iset_a=np.full(N, I_SET_00),
                 )
 
             elif kind == "sep_s":
@@ -733,9 +843,10 @@ class SingletTripletEngine:
                 )
 
             elif kind == "init_st_mix":
-                # Unpolarized (1,1) spin mix: 25% each of S, T0, T-, T+ (classic PSB test!)
+                # Load 2 electrons into unpolarized (1,1) spin mix: 25% each of S, T0, T-, T+
                 eps_ctrl = float(p["eps_ctrl_uEV"])
                 self.params["eps_uEV"] = eps_ctrl
+                self.charge_state = "2e"
                 self.rho = 0.25 * (P_S11 + P_T0 + P_TM + P_TP)
                 self.stage_label = "MIXED (1,1): 25% S · 75% T"
                 self._append_hist(np.full(12, 0.25), np.zeros(12), np.full(12, 0.25), np.full(12, 0.25), np.full(12, 0.25))
@@ -743,7 +854,7 @@ class SingletTripletEngine:
                 anim = self._pack_st_frames(
                     N, np.full(N, 0.25), np.zeros(N), np.full(N, 0.25), np.full(N, 0.25), np.full(N, 0.25),
                     np.full(N, eps_ctrl), np.zeros(N),
-                    "UNPOLARIZED (1,1) MIX: 25% |S⟩, 25% |T0⟩, 25% |T−⟩, 25% |T+⟩ — click PSB Readout to see 25% S vs 75% T contrast!",
+                    "LOADED UNPOLARIZED (1,1) MIX: 25% |S⟩, 25% |T0⟩, 25% |T−⟩, 25% |T+⟩ — click PSB Readout to see contrast!",
                     "init_mix",
                 )
 
@@ -847,53 +958,65 @@ class SingletTripletEngine:
                 )
 
             elif kind == "full":
-                # Full textbook S–T0 sequence: Init |S(0,2)⟩ -> Separate -> ΔB_z(π) -> PSB Readout!
+                # Full textbook S–T0 sequence starting from EMPTY (0,0):
+                # 1. Load 2e- sequentially -> |S(0,2)⟩  2. Separate -> |S(1,1)⟩  3. ΔB_z(π)  4. PSB Readout!
                 eps_ro = float(p["eps_read_uEV"])
                 eps_ctrl = float(p["eps_ctrl_uEV"])
                 t_pi = phys["pi_dbz_ns"] if phys["pi_dbz_ns"] > 2.0 else float(p["t_dbz_ns"])
                 t_pi = min(t_pi, 300.0)
                 self.params["eps_uEV"] = eps_ro
+                self.charge_state = "2e"
                 p = dict(self.params)
                 phys = self.extract_physics(p)
                 self.t_cursor = 0.0
-                self.history = {"t": [0.0], "ps11": [0.0], "ps02": [1.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0]}
+                self.history = {"t": [0.0], "ps11": [0.0], "ps02": [0.0], "pt0": [0.0], "ptm": [0.0], "ptp": [0.0], "iset": [I_SET_00]}
 
-                # Stage 1: Init |S(0,2)⟩ -> Separate to |S(1,1)⟩
-                n1 = 14
+                # Stage 0: Sequential 2e- load (0,0)->(1,0)->(0,1)->(1,1)->(0,2)
+                d1_0, d2_0, dv_br0, dv_bm0, br0, eps0, ps11_0, ps02_0, iset0 = self._build_sequential_load_2e(eps_ro)
+                z0 = np.zeros_like(ps11_0)
+                self._append_hist(ps11_0, ps02_0, z0, z0, z0, iset_arr=iset0)
+                # Stage 1: Separate |S(0,2)⟩ -> |S(1,1)⟩
+                n1 = 10
                 eps1 = np.linspace(eps_ro, eps_ctrl, n1)
                 _, _, _, ps02_1 = exchange_from_eps_tc(eps1, phys["t_c_uEV"])
                 ps11_1 = 1.0 - ps02_1
                 self._append_hist(ps11_1, ps02_1, np.zeros(n1), np.zeros(n1), np.zeros(n1))
                 # Stage 2: ΔB_z π-pulse
                 ket_s11 = self._ground_singlet_ket(eps_ctrl, phys["t_c_uEV"])
-                s2 = self._evolve_st(ket_s11 * ket_s11.dag(), t_pi, 22, eps_ctrl, phys, p, include_dbz=True)
+                s2 = self._evolve_st(ket_s11 * ket_s11.dag(), t_pi, 18, eps_ctrl, phys, p, include_dbz=True)
                 self._append_hist(s2["ps11"], s2["ps02"], s2["pt0"], s2["ptm"], s2["ptp"])
                 # Stage 3: PSB readout shot
                 probs_post = [float(np.real(s2["rho_end"][i, i])) for i in range(DIM_ST)]
                 shot = self._mc_psb_shot(probs_post, phys, p, t_ro_us=25.0, dt_us=0.25)
                 self.last_shot = shot
-                r3 = self._evolve_st(s2["rho_end"], 250.0, 20, eps_ro, phys, p, include_dbz=False)
+                r3 = self._evolve_st(s2["rho_end"], 250.0, 18, eps_ro, phys, p, include_dbz=False)
                 self.rho = r3["rho_end"]
-                n3 = 20
+                n3 = 18
                 t3 = np.linspace(0, 1, n3)
                 ps02_3 = np.interp(t3, np.linspace(0, 1, len(shot["ps02_t"])), shot["ps02_t"])
                 p11_3 = np.interp(t3, np.linspace(0, 1, len(shot["p11_t"])), shot["p11_t"])
                 pt_3 = np.interp(t3, np.linspace(0, 1, len(shot["pt_t"])), shot["pt_t"])
-                self._append_hist(np.maximum(0.0, p11_3 - pt_3), ps02_3, pt_3, np.zeros(n3), np.zeros(n3))
+                ps11_3 = np.maximum(0.0, p11_3 - pt_3)
+                self._append_hist(ps11_3, ps02_3, pt_3, np.zeros(n3), np.zeros(n3))
                 self.stage_label = f"FULL S–T0: {shot['detected_label']} (true {shot['true_state']})"
 
-                ps11_all = np.concatenate([ps11_1, s2["ps11"], np.maximum(0.0, p11_3 - pt_3)])
-                ps02_all = np.concatenate([ps02_1, s2["ps02"], ps02_3])
-                pt0_all = np.concatenate([np.zeros(n1), s2["pt0"], pt_3])
-                ptm_all = np.concatenate([np.zeros(n1), s2["ptm"], np.zeros(n3)])
-                ptp_all = np.concatenate([np.zeros(n1), s2["ptp"], np.zeros(n3)])
-                eps_all = np.concatenate([eps1, np.full(22, eps_ctrl), np.full(n3, eps_ro)])
-                sf_all = np.concatenate([np.zeros(n1 + 22), t3])
-                bm_all = np.concatenate([0.12 * np.sin(np.pi * np.linspace(0, 1, n1)), np.zeros(22), 0.08 * np.sin(np.pi * t3)])
+                ps11_all = np.concatenate([ps11_0, ps11_1, s2["ps11"], ps11_3])
+                ps02_all = np.concatenate([ps02_0, ps02_1, s2["ps02"], ps02_3])
+                pt0_all = np.concatenate([z0, np.zeros(n1), s2["pt0"], pt_3])
+                ptm_all = np.concatenate([z0, np.zeros(n1), s2["ptm"], np.zeros(n3)])
+                ptp_all = np.concatenate([z0, np.zeros(n1), s2["ptp"], np.zeros(n3)])
+                eps_all = np.concatenate([eps0, eps1, np.full(18, eps_ctrl), np.full(n3, eps_ro)])
+                sf_all = np.concatenate([np.zeros(len(ps11_0) + n1 + 18), t3])
+                bm_all = np.concatenate([dv_bm0, 0.12 * np.sin(np.pi * np.linspace(0, 1, n1)), np.zeros(18), 0.08 * np.sin(np.pi * t3)])
+                br_all = np.concatenate([dv_br0, np.zeros(n1 + 18 + n3)])
+                bridge_all = np.concatenate([br0, np.zeros(n1 + 18 + n3)])
+                d1_all = np.concatenate([d1_0, ps11_1, s2["ps11"], ps11_3])
+                d2_all = np.concatenate([d2_0, ps11_1 + 1.85 * ps02_1, s2["ps11"] + 1.85 * s2["ps02"], ps11_3 + 1.85 * ps02_3])
+                iset_all = np.concatenate([iset0, set_current_dqd(ps02_1, add_noise=False), set_current_dqd(s2["ps02"], add_noise=False), set_current_dqd(ps02_3, add_noise=False)])
                 anim = self._pack_st_frames(
                     len(ps11_all), ps11_all, ps02_all, pt0_all, ptm_all, ptp_all, eps_all, bm_all,
-                    f"FULL S–T0 SEQ: Init |S(0,2)⟩ → Sep |S(1,1)⟩ → ΔB_z({t_pi:.0f} ns) → PSB ({shot['detected_label']}, true {shot['true_state']})",
-                    "full", shot_upto=sf_all,
+                    f"FULL S–T0 SEQ: Load 2e⁻→|S(0,2)⟩ → Sep |S(1,1)⟩ → ΔB_z({t_pi:.0f} ns) → PSB ({shot['detected_label']}, true {shot['true_state']})",
+                    "full", shot_upto=sf_all, dv_bres_a=br_all, bridge_a=bridge_all, d1_s_a=d1_all, d2_s_a=d2_all, iset_a=iset_all,
                 )
 
             if anim is not None and kind not in ("mag_on", "mag_off") and phys["E_Z_uEV"] < 5.0:
@@ -950,6 +1073,7 @@ class SingletTripletEngine:
                     hits_t += 1
             p_t_meas = hits_t / max(shots, 1)
 
+            self.charge_state = "2e"
             self.rho = rho_post
             self.last_shot = last_shot
             return {
