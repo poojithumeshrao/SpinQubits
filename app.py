@@ -669,6 +669,91 @@ class MultiLayerSpinQubitEngine:
 
             return self._build_snapshot(p, anim=anim, shot=shot)
 
+    def run_exp_point(self, mode, value, shots=24, updates=None):
+        """
+        Executes ONE REAL experimental sweep point on the live 3D device:
+          1. Spin-selective LOAD from reservoir (40 us, mu_1 = 0)
+          2. EDSR pulse (duration=value ns for 'rabi'; detuning=value MHz for 'spec')
+          3. Elzerman READOUT with `shots` real Gillespie Monte Carlo blip trajectories
+        Updates the persistent density matrix, pulse history, and last single-shot trace.
+        """
+        with self.lock:
+            if updates:
+                for k, val in updates.items():
+                    if k in self.params:
+                        self.params[k] = float(val)
+            p = dict(self.params)
+            self._update_hysteresis(p["B0_T"])
+            phys = self.extract_physics(p)
+
+            dur_ns = float(value) if mode == "rabi" else float(p["edsr_dur_ns"])
+            df_MHz = float(p["df_MHz"]) if mode == "rabi" else float(value)
+
+            # 1. Real spin-selective INIT from empty dot
+            s1 = self._evolve(_proj(0), 40.0, 12, 0.0, phys, p, edsr=False)
+            # 2. Real EDSR pulse in deep Coulomb blockade (includes 1/f noise!)
+            mu_ctrl = -max(130.0, 2.5 * phys["E_Z_lo"])
+            t_us = max(dur_ns * 1e-3, 0.002)
+            s2 = self._evolve(s1["rho_end"], t_us, 12, mu_ctrl, phys, p, edsr=True, df_override=df_MHz)
+            post_probs = [float(np.real(s2["rho_end"][i, i])) for i in range(5)]
+            p_up_ideal = post_probs[2] + post_probs[4]
+            p_vu_ideal = post_probs[3] + post_probs[4]
+
+            # 3. Real N-shot Gillespie Elzerman readout + update persistent state
+            last_shot = None
+            hits = 0
+            for _ in range(shots):
+                sh = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
+                last_shot = sh
+                if sh["detected"]:
+                    hits += 1
+            p_up_meas = hits / max(shots, 1)
+
+            s3 = self._evolve(s2["rho_end"], 50.0, 12, p["mu_read_uEV"], phys, p, edsr=False)
+            self.rho = s3["rho_end"]
+            self.last_shot = last_shot
+            self.last_mu = p["mu_read_uEV"]
+            self.stage_label = f"RABI τ={dur_ns:.0f}ns" if mode == "rabi" else f"SPEC Δf={df_MHz:+.1f}MHz"
+            self._append_hist(
+                np.concatenate([s1["p0"], s2["p0"][1:], s3["p0"][1:]]),
+                np.concatenate([s1["pdn"], s2["pdn"][1:], s3["pdn"][1:]]),
+                np.concatenate([s1["pup"], s2["pup"][1:], s3["pup"][1:]]),
+                np.concatenate([s1["pvu"], s2["pvu"][1:], s3["pvu"][1:]]),
+            )
+
+            return {
+                "mode": mode,
+                "x_val": round(float(value), 2),
+                "f_GHz": round(phys["f_L1_GHz"] + df_MHz * 1e-3, 5),
+                "p_up_meas": round(p_up_meas, 4),
+                "p_up_ideal": round(p_up_ideal, 4),
+                "p_vu_ideal": round(p_vu_ideal, 4),
+                "hits": hits,
+                "shots": shots,
+                "stage": self.stage_label,
+                "state_probs": {
+                    "p0": round(post_probs[0], 4),
+                    "pdn": round(post_probs[1] + post_probs[3], 4),
+                    "pup": round(p_up_ideal, 4),
+                    "pvu": round(p_vu_ideal, 4),
+                },
+                "physics": {
+                    "f_rabi_MHz": round(phys["f_rabi_MHz"], 2),
+                    "pi_time_ns": round(phys["pi_time_ns"], 1),
+                    "f_L1_GHz": round(phys["f_L1_GHz"], 4),
+                    "f_L2_GHz": round(phys["f_L2_GHz"], 4),
+                    "dBz_mT": round(phys["dBz_mT"], 1),
+                    "tau_res_us": round(phys["tau_res_us"], 2),
+                },
+                "shot": last_shot,
+                "history": {k: _r(v, 4) for k, v in self.history.items()},
+                "rf_pulse": {
+                    "dv_p1": round(min(0.24, 0.06 + p["V_mw_mV"] * 0.003), 3),
+                    "dur_ns": round(dur_ns, 1),
+                    "df_MHz": round(df_MHz, 2),
+                },
+            }
+
     def run_rabi(self, updates=None, n_pts=45, t_max_ns=None, shots_per_pt=24):
         with self.lock:
             if updates:
@@ -807,6 +892,13 @@ def make_handler(engine: MultiLayerSpinQubitEngine):
                     self._send_json(engine.apply_pulse(body.get("kind", "load_sel"), body.get("params")))
                 elif path == "/api/rabi":
                     self._send_json(engine.run_rabi(body.get("params")))
+                elif path == "/api/exp_point":
+                    self._send_json(engine.run_exp_point(
+                        str(body.get("mode", "rabi")),
+                        float(body.get("value", 0.0)),
+                        int(body.get("shots", 24)),
+                        body.get("params"),
+                    ))
                 elif path == "/api/spectroscopy":
                     self._send_json(engine.run_spectroscopy(body.get("params")))
                 elif path == "/api/fidelity":

@@ -123,6 +123,7 @@
     <div class="sep"></div>
     <button class="exp" onclick="runRabi()">Run Rabi</button>
     <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
+    <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none">■ Stop</button>
     <button class="exp" onclick="runFidelity()">200-Shot Fidelity</button>
     <span class="status-txt" id="animStatus">Dot 1 starts empty — click any pulse to see live 3D potential warping &amp; electron probability flow.</span>
   </div>
@@ -240,6 +241,7 @@ let activeTab = "elz";
 let lastShot = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
 let animTimer = null, debounceTimer = null;
+let expRunning = false, expAbort = false;
 
 function uToZ(U, z2) {
   return U.map(r => r.map(v => z2 + ENERGY_SCALE * Math.max(-120, Math.min(180, v))));
@@ -609,14 +611,15 @@ function renderExpPanel(elzLen=null) {
       Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "EDSR Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`;
+    note.textContent = `${lastRabi.progress || ""} f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`;
     Plotly.react("plotExp", [
-      { x: lastRabi.t_ns, y: lastRabi.p_up, name: "Lindblad P(|↑⟩)", line: { color: "#c026d3", width: 2.2 } },
-      { x: lastRabi.shot_t_ns, y: lastRabi.shot_p_up, name: "Elzerman Shots", mode: "markers", marker: { color: "#34d399", size: 6 } },
+      { x: lastRabi.shot_t_ns, y: lastRabi.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
+      { x: lastRabi.t_ns, y: lastRabi.p_up, name: "Lindblad (measured pts)", line: { color: "#c026d3", width: 2, dash: "dot" } },
     ], {
       ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
-      xaxis: { title: "EDSR Pulse Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
-      shapes: [{ type: "line", x0: lastRabi.pi_time_ns, x1: lastRabi.pi_time_ns, y0: 0, y1: 1, line: { color: "#fbbf24", width: 1, dash: "dot" } }],
+      xaxis: { title: "EDSR Pulse Duration (ns)", range: [0, lastRabi.t_max_ns || undefined] },
+      yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
+      shapes: lastRabi.pi_time_ns ? [{ type: "line", x0: lastRabi.pi_time_ns, x1: lastRabi.pi_time_ns, y0: 0, y1: 1, line: { color: "#fbbf24", width: 1, dash: "dot" } }] : [],
     }, { responsive: true, displaylogo: false });
   } else {
     if (!lastSpec) {
@@ -624,12 +627,13 @@ function renderExpPanel(elzLen=null) {
       Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Detuning Δf (MHz)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz (ΔBz=${lastSpec.dBz_mT} mT)`;
+    note.textContent = `${lastSpec.progress || ""} f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz`;
     Plotly.react("plotExp", [
-      { x: lastSpec.df_MHz, y: lastSpec.p_up, fill: "tozeroy", fillcolor: "rgba(56,189,248,0.16)", line: { color: "#38bdf8", width: 2.2 } },
+      { x: lastSpec.df_MHz, y: lastSpec.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
+      { x: lastSpec.df_MHz, y: lastSpec.p_up, name: "Lindblad", fill: "tozeroy", fillcolor: "rgba(56,189,248,0.14)", line: { color: "#38bdf8", width: 2 } },
     ], {
-      ...DARK, showlegend: false,
-      xaxis: { title: `Detuning from f_L1 = ${lastSpec.f_L1_GHz} GHz (MHz)` },
+      ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
+      xaxis: { title: `Detuning from f_L1 = ${lastSpec.f_L1_GHz} GHz (MHz)`, range: [-28, 28] },
       yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
     }, { responsive: true, displaylogo: false });
   }
@@ -645,20 +649,121 @@ async function sendPulse(kind) {
   const st = await r.json();
   if (!st.error) renderState(st);
 }
-async function runRabi() {
-  switchTab("rabi");
-  document.getElementById("expNote").textContent = "sweeping Rabi...";
-  const r = await fetch("/api/rabi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ params: readParams() }) });
-  lastRabi = await r.json();
-  renderExpPanel();
+function stopExperiment() {
+  expAbort = true;
+  expRunning = false;
+  document.getElementById("btnStopExp").style.display = "none";
 }
-async function runSpectroscopy() {
-  switchTab("spec");
-  document.getElementById("expNote").textContent = "sweeping frequency...";
-  const r = await fetch("/api/spectroscopy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ params: readParams() }) });
-  lastSpec = await r.json();
-  renderExpPanel();
+
+function flash3dExpPoint(pt, phaseIdx) {
+  if (!currentBase) return;
+  const st = currentBase;
+  const rfAmp = pt.rf_pulse ? pt.rf_pulse.dv_p1 : 0.14;
+  const dvP1 = rfAmp * Math.sin(phaseIdx * 1.4);
+  const dvBr = (phaseIdx % 2 === 1) ? 0.14 : 0.0;
+  const f = buildFrameSurfaces(
+    st.scene_3d.U_xy, st.params.E_F_3d,
+    st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
+    dvP1, dvBr, pt.state_probs.p0, pt.p_up_ideal, (phaseIdx % 2 === 1) ? 0.55 : 0.0
+  );
+  Plotly.restyle("plot3d", {
+    z: [f.zU, f.zPud, f.zCloud],
+    surfacecolor: [clip2d(f.U, -80, 160), f.nPud, f.cCloud],
+  }, [idxU, idxPud, idxCloud]);
+  Plotly.restyle("plot3d", { color: ["#d946ef"], opacity: [0.90] }, [gateIdx["P1"]]);
+  Plotly.restyle("plot3d", { color: [dvBr > 0 ? "#fde047" : ROLE_META.res_barrier.color] }, [gateIdx["B_RES"]]);
+  Plotly.restyle("plot3d", { opacity: [0.85] }, [idxRfRing]);
+  document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
+  document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
+  document.getElementById("ov_rf").textContent = `LIVE (${pt.rf_pulse.df_MHz >= 0 ? "+" : ""}${pt.rf_pulse.df_MHz} MHz)`;
+  document.getElementById("st_pup").textContent = pt.p_up_ideal.toFixed(2);
+  document.getElementById("st_pdn").textContent = (1 - pt.p_up_ideal).toFixed(2);
+  document.getElementById("st_p0").textContent = pt.state_probs.p0.toFixed(2);
+  const h = pt.history;
+  Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
 }
+
+function restore3dGates() {
+  Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
+  Plotly.restyle("plot3d", { color: [ROLE_META.res_barrier.color], opacity: [ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
+  Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
+  document.getElementById("ov_p1").textContent = "+0.000";
+  document.getElementById("ov_br").textContent = "+0.000";
+  document.getElementById("ov_rf").textContent = "OFF";
+}
+
+async function runLiveSweep(mode) {
+  stopExperiment();
+  clearInterval(animTimer);
+  expRunning = true;
+  expAbort = false;
+  document.getElementById("btnStopExp").style.display = "inline-block";
+  switchTab(mode);
+
+  const ph0 = currentBase ? currentBase.physics : { pi_time_ns: 45, f_rabi_MHz: 11, f_L1_GHz: 11.25, f_L2_GHz: 10.72 };
+  let values = [];
+  if (mode === "rabi") {
+    const tMax = Math.min(Math.max(240, Math.round(4.0 * ph0.pi_time_ns / 10) * 10), 1200);
+    const nPts = 28;
+    values = Array.from({ length: nPts }, (_, i) => (i * tMax) / (nPts - 1));
+    lastRabi = { t_ns: [], p_up: [], shot_t_ns: [], shot_p_up: [], f_rabi_MHz: ph0.f_rabi_MHz, pi_time_ns: ph0.pi_time_ns, t_max_ns: tMax, progress: "0/" + nPts };
+  } else {
+    const nPts = 33;
+    values = Array.from({ length: nPts }, (_, i) => -28 + (56 * i) / (nPts - 1));
+    lastSpec = { df_MHz: [], p_up: [], shot_p_up: [], f_L1_GHz: ph0.f_L1_GHz, f_L2_GHz: ph0.f_L2_GHz, progress: "0/" + nPts };
+  }
+  renderExpPanel();
+
+  for (let i = 0; i < values.length; i++) {
+    if (expAbort) break;
+    const val = values[i];
+    const r = await fetch("/api/exp_point", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, value: val, shots: 24, params: readParams() }),
+    });
+    const pt = await r.json();
+    if (pt.error || expAbort) break;
+
+    lastShot = pt.shot;
+    if (mode === "rabi") {
+      lastRabi.t_ns.push(pt.x_val);
+      lastRabi.p_up.push(pt.p_up_ideal);
+      lastRabi.shot_t_ns.push(pt.x_val);
+      lastRabi.shot_p_up.push(pt.p_up_meas);
+      lastRabi.f_rabi_MHz = pt.physics.f_rabi_MHz;
+      lastRabi.pi_time_ns = pt.physics.pi_time_ns;
+      lastRabi.progress = `[${i + 1}/${values.length}]`;
+      document.getElementById("animStatus").textContent =
+        `LIVE RABI [${i + 1}/${values.length}]: τ=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Elzerman blips (${pt.p_up_meas.toFixed(2)})`;
+    } else {
+      lastSpec.df_MHz.push(pt.x_val);
+      lastSpec.p_up.push(pt.p_up_ideal);
+      lastSpec.shot_p_up.push(pt.p_up_meas);
+      lastSpec.f_L1_GHz = pt.physics.f_L1_GHz;
+      lastSpec.f_L2_GHz = pt.physics.f_L2_GHz;
+      lastSpec.progress = `[${i + 1}/${values.length}]`;
+      document.getElementById("animStatus").textContent =
+        `LIVE SPECTROSCOPY [${i + 1}/${values.length}]: f=${pt.f_GHz.toFixed(4)} GHz (${pt.x_val >= 0 ? "+" : ""}${pt.x_val.toFixed(1)} MHz) · ${pt.hits}/${pt.shots} blips`;
+    }
+    flash3dExpPoint(pt, i);
+    renderExpPanel();
+    // Brief pause so each real pulse visibly renders in the 3D scene!
+    await new Promise(res => setTimeout(res, 140));
+  }
+
+  restore3dGates();
+  expRunning = false;
+  document.getElementById("btnStopExp").style.display = "none";
+  if (!expAbort) {
+    document.getElementById("animStatus").textContent =
+      mode === "rabi"
+        ? `Rabi complete: f_R=${lastRabi.f_rabi_MHz} MHz, π=${lastRabi.pi_time_ns} ns (from real Elzerman shots).`
+        : `Spectroscopy complete: resonance at f_L1=${lastSpec.f_L1_GHz} GHz.`;
+  }
+}
+
+function runRabi() { runLiveSweep("rabi"); }
+function runSpectroscopy() { runLiveSweep("spec"); }
 async function runFidelity() {
   document.getElementById("animStatus").textContent = "Running 200-shot Elzerman fidelity...";
   const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n_shots: 200 }) });
