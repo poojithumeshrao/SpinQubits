@@ -60,13 +60,13 @@
     button.tab { background: transparent; border: none; color: var(--muted); padding: 2px 8px; border-radius: 4px; }
     button.tab.active { background: #1e293b; color: var(--text); }
 
-    /* Left vertical sequence rail + Commanding 3D figure + 4 right boxes */
+    /* Left vertical sequence rail + MAXIMIZED 3D figure + compact right boxes */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 196px 2.05fr 1fr;
+      grid-template-columns: 184px 2.35fr 1fr;
       grid-template-rows: 1fr;
-      gap: 7px; padding: 7px; min-height: 0;
+      gap: 5px; padding: 5px; min-height: 0;
     }
     .seq-rail {
       grid-column: 1; grid-row: 1;
@@ -122,6 +122,25 @@
       display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
     }
     .hero { grid-column: 2; grid-row: 1; position: relative; }
+    .hero-telemetry {
+      position: absolute; right: 8px; bottom: 8px; width: 162px; z-index: 5;
+      background: rgba(7,13,25,0.82); border: 1px solid #1e293b; border-radius: 6px;
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 3px;
+      font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+    .hero-telemetry .ht-head {
+      font-size: 8.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+      color: #64748b; border-bottom: 1px solid #1e293b; padding-bottom: 2px; margin-bottom: 1px;
+    }
+    .hero-telemetry .ht-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .hero-telemetry .ht-row b { color: var(--text); font-weight: 700; }
+    .hero-telemetry .ht-sep { border-top: 1px dashed #1e293b; margin: 2px 0; }
+    .hdr-controls { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; justify-content: flex-end; }
+    .hdr-controls .status-txt {
+      font-size: 10.5px; color: var(--cyan); font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px;
+    }
     .hero-overlay {
       position: absolute; bottom: 8px; left: 10px; pointer-events: none;
       background: rgba(7,13,25,0.78); border: 1px solid var(--border); border-radius: 6px;
@@ -268,24 +287,12 @@
       <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
       <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
     </div>
-    <div class="stats">
-      <div>P(|0⟩): <b id="st_p0">1.00</b></div>
-      <div>P(|↓⟩): <b id="st_pdn" style="color:var(--blue)">0.00</b></div>
-      <div>P(|↑⟩): <b id="st_pup" style="color:var(--purple)">0.00</b></div>
-      <div>E<sub>Z</sub>: <b id="st_ez">47.5</b> µeV</div>
-      <div>f<sub>L1</sub>: <b id="st_fl1">11.25</b> GHz</div>
-      <div>f<sub>Rabi</sub>: <b id="st_fr">11.3</b> MHz</div>
-      <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
-      <div>I<sub>SET</sub>: <b id="st_iset" style="color:var(--green)">1.15</b> nA</div>
+    <div class="hdr-controls">
+      <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
+      <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
+      <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     </div>
   </header>
-
-  <div class="pulse-bar">
-    <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
-    <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
-    <div class="sep"></div>
-    <span class="status-txt" id="animStatus" style="margin-left:0">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
-  </div>
 
   <section class="guide-bar" id="guideBar">
     <div class="guide-top">
@@ -360,6 +367,18 @@
         </div>
       </div>
       <div id="plot3d" class="plot"></div>
+      <div class="hero-telemetry" aria-label="Live Qubit Telemetry">
+        <div class="ht-head">Live Telemetry</div>
+        <div class="ht-row"><span>P(|0⟩) empty</span><b id="st_p0">1.00</b></div>
+        <div class="ht-row"><span>P(|↓⟩)</span><b id="st_pdn" style="color:var(--blue)">0.00</b></div>
+        <div class="ht-row"><span>P(|↑⟩)</span><b id="st_pup" style="color:var(--purple)">0.00</b></div>
+        <div class="ht-sep"></div>
+        <div class="ht-row"><span>E<sub>Z</sub></span><span><b id="st_ez">47.5</b> µeV</span></div>
+        <div class="ht-row"><span>f<sub>L1</sub></span><span><b id="st_fl1">11.25</b> GHz</span></div>
+        <div class="ht-row"><span>f<sub>Rabi</sub></span><span><b id="st_fr">11.3</b> MHz</span></div>
+        <div class="ht-row"><span>τ<sub>res</sub></span><span><b id="st_tau">8.0</b> µs</span></div>
+        <div class="ht-row"><span>I<sub>SET</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
+      </div>
       <div class="hero-overlay">
         <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
         <div>ΔV<sub>B_RES</sub>: <b id="ov_br">+0.000</b> V</div>
