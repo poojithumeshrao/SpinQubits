@@ -252,7 +252,6 @@
     <button class="exp" onclick="runRabi()">Run Rabi</button>
     <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
     <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none">■ Stop</button>
-    <button class="exp" onclick="runFidelity()">200-Shot Fidelity</button>
     <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
     <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "0. Ramp B_z ON" to see Zeeman splitting!</span>
@@ -694,7 +693,7 @@ const GUIDE_STEPS = [
   {
     short: "7. Characterize",
     title: "Step 7 · Characterize Qubit (Rabi & Spectroscopy)",
-    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width), Larmor resonance <b>f_L1</b> (sweeping Δf), and readout fidelity! <span class='goal'>Watch live points build on the bottom-right plot.</span>",
+    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width) and Larmor resonance <b>f_L1</b> (sweeping Δf)! <span class='goal'>Watch live points build on the bottom-right plot.</span>",
     focus: ["T2_star_us", "V_mw_mV", "df_MHz"],
     btn: "Run Live Rabi",
     done: () => didCharacterize,
@@ -1850,13 +1849,6 @@ function runSpectroscopy() {
   }
   didCharacterize = true;
   runLiveSweep("spec");
-}
-async function runFidelity() {
-  document.getElementById("animStatus").textContent = "Running 200-shot Elzerman fidelity...";
-  const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, n_shots: 200 }) });
-  const f = await r.json();
-  document.getElementById("animStatus").textContent =
-    `Fidelity (200 shots): F↑=${(f.F_up*100).toFixed(1)}% · F↓=${(f.F_dn*100).toFixed(1)}% · Vis=${(f.visibility*100).toFixed(1)}% (τ=${f.tau_res_us} µs)`;
 }
 function setCam(k) { Plotly.relayout("plot3d", { "scene.camera": cams[k] }); }
 function toggleBField() {

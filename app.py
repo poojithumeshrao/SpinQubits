@@ -1487,20 +1487,6 @@ class MultiLayerSpinQubitEngine:
             "dBz_mT": round(phys["dBz_mT"], 1), "t_pulse_ns": round(p["edsr_dur_ns"], 0),
         }
 
-    def readout_fidelity(self, n_shots=200):
-        with self.lock:
-            p = dict(self.params)
-            self._update_hysteresis(p["B0_T"])
-            phys = self.extract_physics(p)
-        up_hits = sum(self._mc_shot([0, 0, 1, 0, 0], phys, p)["detected"] for _ in range(n_shots))
-        dn_hits = sum(self._mc_shot([0, 1, 0, 0, 0], phys, p)["detected"] for _ in range(n_shots))
-        f_up, f_dn = up_hits / n_shots, 1.0 - dn_hits / n_shots
-        return {
-            "n_shots": n_shots, "F_up": round(f_up, 3), "F_dn": round(f_dn, 3),
-            "F_avg": round(0.5 * (f_up + f_dn), 3), "visibility": round(f_up + f_dn - 1.0, 3),
-            "tau_res_us": round(phys["tau_res_us"], 2),
-        }
-
     def get_init_payload(self):
         with self.lock:
             snap = self._build_snapshot(dict(self.params))
@@ -1607,8 +1593,6 @@ def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpin
                     ))
                 elif path == "/api/spectroscopy":
                     self._send_json(eng.run_spectroscopy(body.get("params")))
-                elif path == "/api/fidelity":
-                    self._send_json(eng.readout_fidelity(int(body.get("n_shots", 200))))
                 else:
                     self.send_response(404)
                     self.end_headers()
