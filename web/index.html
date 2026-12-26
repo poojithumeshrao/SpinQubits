@@ -134,6 +134,7 @@
       <div class="card-head">
         <span>3D Overlapping Gates · Potential U(x,y) · Real Schrödinger |ψ|² &amp; WKB Tunneling · Integrated 3D B(x,y)</span>
         <div style="display:flex;gap:4px">
+          <button id="btnToggleB" onclick="toggleBField()">B-Field: OFF</button>
           <button onclick="setCam('3d')">3D View</button>
           <button onclick="setCam('xz')">Side (x–z)</button>
           <button onclick="setCam('xy')">Top (x–y)</button>
@@ -228,10 +229,11 @@ const ROLE_META = {
 };
 
 const cams = {
-  "3d": { eye: { x: -1.18, y: -1.48, z: 0.78 }, up: { x: 0, y: 0, z: 1 } },
-  "xz": { eye: { x:  0.00, y: -2.25, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
-  "xy": { eye: { x:  0.00, y: -0.01, z: 2.15 }, up: { x: 0, y: 1, z: 0 } },
+  "3d": { eye: { x: -0.95, y: -1.18, z: 0.66 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.05, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
+  "xy": { eye: { x:  0.00, y: -0.01, z: 2.00 }, up: { x: 0, y: 1, z: 0 } },
 };
+let bFieldVisible = false;
 
 let meta = null;
 let idxU = 0, idxPud = 1, idxEf = 2, idxCloud = 3, idxCones = -1, idxBz = -1, idxBx = -1;
@@ -349,29 +351,32 @@ function initPlots(m) {
     },
   ];
 
-  // Integrated 3D magpylib magnetic field cones (VISIBLE BY DEFAULT!)
+  // Optional 3D magpylib magnetic field layer (OFF by default, scaled cleanly to grid!)
   const bc = st.scene_3d.b_cones;
   idxCones = traces3d.length;
   traces3d.push({
-    type: "cone", x: bc.x, y: bc.y, z: bc.z, u: bc.u, v: bc.v, w: bc.w,
-    sizemode: "absolute", sizeref: 14, anchor: "tail",
-    colorscale: "Plasma", showscale: false, opacity: 0.85,
-    name: "3D B-field (magpylib)",
+    type: "cone", x: bc.x, y: bc.y, z: bc.z.map(() => 6), u: bc.u, v: bc.v, w: bc.w,
+    sizemode: "scaled", sizeref: 0.45, anchor: "tail",
+    colorscale: "Plasma", showscale: false, opacity: 0.72,
+    name: "3D B-field Vectors (magpylib)", legendgroup: "bfield",
+    visible: "legendonly",
   });
 
-  // Back-wall integrated Bz(x) and Bx(x) curves (at y = Y_MAX = +140 nm)
+  // Optional back-wall Bz(x) and Bx(x) curves (OFF by default, toggleable with B-Field button)
   const yWall = m.x_3d.map(() => m.bounds.y[1] - 2);
   idxBz = traces3d.length;
   traces3d.push({
     type: "scatter3d", mode: "lines", x: m.x_3d, y: yWall,
     z: st.scene_3d.Bz_1d.map(b => 25 + b * B_RIBBON_SCALE),
     line: { color: "#38bdf8", width: 4 }, name: "B_z(x) Profile (back wall)",
+    legendgroup: "bfield", visible: "legendonly",
   });
   idxBx = traces3d.length;
   traces3d.push({
     type: "scatter3d", mode: "lines", x: m.x_3d, y: yWall,
     z: st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE),
     line: { color: "#f87171", width: 3.5, dash: "dash" }, name: "B_x(x) Gradient (back wall)",
+    legendgroup: "bfield", visible: "legendonly",
   });
 
   // EDSR RF glowing wave ring over Dot 1 (hidden until EDSR pulse fires!)
@@ -420,12 +425,12 @@ function initPlots(m) {
     paper_bgcolor: "rgba(0,0,0,0)",
     font: { color: "#cbd5e1", size: 9.5 },
     margin: { l: 0, r: 0, t: 0, b: 0 },
-    legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.78)", font: { size: 9 }, itemsizing: "constant" },
+    legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
     scene: {
       xaxis: { title: "x (nm)", range: m.bounds.x, backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       yaxis: { title: "y (nm)", range: m.bounds.y, backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-95, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      aspectmode: "manual", aspectratio: { x: 2.15, y: 1.15, z: 1.0 },
+      zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      aspectmode: "manual", aspectratio: { x: 2.2, y: 1.2, z: 0.95 },
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
@@ -772,6 +777,14 @@ async function runFidelity() {
     `Fidelity (200 shots): F↑=${(f.F_up*100).toFixed(1)}% · F↓=${(f.F_dn*100).toFixed(1)}% · Vis=${(f.visibility*100).toFixed(1)}% (τ=${f.tau_res_us} µs)`;
 }
 function setCam(k) { Plotly.relayout("plot3d", { "scene.camera": cams[k] }); }
+function toggleBField() {
+  bFieldVisible = !bFieldVisible;
+  const vis = bFieldVisible ? true : "legendonly";
+  Plotly.restyle("plot3d", { visible: vis }, [idxCones, idxBz, idxBx]);
+  const btn = document.getElementById("btnToggleB");
+  btn.textContent = bFieldVisible ? "B-Field: ON" : "B-Field: OFF";
+  btn.classList.toggle("exp", bFieldVisible);
+}
 
 async function boot() {
   const r = await fetch("/api/init");
