@@ -1083,7 +1083,6 @@ class MultiLayerSpinQubitEngine:
                 self.last_shot = shot
                 r = self._evolve(self.rho, 60.0, 48, mu, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "READOUT (Elzerman)"
-                self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                 N = 48
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
@@ -1091,6 +1090,15 @@ class MultiLayerSpinQubitEngine:
                 p0_a = np.asarray(shot["p0_t"], dtype=np.float64)
                 pdn_a = np.asarray(shot["pdn_t"], dtype=np.float64)
                 pup_a = np.asarray(shot["pup_t"], dtype=np.float64)
+                # Append the ACTUAL single-shot jump trace to history so Pulse History,
+                # 3D cloud, and I_SET blip stay 100% consistent (no fake ensemble decay!)
+                idx_src = np.linspace(0.0, 1.0, len(p0_a))
+                self._append_hist(
+                    np.interp(t_f, idx_src, p0_a),
+                    np.interp(t_f, idx_src, pdn_a),
+                    np.interp(t_f, idx_src, pup_a),
+                    np.zeros(N),
+                )
                 if shot["init_empty"]:
                     lbl = "SINGLE-SHOT READOUT (started EMPTY): I_SET starts HIGH (1.15 nA), reservoir fills dot!"
                 elif shot["detected"] and shot["true_up"]:

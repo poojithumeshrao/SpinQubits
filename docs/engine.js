@@ -1150,8 +1150,10 @@
         this.lastShot = shot;
         const r = this._evolve(this.rhoR, this.rhoI, 60.0, 48, mu, phys, p, false);
         this.rhoR = r.rhoR; this.rhoI = r.rhoI; this.lastMu = mu; this.stageLabel = "READOUT (Elzerman)";
-        this._appendHist(r.p0, r.pdn, r.pup, r.pvu);
         const N = 48, tf = linspace(0, 1, N), env = tf.map(t => Math.pow(Math.sin(Math.PI * t), 0.6));
+        // Append the actual single-shot jump trace to history so Pulse History,
+        // 3D cloud, and I_SET blip stay 100% consistent!
+        this._appendHist(interpArr(tf, shot.p0_t), interpArr(tf, shot.pdn_t), interpArr(tf, shot.pup_t), Array(N).fill(0));
         const lbl = shot.init_empty ? "SINGLE-SHOT READOUT (started EMPTY): I_SET starts HIGH, reservoir fills!"
           : (shot.detected && shot.true_up ? "SINGLE-SHOT ELZERMAN BLIP: |↑⟩ jumped OUT (I_SET→1.15 nA), |↓⟩ refilled!"
             : (shot.detected ? "SINGLE-SHOT THERMAL SPIKE: |↓⟩ escaped & refilled (false blip)"

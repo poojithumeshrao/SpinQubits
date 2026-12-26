@@ -1336,6 +1336,7 @@ function playRealTimePulse(st, anim) {
   const bridgeXY = st.scene_3d.bridge_xy;
   const ef = st.params.E_F_3d;
   const wfX = [], wfP1 = [], wfBr = [], wfRf = [];
+  let fluxDnMem = 0.0, fluxUpMem = 0.0;
   let k = 0;
 
   animTimer = setInterval(() => {
@@ -1349,17 +1350,20 @@ function playRealTimePulse(st, anim) {
       // Snap cleanly to final exact history, energy ladder & header numbers
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
       lastHistLen = hLen;
+      const isShotEnd = (anim.kind === "readout" || anim.kind === "full");
+      const endP0 = isShotEnd ? anim.p0[N - 1] : st.state_probs.p0;
+      const endPdn = isShotEnd ? anim.pdn[N - 1] : st.state_probs.pdn;
+      const endPup = isShotEnd ? anim.pup[N - 1] : st.state_probs.pup;
       const cur = st.levels.cur;
       Plotly.restyle("plotLvl", {
         y: [[cur[0], cur[0]], [cur[1], cur[1]], [cur[2], cur[2]]],
-        "line.width": [2 + 6 * st.state_probs.pdn, 2 + 6 * st.state_probs.pup, 1.6],
+        "line.width": [2 + 6 * endPdn, 2 + 6 * endPup, 1.6],
       }, [2, 3, 4]);
       document.getElementById("lvlHead").textContent =
         `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`;
-      const sp = st.state_probs;
-      document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
-      document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
-      document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
+      document.getElementById("st_p0").textContent = endP0.toFixed(2);
+      document.getElementById("st_pdn").textContent = endPdn.toFixed(2);
+      document.getElementById("st_pup").textContent = endPup.toFixed(2);
       document.getElementById("st_ez").textContent = st.physics.E_Z_uEV.toFixed(1);
       document.getElementById("st_fl1").textContent = st.physics.f_L1_GHz.toFixed(3);
       document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
@@ -1400,14 +1404,19 @@ function playRealTimePulse(st, anim) {
 
     // ZERO hardcoded moving blobs! Tunneling WKB bridge lights up strictly in proportion
     // to real solver probability flux Δp0 between consecutive frames (0 when already empty/full!).
+    // RC persistence tail (0.78/frame) keeps real discrete Gillespie jumps visible instead of 1-frame flickers.
     const prevP0 = k > 0 ? anim.p0[k - 1] : anim.p0[0];
     const dp0 = anim.p0[k] - prevP0;
     const prevPup = k > 0 ? anim.pup[k - 1] : anim.pup[0];
     const prevPdn = k > 0 ? anim.pdn[k - 1] : anim.pdn[0];
     const dPup = anim.pup[k] - prevPup;
     const dPdn = anim.pdn[k] - prevPdn;
-    const fluxDn = Math.min(0.85, Math.abs(dp0 < 0 ? dPdn : (dp0 > 0 && dPdn < 0 ? dPdn : 0)) * 5.0);
-    const fluxUp = Math.min(0.85, Math.abs(dp0 > 0 ? dPup : (dp0 < 0 && dPup > 0 ? dPup : 0)) * 5.0);
+    const rawDn = Math.min(0.95, Math.abs(dp0 < 0 ? dPdn : (dp0 > 0 && dPdn < 0 ? dPdn : 0)) * 5.0);
+    const rawUp = Math.min(0.95, Math.abs(dp0 > 0 ? dPup : (dp0 < 0 && dPup > 0 ? dPup : 0)) * 5.0);
+    fluxDnMem = Math.max(rawDn, fluxDnMem * 0.78);
+    fluxUpMem = Math.max(rawUp, fluxUpMem * 0.78);
+    const fluxDn = fluxDnMem > 0.03 ? fluxDnMem : 0.0;
+    const fluxUp = fluxUpMem > 0.03 ? fluxUpMem : 0.0;
 
     let waveOpts = {
       psiDot2,
@@ -1542,10 +1551,17 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
     }
 
-    // Sync growing Elzerman trace live during readout!
+    // Sync growing Elzerman trace live during readout without thrashing layout!
     if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0 && activeTab === "elz") {
       const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
-      renderExpPanel(upto);
+      if (k === 0 || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
+        renderExpPanel(upto);
+      } else {
+        Plotly.restyle("plotExp", {
+          x: [lastShot.t_us.slice(0, upto)],
+          y: [lastShot.i_nA.slice(0, upto)],
+        }, [0]);
+      }
     }
     k++;
   }, 85);
@@ -1649,7 +1665,10 @@ async function sendPulse(kind) {
     const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
     if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
   }
-  if (kind === "readout" || kind === "full") didReadout = true;
+  if (kind === "readout" || kind === "full") {
+    didReadout = true;
+    switchTab("elz");
+  }
   const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, kind, params }) });
   const st = await r.json();
   if (!st.error) renderState(st);
