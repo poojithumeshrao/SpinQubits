@@ -1570,7 +1570,7 @@ function renderExpPanel(elzLen=null) {
   if (activeTab === "elz") {
     if (!lastShot) {
       note.textContent = "Click Readout (Elzerman)";
-      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Readout Time (µs)", range: [0, 50] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
       return;
     }
     const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
@@ -1581,9 +1581,9 @@ function renderExpPanel(elzLen=null) {
           ? (lastShot.true_up ? "True=UP · Det=BLIP" : "True=DN · Det=THERMAL SPIKE")
           : `True=${lastShot.true_up ? "UP" : "DN"} · Det=FLAT`);
     Plotly.react("plotExp", [
-      { x: tx, y: iy, line: { color: "#22c55e", width: 1.7 } },
-      { x: [0, 50], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 50] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      { x: tx, y: iy, line: { color: "#22c55e", width: 1.8, shape: "hv" } },
+      { x: [0, 60], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
+    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "rabi") {
     if (!lastRabi) {
       note.textContent = "Click Run Rabi";

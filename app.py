@@ -56,8 +56,8 @@ def fermi_dirac(energy_ueV, temp_mK):
 
 
 def reservoir_tunnel_rate_us(v_bres):
-    """Exponential WKB tunnel rate Gamma_res(V_B_RES) in 1/us (sweet spot at -0.58 V -> 8 us)."""
-    return float(0.125 * np.exp(18.0 * (v_bres - (-0.58))))
+    """Exponential WKB tunnel rate Gamma_res(V_B_RES) in 1/us (sweet spot at -0.58 V -> 14 us)."""
+    return float((1.0 / 14.0) * np.exp(18.0 * (v_bres - (-0.58))))
 
 
 def apply_tf_screening_2d(U_bare, E_F=-16.0, kT=1.5, gamma=0.35, alpha_scr=12.0):
@@ -460,7 +460,7 @@ class MultiLayerSpinQubitEngine:
             "energies": energies, "f_occ": f_occ,
         }
 
-    def _mc_shot(self, probs_in, phys, p, t_ro_us=50.0, dt_us=0.5, noise_std=0.032):
+    def _mc_shot(self, probs_in, phys, p, t_ro_us=60.0, dt_us=0.4, noise_std=0.030):
         t_axis = np.arange(0.0, t_ro_us, dt_us)
         probs = np.clip(np.asarray(probs_in, dtype=np.float64), 0.0, 1.0)
         probs /= max(probs.sum(), 1e-12)
@@ -954,7 +954,7 @@ class MultiLayerSpinQubitEngine:
 
             elif kind == "load_sel":
                 mu_prev = self.last_mu
-                r = self._evolve(self.rho, 40.0, 36, 0.0, phys, p, edsr=False)
+                r = self._evolve(self.rho, 70.0, 36, 0.0, phys, p, edsr=False)
                 pdn_end = float(r["pdn"][-1])
                 pup_end = float(r["pup"][-1])
                 self.rho, self.last_mu = r["rho_end"], 0.0
@@ -984,7 +984,7 @@ class MultiLayerSpinQubitEngine:
             elif kind == "unload":
                 mu_prev = self.last_mu
                 mu = max(70.0, 1.4 * phys["E_Z_lo"])
-                r = self._evolve(self.rho, 40.0, 36, mu, phys, p, edsr=False)
+                r = self._evolve(self.rho, 70.0, 36, mu, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "UNLOAD (EMPTY)"
                 self.charge_state = "01" if self.charge_state in ("01", "11") else "00"
                 self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
@@ -1070,12 +1070,12 @@ class MultiLayerSpinQubitEngine:
                 mu_prev = self.last_mu
                 mu = p["mu_read_uEV"]
                 post_probs = self._rho_probs()
-                shot = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
+                shot = self._mc_shot(post_probs, phys, p, t_ro_us=60.0, dt_us=0.4)
                 self.last_shot = shot
-                r = self._evolve(self.rho, 50.0, 40, mu, phys, p, edsr=False)
+                r = self._evolve(self.rho, 60.0, 48, mu, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "READOUT (Elzerman)"
                 self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
-                N = 36
+                N = 48
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
                 mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.18)
@@ -1101,15 +1101,15 @@ class MultiLayerSpinQubitEngine:
                 self.rho = _proj(0)
                 self.t_cursor = 0.0
                 self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
-                s1 = self._evolve(self.rho, 40.0, 28, 0.0, phys, p, edsr=False)
+                s1 = self._evolve(self.rho, 70.0, 28, 0.0, phys, p, edsr=False)
                 self._append_hist(s1["p0"], s1["pdn"], s1["pup"], s1["pvu"])
                 s2 = self._evolve(s1["rho_end"], max(p["edsr_dur_ns"] * 1e-3, 0.005), 28,
                                   -max(130.0, 2.5 * phys["E_Z_lo"]), phys, p, edsr=True)
                 self._append_hist(s2["p0"], s2["pdn"], s2["pup"], s2["pvu"])
                 post_probs = [float(np.real(s2["rho_end"][i, i])) for i in range(5)]
-                shot = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
+                shot = self._mc_shot(post_probs, phys, p, t_ro_us=60.0, dt_us=0.4)
                 self.last_shot = shot
-                s3 = self._evolve(s2["rho_end"], 50.0, 32, p["mu_read_uEV"], phys, p, edsr=False)
+                s3 = self._evolve(s2["rho_end"], 60.0, 32, p["mu_read_uEV"], phys, p, edsr=False)
                 self._append_hist(s3["p0"], s3["pdn"], s3["pup"], s3["pvu"])
                 self.rho, self.last_mu, self.stage_label = s3["rho_end"], p["mu_read_uEV"], "FULL SEQ DONE"
 
@@ -1405,7 +1405,7 @@ class MultiLayerSpinQubitEngine:
             df_MHz = float(p["df_MHz"]) if mode == "rabi" else float(value)
 
             # 1. Real spin-selective INIT from empty dot
-            s1 = self._evolve(_proj(0), 40.0, 12, 0.0, phys, p, edsr=False)
+            s1 = self._evolve(_proj(0), 70.0, 12, 0.0, phys, p, edsr=False)
             # 2. Real EDSR pulse in deep Coulomb blockade (includes 1/f noise!)
             mu_ctrl = -max(130.0, 2.5 * phys["E_Z_lo"])
             t_us = max(dur_ns * 1e-3, 0.002)
@@ -1418,13 +1418,13 @@ class MultiLayerSpinQubitEngine:
             last_shot = None
             hits = 0
             for _ in range(shots):
-                sh = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
+                sh = self._mc_shot(post_probs, phys, p, t_ro_us=60.0, dt_us=0.4)
                 last_shot = sh
                 if sh["detected"]:
                     hits += 1
             p_up_meas = hits / max(shots, 1)
 
-            s3 = self._evolve(s2["rho_end"], 50.0, 12, p["mu_read_uEV"], phys, p, edsr=False)
+            s3 = self._evolve(s2["rho_end"], 60.0, 12, p["mu_read_uEV"], phys, p, edsr=False)
             self.rho = s3["rho_end"]
             self.last_shot = last_shot
             self.last_mu = p["mu_read_uEV"]
