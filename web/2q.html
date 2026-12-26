@@ -16,7 +16,7 @@
     body {
       background: var(--bg); color: var(--text);
       font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 12px;
-      height: 100vh; display: grid; grid-template-rows: auto auto auto 1fr auto auto; overflow: hidden;
+      height: 100vh; display: grid; grid-template-rows: auto auto auto 1fr; overflow: hidden;
     }
     header {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -63,8 +63,8 @@
     /* Commanding HUGE 3D figure on top-left (70% width, ~68% height) */
     main {
       display: grid;
-      grid-template-columns: 2.35fr 1fr;
-      grid-template-rows: 2.05fr 1fr;
+      grid-template-columns: 2.55fr 1fr;
+      grid-template-rows: 2.35fr 1fr;
       gap: 7px; padding: 7px; min-height: 0;
     }
     .card {
@@ -103,9 +103,25 @@
     }
     .bus-pill .dot { width: 5.5px; height: 5.5px; border-radius: 50%; flex-shrink: 0; }
     .bus-pill.lit { border-color: #fde047; color: #fef9c3; box-shadow: 0 0 8px rgba(253,224,71,0.35); }
+    .inst-drawer {
+      position: fixed; left: 16px; right: 16px; bottom: 14px; z-index: 900;
+      background: rgba(8, 14, 28, 0.94); backdrop-filter: blur(12px);
+      border: 1px solid #334155; border-radius: 10px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(56, 189, 248, 0.16);
+      display: flex; flex-direction: column; overflow: hidden;
+      max-width: 1520px; margin: 0 auto;
+    }
+    .inst-drawer.hidden { display: none; }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 6px 12px; background: #0c162b; border-bottom: 1px solid #1e293b;
+      cursor: move; user-select: none; font-size: 10.5px; font-weight: 700; color: #e2e8f0;
+    }
+    .drawer-head .hint { font-size: 9.5px; font-weight: 500; color: var(--muted); }
+    .drawer-head button { padding: 2px 9px; font-size: 10px; background: #1e293b; border-color: #475569; }
     footer {
-      background: #060b16; border-top: 1px solid var(--border);
-      padding: 6px 8px; display: grid; grid-template-columns: 1.05fr 0.98fr 1.08fr 0.96fr; gap: 7px;
+      background: transparent; border-top: none;
+      padding: 7px 9px; display: grid; grid-template-columns: 1.05fr 0.98fr 1.08fr 0.96fr; gap: 7px;
     }
     .inst {
       background: linear-gradient(180deg, #121c31 0%, #0b1324 100%);
@@ -239,6 +255,7 @@
     <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none">■ Stop</button>
     <button class="exp" onclick="runFidelity()">200-Shot Fidelity</button>
     <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
+    <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "0. Ramp B_z ON" to see Zeeman splitting!</span>
   </div>
 
@@ -317,7 +334,12 @@
     </div>
   </main>
 
-  <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D Si/SiGe pinout ports and the external instrument rack">
+  <div class="inst-drawer hidden" id="instDrawer">
+    <div class="drawer-head" id="instDrawerHead">
+      <span>🎛 External Instrument Rack &amp; Signal Bus <span class="hint">— drag header to move · click Instruments or press Esc to hide</span></span>
+      <button onclick="toggleInstruments()">× Close</button>
+    </div>
+    <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D Si/SiGe pinout ports and the external instrument rack">
     <span class="bus-label">Signal Bus</span>
     <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1</span>
     <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B_RES</span>
@@ -367,6 +389,7 @@
       <div class="inst-body" id="grpCryo"></div>
     </section>
   </footer>
+  </div>
 
 <script>
 const SIM_MODE = "2q";
@@ -737,6 +760,46 @@ function toggleGuide() {
   document.getElementById("btnToggleGuide").textContent = guideVisible ? "Guided Lab: ON" : "Guided Lab: OFF";
   window.dispatchEvent(new Event("resize"));
 }
+
+let instOpen = false;
+function toggleInstruments(forceState=null) {
+  instOpen = forceState !== null ? !!forceState : !instOpen;
+  document.getElementById("instDrawer").classList.toggle("hidden", !instOpen);
+  const btn = document.getElementById("btnToggleInst");
+  if (btn) {
+    btn.classList.toggle("exp", instOpen);
+    btn.textContent = instOpen ? "🎛 Hide Instruments" : "🎛 Instruments";
+  }
+}
+
+// Make the floating Instruments window draggable by its header bar!
+(function initDrawerDrag() {
+  const drawer = document.getElementById("instDrawer");
+  const head = document.getElementById("instDrawerHead");
+  if (!drawer || !head) return;
+  let dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+  head.addEventListener("pointerdown", (e) => {
+    if (e.target.tagName === "BUTTON") return;
+    dragging = true;
+    const rect = drawer.getBoundingClientRect();
+    sx = e.clientX; sy = e.clientY;
+    ox = rect.left; oy = rect.top;
+    drawer.style.right = "auto";
+    drawer.style.bottom = "auto";
+    drawer.style.margin = "0";
+    drawer.style.left = ox + "px";
+    drawer.style.top = oy + "px";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const nx = Math.max(8, Math.min(window.innerWidth - 160, ox + (e.clientX - sx)));
+    const ny = Math.max(40, Math.min(window.innerHeight - 80, oy + (e.clientY - sy)));
+    drawer.style.left = nx + "px";
+    drawer.style.top = ny + "px";
+  });
+  window.addEventListener("pointerup", () => { dragging = false; });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && instOpen) toggleInstruments(false); });
+})();
 
 function buildSliders(params) {
   for (const s of SLIDERS) {
