@@ -317,7 +317,7 @@ class MultiLayerSpinQubitEngine:
             "T1_v_us":     0.08,
             "noise_MHz":   0.25,
             "V_mw_mV":     35.0,
-            "edsr_dur_ns": 140.0,
+            "edsr_dur_ns": 174.0 if self.single_dot else 140.0,
             "df_MHz":      0.0,
             "target_q":    1.0,  # 1 = Q1 (Dot 1, f_L1), 2 = Q2 (Dot 2, f_L2)
         }
@@ -348,10 +348,13 @@ class MultiLayerSpinQubitEngine:
         return (x_min(+dV) - x_min(-dV)) / (2.0 * dV)
 
     def _update_hysteresis(self, B0_T):
-        if B0_T > 0.18:
+        if B0_T >= 0.15:
             self.M_mag = 1.0
-        elif B0_T < -0.18:
+        elif B0_T <= -0.15:
             self.M_mag = -1.0
+        elif abs(B0_T) < 0.03:
+            # Pulling B0 right down to 0.00 T cleanly demagnetizes to true degenerate E_Z = 0
+            self.M_mag = 0.0
 
     def extract_physics(self, p):
         B0, M = p["B0_T"], self.M_mag
@@ -830,7 +833,8 @@ class MultiLayerSpinQubitEngine:
                 self.rho = _proj(0)
                 self.charge_state = "00"
                 self.rho_2q = Q_P_DD
-                self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else "EMPTY (0,0)"
+                empty_lbl = "EMPTY |0⟩" if self.single_dot else "EMPTY (0,0)"
+                self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else empty_lbl
                 self.last_mu = 0.0 if phys["E_Z_lo"] < 5.0 else 70.0
                 self.t_cursor = 0.0
                 self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
@@ -992,7 +996,7 @@ class MultiLayerSpinQubitEngine:
                 env = np.sin(np.pi * t_f) ** 0.5
                 rf_amp = min(0.24, 0.06 + p["V_mw_mV"] * 0.003)
 
-                if self.charge_state in ("01", "11") or tgt == 2:
+                if (not self.single_dot) and (self.charge_state in ("01", "11") or tgt == 2):
                     # 2-qubit individually addressed EDSR (exact Q1/Q2 detuning separation ~613 MHz!)
                     if self.charge_state == "00":
                         self.charge_state = "01" if tgt == 2 else "10"
@@ -1030,17 +1034,23 @@ class MultiLayerSpinQubitEngine:
                     anim["p2_up"] = _r(np.interp(t_f, np.linspace(0, 1, 40), p2_up_tr), 3)
                     anim["charge"] = self.charge_state
                 else:
+                    p_empty_now = self._rho_probs()[0]
                     r = self._evolve(self.rho, t_us, 40, mu, phys, p, edsr=True)
                     self.rho, self.last_mu = r["rho_end"], mu
                     self.stage_label = f"EDSR Q1 ({dur_ns:.0f} ns)"
                     self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                     mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.2) + 8.0 * np.sin(2.0 * np.pi * 6.0 * t_f) * env
+                    lbl_edsr = (
+                        f"[DOT EMPTY: click Load Pulse (|↓⟩) first!] EDSR Q1 ({dur_ns:.0f} ns)"
+                        if p_empty_now > 0.80 else
+                        f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P1 shakes Dot 1 in dBx/dx → P(|↑⟩)={float(r['pup'][-1]):.2f}!"
+                    )
                     anim = self._pack_frames(
                         N, r["p0"], r["pdn"], r["pup"],
                         dv_p1=rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env,
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
-                        label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P1 shakes Dot 1 in dBx/dx → spin flips!",
+                        label=lbl_edsr,
                         kind="edsr"
                     )
 

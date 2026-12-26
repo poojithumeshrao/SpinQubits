@@ -1141,11 +1141,16 @@ function initPlots(m) {
 function renderState(st) {
   currentBase = st;
   const ph = st.physics, sp = st.state_probs;
-  // When a pulse animation is about to play, update header P(0)/P(dn)/P(up) live per frame!
+  // Cancel any in-flight animation when a static state (Reset Empty / slider update) arrives!
   if (!st.anim) {
+    clearInterval(animTimer);
+    isMagnetRamping = false;
     document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
     document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
     document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
+    document.getElementById("ov_p1").textContent = "+0.000";
+    document.getElementById("ov_br").textContent = "+0.000";
+    document.getElementById("ov_rf").textContent = "OFF";
   }
   document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
   document.getElementById("st_fl1").textContent = ph.f_L1_GHz.toFixed(3);
@@ -1161,13 +1166,13 @@ function renderState(st) {
   const btnM = document.getElementById("btnMagnet");
   const ledC = document.getElementById("ledCryo");
   if (btnM) {
-    const magOn = ph.E_Z_uEV >= 10.0;
+    const magOn = Math.abs(st.params.B0_T) >= 0.10;
     btnM.innerHTML = magOn ? "B<sub>z</sub> ON · Turn OFF (0 T)" : "0. Ramp B<sub>z</sub> ON (0.35 T)";
     btnM.style.background = magOn ? "#0c4a6e" : "#92400e";
     btnM.style.borderColor = magOn ? "#38bdf8" : "#f59e0b";
     btnM.style.color = magOn ? "#e0f2fe" : "#fef3c7";
   }
-  if (ledC) ledC.className = ph.E_Z_uEV >= 10.0 ? "led on-cyan" : "led";
+  if (ledC) ledC.className = Math.abs(st.params.B0_T) >= 0.10 ? "led on-cyan" : "led";
 
   const sb = document.getElementById("stateBadge");
   sb.textContent = st.stage;
@@ -1611,6 +1616,7 @@ async function syncParams() {
   if (!st.error) renderState(st);
 }
 async function sendPulse(kind) {
+  clearInterval(animTimer);
   const params = readParams();
   if (isMagnetRamping) {
     isMagnetRamping = false;
@@ -1763,8 +1769,8 @@ async function runLiveSweep(mode) {
 }
 
 function toggleMagnet() {
-  const ez = currentBase ? currentBase.physics.E_Z_uEV : 0.0;
-  sendPulse(ez >= 10.0 ? "mag_off" : "mag_on");
+  const b0 = currentBase ? currentBase.params.B0_T : 0.0;
+  sendPulse(Math.abs(b0) >= 0.10 ? "mag_off" : "mag_on");
 }
 
 function runRabi() {
