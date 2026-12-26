@@ -63,15 +63,15 @@
     /* Commanding HUGE 3D figure on top-left (70% width, ~68% height) */
     main {
       display: grid;
-      grid-template-columns: 2.55fr 1fr;
-      grid-template-rows: 2.35fr 1fr;
+      grid-template-columns: 2.05fr 1fr;
+      grid-template-rows: 1fr;
       gap: 7px; padding: 7px; min-height: 0;
     }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
       display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
     }
-    .hero { grid-column: 1; grid-row: 1 / 2; position: relative; }
+    .hero { grid-column: 1; grid-row: 1; position: relative; }
     .hero-overlay {
       position: absolute; bottom: 8px; left: 10px; pointer-events: none;
       background: rgba(7,13,25,0.78); border: 1px solid var(--border); border-radius: 6px;
@@ -86,8 +86,7 @@
     }
     .card-head button { padding: 2px 6px; font-size: 10px; }
     .plot { flex: 1; min-height: 0; width: 100%; }
-    .right-col { display: grid; grid-template-rows: 1.15fr 0.85fr; gap: 7px; min-height: 0; }
-    .bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 1.25fr; gap: 7px; min-height: 0; }
+    .right-col { grid-column: 2; grid-row: 1; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 7px; min-height: 0; }
 
     .bus-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto;
@@ -310,22 +309,19 @@
         <div class="card-head"><span>Live Pulse Waveform (P1 · B_RES · EDSR RF)</span></div>
         <div id="plotPulseWave" class="plot"></div>
       </section>
-    </div>
-
-    <div class="bottom-row">
       <section class="card">
-        <div class="card-head"><span>5-Level Lindblad Pulse History: P(|0⟩ empty), P(|↓⟩), P(|↑⟩), P(v+)</span></div>
+        <div class="card-head"><span>5-Level Lindblad Pulse History</span></div>
         <div id="plotHist" class="plot"></div>
       </section>
       <section class="card">
         <div class="card-head">
           <div style="display:flex;gap:4px">
-            <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman Shot</button>
+            <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman</button>
             <button class="tab"        id="tabRabi" onclick="switchTab('rabi')">Rabi</button>
-            <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spectroscopy</button>
+            <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spec</button>
             <button class="tab"        id="tabTwoq" onclick="switchTab('twoq')">2Q States</button>
           </div>
-          <span id="expNote" style="color:var(--green);font-size:10.5px"></span>
+          <span id="expNote" style="color:var(--green);font-size:10px"></span>
         </div>
         <div id="plotExp" class="plot"></div>
       </section>
@@ -397,7 +393,7 @@ const DARK = {
   paper_bgcolor: "rgba(0,0,0,0)",
   plot_bgcolor: "#0b1222",
   font: { color: "#cbd5e1", size: 9.5 },
-  margin: { l: 44, r: 12, t: 8, b: 28 },
+  margin: { l: 40, r: 10, t: 6, b: 24 },
 };
 
 const SLIDERS = [
