@@ -873,16 +873,16 @@ function addWiringAndInstruments(traces3d, gates) {
   padX.push(-172); padY.push(-148); padZ.push(41); padC.push("#d946ef");
   tagX.push(-176); tagY.push(-152); tagZ.push(43); tagT.push("RF");
 
-  // Short SET output pin toward external TIA + Digitizer
+  // Short SET Drain (D) output pin toward external TIA + Digitizer
   wireBaseCol["SET_OUT"] = "#10b981";
   wireIdx["SET_OUT"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [48, 124], y: [-102, -102], z: [meta.z_2deg + 14, 18],
+    x: [48, 124], y: [122, 122], z: [12, 18],
     line: { color: "#10b981", width: 4.0 },
     name: "SET Drain → External TIA + Digitizer (I_SET)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
-  padX.push(124); padY.push(-102); padZ.push(18); padC.push("#34d399");
-  tagX.push(128); tagY.push(-102); tagZ.push(21); tagT.push("I_SET");
+  padX.push(124); padY.push(122); padZ.push(18); padC.push("#34d399");
+  tagX.push(128); tagY.push(122); tagZ.push(21); tagT.push("I_SET");
 
   // Compact pin dots + channel tags at chip perimeter
   pushW({
@@ -1042,7 +1042,25 @@ function initPlots(m) {
     type: "scatter3d", mode: "markers",
     x: ec0.xs, y: ec0.ys, z: ec0.zs,
     marker: { size: ec0.size, color: ec0.color, opacity: ec0.opacity },
-    name: "SET Current I_SET (live)", hoverinfo: "name",
+    name: "SET Current I_SET (S→D)", hoverinfo: "name",
+  });
+
+  // Physical SET Source (S) & Drain (D) n+ ohmic contacts reaching from 2DEG to surface pads
+  const sx = m.set_x !== undefined ? m.set_x : 48.0;
+  traces3d.push(boxMesh(sx - 24, sx + 24, -134, -110, m.z_2deg - 1, 12, "#10b981", 0.72, "SET Ohmic S / D", true, "set_sd"));
+  traces3d.push(boxMesh(sx - 24, sx + 24,  110,  134, m.z_2deg - 1, 12, "#10b981", 0.72, "SET Drain (D)", false, "set_sd"));
+  traces3d.push({
+    type: "scatter3d", mode: "lines",
+    x: [sx, sx], y: [-110, 110], z: [m.z_2deg + 14, m.z_2deg + 14],
+    line: { color: "rgba(52,211,153,0.45)", width: 4, dash: "dot" },
+    legendgroup: "set_sd", showlegend: false, hoverinfo: "skip",
+  });
+  traces3d.push({
+    type: "scatter3d", mode: "text",
+    x: [sx, sx], y: [-122, 122], z: [18, 18],
+    text: ["S (V_SD)", "D (I_SET)"],
+    textfont: { size: 9.2, color: "#6ee7b7" },
+    legendgroup: "set_sd", showlegend: false, hoverinfo: "skip",
   });
 
   // Optional 3D magpylib magnetic field layer (OFF by default, scaled cleanly to grid!)
