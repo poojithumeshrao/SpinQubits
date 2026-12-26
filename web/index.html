@@ -219,8 +219,9 @@
     <button class="load"   onclick="sendPulse('load_11')"    title="Initialize both qubits (1,1) |↓↓⟩">Load (1,1)</button>
     <button class="edsr"   onclick="sendPulse('edsr_q1')"    title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
     <button class="edsr"   onclick="sendPulse('edsr_q2')"    title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
-    <button class="unload" onclick="sendPulse('cz_gate')"    style="background:#92400e;border-color:#f59e0b" title="Native 2Q CZ gate by pulsing BM exchange coupling J">CZ (BM)</button>
-    <button class="ro"     onclick="sendPulse('entangle_bell')" style="background:#7e22ce;border-color:#c084fc" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2">Bell |Φ+⟩</button>
+    <button class="unload" onclick="sendPulse('cz_gate')"    style="background:#92400e;border-color:#f59e0b" title="Native 18-state Fermi-Hubbard CZ gate by pulsing BM exchange">CZ (BM)</button>
+    <button class="ro"     onclick="sendPulse('entangle_bell')" style="background:#7e22ce;border-color:#c084fc" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2 (18-state solver)">Bell |Φ+⟩</button>
+    <button class="ro"     onclick="sendPulse('psb_readout')" style="background:#0f766e;border-color:#2dd4bf" title="Pauli Spin Blockade readout: S(1,1)→S(0,2), triplets blockaded">PSB Readout</button>
     <div class="sep"></div>
     <button class="exp" onclick="runRabi()">Run Rabi</button>
     <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
@@ -1348,7 +1349,7 @@ function playRealTimePulse(st, anim) {
       if (frac < 0.35) { const u = frac / 0.35; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
       else if (frac < 0.68) { const u = (frac - 0.35) / 0.33; waveOpts.dnX = xDot1 + (xDot2 - xDot1) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u); }
       else { const u = (frac - 0.68) / 0.32; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
-    } else if (anim.kind === "cz_gate" || anim.kind === "entangle_bell") {
+    } else if (anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "psb_readout") {
       waveOpts.jGlow = Math.abs(dvBm) > 0.04 ? Math.min(1.0, Math.abs(dvBm) / 0.22) : 0.0;
     } else if (anim.kind === "readout" && anim.label.startsWith("ELZERMAN BLIP")) {
       if (frac < 0.5) {
@@ -1522,24 +1523,29 @@ function switchTab(tab) {
 function renderExpPanel(elzLen=null) {
   const note = document.getElementById("expNote");
   if (activeTab === "twoq") {
-    const tq = currentBase && currentBase.two_q ? currentBase.two_q : { charge: "00", dd: 1, du: 0, ud: 0, uu: 0, concurrence: 0 };
-    const ph = currentBase && currentBase.physics ? currentBase.physics : { J_MHz: 0, f_L1_GHz: 0, f_L2_GHz: 0 };
-    note.textContent = `(${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · J=${(ph.J_MHz||0).toFixed(1)} MHz · Δf_L=${((ph.f_L1_GHz - ph.f_L2_GHz)*1e3).toFixed(0)} MHz`;
+    const tq = currentBase && currentBase.two_q ? currentBase.two_q : { charge: "00", dd: 1, du: 0, ud: 0, uu: 0, p_valley: 0, p_s02: 0, p_s20: 0, p_leak: 0, concurrence: 0, dim: 18 };
+    const ph = currentBase && currentBase.physics ? currentBase.physics : { J_MHz: 0, f_L1_GHz: 0, f_L2_GHz: 0, E_Z_uEV: 0 };
+    const eV = currentBase && currentBase.params ? currentBase.params.E_v_uEV : 180;
+    const hotspot = ph.E_Z_uEV >= 10 && Math.abs(eV - ph.E_Z_uEV) < 15;
+    note.textContent = `${tq.dim || 18}-st · (${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · Leak=${((tq.p_leak||0)*100).toFixed(1)}% · J=${(ph.J_MHz||0).toFixed(1)} MHz${hotspot ? " · ⚠ HOTSPOT E_v≈E_Z!" : ""}`;
+    note.style.color = hotspot ? "#f87171" : "var(--green)";
+    const vals = [tq.dd, tq.du, tq.ud, tq.uu, tq.p_valley || 0, tq.p_s02 || 0, tq.p_s20 || 0];
     Plotly.react("plotExp", [{
       type: "bar",
-      x: ["|↓↓⟩", "|↓↑⟩", "|↑↓⟩", "|↑↑⟩"],
-      y: [tq.dd, tq.du, tq.ud, tq.uu],
-      marker: { color: ["#38bdf8", "#818cf8", "#a855f7", "#e879f9"] },
-      text: [tq.dd, tq.du, tq.ud, tq.uu].map(v => v.toFixed(3)),
+      x: ["|↓↓⟩", "|↓↑⟩", "|↑↓⟩", "|↑↑⟩", "v+ leak", "S(0,2)", "S(2,0)"],
+      y: vals,
+      marker: { color: ["#38bdf8", "#818cf8", "#a855f7", "#e879f9", "#fb923c", "#f59e0b", "#ef4444"] },
+      text: vals.map(v => v.toFixed(3)),
       textposition: "outside",
-      textfont: { color: "#e2e8f0", size: 9.5 },
+      textfont: { color: "#e2e8f0", size: 9 },
     }], {
       ...DARK, showlegend: false,
       yaxis: { title: "Probability", range: [0, 1.15] },
-      xaxis: { title: `2-Qubit Computational Basis (Charge ${tq.charge[0]},${tq.charge[1]})` },
+      xaxis: { title: `18-State Spin–Valley + Fermi–Hubbard Basis (Charge ${tq.charge[0]},${tq.charge[1]})` },
     }, { responsive: true, displaylogo: false });
     return;
   }
+  note.style.color = "var(--green)";
   if (activeTab === "elz") {
     if (!lastShot) {
       note.textContent = "Click Readout (Elzerman)";
@@ -1600,7 +1606,7 @@ async function sendPulse(kind) {
     if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
   }
   if (kind === "readout" || kind === "full") didReadout = true;
-  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell"].includes(kind)) {
+  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
     activeTab = "twoq";
     ["elz", "rabi", "spec", "twoq"].forEach(t =>
       document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")

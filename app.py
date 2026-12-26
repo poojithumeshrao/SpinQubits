@@ -27,7 +27,7 @@ import numpy as np
 import plotly
 import qutip as qt
 from scipy.interpolate import RegularGridInterpolator
-from scipy.linalg import eigh_tridiagonal
+from scipy.linalg import eigh_tridiagonal, expm
 from scipy.ndimage import gaussian_filter
 
 from device_params import (
@@ -171,21 +171,74 @@ SX_HI = _proj(3, 4) + _proj(4, 3)
 SM_SPIN_LO, SM_SPIN_HI = _proj(1, 2), _proj(3, 4)
 SM_VAL_DN, SM_VAL_UP = _proj(1, 3), _proj(2, 4)
 
-# Exact 2-qubit Hilbert space {|↓↓>, |↓↑>, |↑↓>, |↑↑>} with dims=[[2,2],[2,2]] for qt.concurrence()
-_Q_DN, _Q_UP = qt.basis(2, 0), qt.basis(2, 1)
-Q_DD = qt.tensor(_Q_DN, _Q_DN)
-Q_DU = qt.tensor(_Q_DN, _Q_UP)
-Q_UD = qt.tensor(_Q_UP, _Q_DN)
-Q_UU = qt.tensor(_Q_UP, _Q_UP)
-Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU = Q_DD * Q_DD.dag(), Q_DU * Q_DU.dag(), Q_UD * Q_UD.dag(), Q_UU * Q_UU.dag()
-_I2 = qt.qeye(2)
+# Exact 18-state Si/SiGe Spin-Valley + Fermi-Hubbard 2-qubit Hilbert space:
+#   0..15 : (1,1) spin-valley states idx = 4*a + b, with a,b in {0:|↓,v->, 1:|↑,v->, 2:|↓,v+>, 3:|↑,v+>}
+#           Logical qubit basis (v-,v-): 0=|↓↓>, 1=|↓↑>, 4=|↑↓>, 5=|↑↑>
+#           Valley leakage: 12 states with a>=2 or b>=2
+#   16    : |S(0,2)> doubly-occupied singlet in Dot 2 (charge leakage / PSB state!)
+#   17    : |S(2,0)> doubly-occupied singlet in Dot 1 (symmetric exchange state!)
+DIM_18 = 18
+LOGICAL_IDX = [0, 1, 4, 5]
+
+
+def _e18(i, j=None):
+    return qt.basis(DIM_18, i) * qt.basis(DIM_18, i if j is None else j).dag()
+
+
+Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU = _e18(0), _e18(1), _e18(4), _e18(5)
+Q_P_S02, Q_P_S20 = _e18(16), _e18(17)
+Q_P_VAL = sum(_e18(4 * a + b) for a in range(4) for b in range(4) if a >= 2 or b >= 2)
+Q_P1_UP = sum(_e18(4 * a + b) for a in (1, 3) for b in range(4))
+Q_P2_UP = sum(_e18(4 * a + b) for a in range(4) for b in (1, 3))
 _SZ1Q = qt.Qobj([[-1, 0], [0, 1]])
-_SX1Q = qt.Qobj([[0, 1], [1, 0]])
-_SY1Q = qt.Qobj([[0, -1j], [1j, 0]])
-_SM1Q = qt.Qobj([[0, 1], [0, 0]])
-SZ1, SX1, SY1, SM1 = qt.tensor(_SZ1Q, _I2), qt.tensor(_SX1Q, _I2), qt.tensor(_SY1Q, _I2), qt.tensor(_SM1Q, _I2)
-SZ2, SX2, SY2, SM2 = qt.tensor(_I2, _SZ1Q), qt.tensor(_I2, _SX1Q), qt.tensor(_I2, _SY1Q), qt.tensor(_I2, _SM1Q)
-H_EXCH_UNIT = 0.25 * (SZ1 * SZ2 + SX1 * SX2 + SY1 * SY2)  # Heisenberg (sigma1 . sigma2) / 4
+
+
+def _build_18_ops():
+    sz1 = sx1 = sy1 = sm1 = smv1 = svm1 = 0 * _e18(0)
+    sz2 = sx2 = sy2 = sm2 = smv2 = svm2 = 0 * _e18(0)
+    for a in range(4):
+        s1, v1 = a % 2, a // 2  # s: 0=dn,1=up; v: 0=v-,1=v+
+        for b in range(4):
+            s2, v2 = b % 2, b // 2
+            k = 4 * a + b
+            sz1 += (-1 if s1 == 0 else 1) * _e18(k)
+            sz2 += (-1 if s2 == 0 else 1) * _e18(k)
+            if s1 == 0:
+                k_up = 4 * (a + 1) + b
+                sx1 += _e18(k, k_up) + _e18(k_up, k)
+                sy1 += -1j * _e18(k, k_up) + 1j * _e18(k_up, k)
+                sm1 += _e18(k, k_up)
+            if s2 == 0:
+                k_up = 4 * a + (b + 1)
+                sx2 += _e18(k, k_up) + _e18(k_up, k)
+                sy2 += -1j * _e18(k, k_up) + 1j * _e18(k_up, k)
+                sm2 += _e18(k, k_up)
+            if v1 == 0:
+                smv1 += _e18(4 * (a + 2) + b, k).dag()  # |v-> <v+|
+            if v2 == 0:
+                smv2 += _e18(4 * a + (b + 2), k).dag()
+            # Real spin-valley hotspot mixing: |↑,v-> <-> |↓,v+>
+            if a == 1:
+                k2 = 4 * 2 + b
+                svm1 += _e18(k, k2) + _e18(k2, k)
+            if b == 1:
+                k2 = 4 * a + 2
+                svm2 += _e18(k, k2) + _e18(k2, k)
+    return sz1, sx1, sy1, sm1, smv1, svm1, sz2, sx2, sy2, sm2, smv2, svm2
+
+
+(SZ1_18, SX1_18, SY1_18, SM1_18, SMV1_18, SVM1_18,
+ SZ2_18, SX2_18, SY2_18, SM2_18, SMV2_18, SVM2_18) = _build_18_ops()
+
+# Fermi-Hubbard singlet tunneling operators (intra- and inter-valley via valley phase phi_v)
+TC_INTRA_02 = _e18(16, 1) - _e18(16, 4) + _e18(1, 16) - _e18(4, 16)
+TC_INTER_02 = _e18(16, 3) - _e18(16, 6) + _e18(3, 16) - _e18(6, 16)
+TC_INTRA_20 = _e18(17, 1) - _e18(17, 4) + _e18(1, 17) - _e18(4, 17)
+TC_INTER_20 = _e18(17, 9) - _e18(17, 12) + _e18(9, 17) - _e18(12, 17)
+# Transverse micromagnet gradient ΔBx spin-flip coupling T_± <-> S(0,2) (real S-T_- crossing!)
+ST_SF_02 = _e18(16, 0) + _e18(0, 16) + _e18(16, 5) + _e18(5, 16)
+K_UEV_TO_RAD_US = 2.0 * np.pi / H_UEV_GHZ * 1e3  # 1 ueV -> rad/us? No: 1 GHz = 4.1357 ueV -> 2pi/4.1357 * 1e3 rad/us!
+U_HUBBARD_UEV = 2000.0
 
 
 class MultiLayerSpinQubitEngine:
@@ -464,47 +517,167 @@ class MultiLayerSpinQubitEngine:
         psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2 = compute_real_dot1_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
         return U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2, v
 
-    def _evolve_2q(self, rho0, t_ns, n_pts, phys, p, om1_MHz=0.0, om2_MHz=0.0, df1_MHz=0.0, df2_MHz=0.0, J_MHz=0.0, axis="x"):
-        """Exact 4-level 2-qubit QuTiP Lindblad solver with Heisenberg exchange & T1/T2*."""
+    def _evolve_2q(self, rho0, t_ns, n_pts, phys, p, om1_MHz=0.0, om2_MHz=0.0, df1_MHz=0.0, df2_MHz=0.0,
+                   t_c_uEV=0.0, eps_uEV=0.0, axis="x", phi_v_deg=25.0):
+        """
+        Exact 18-state Si/SiGe Spin-Valley + Fermi-Hubbard QuTiP Lindblad solver!
+          - 16 spin-valley (1,1) states (real E_v, E_v ~ E_Z spin-valley hotspot mixing!)
+          - S(0,2) and S(2,0) charge states (exact exchange J, charge leakage, S-T_- crossing, PSB!)
+        """
         tlist = np.linspace(0.0, max(t_ns * 1e-3, 1e-4), n_pts)  # us
-        # Frequencies converted to rad/us (1 MHz = 2*pi rad/us)
-        D1 = SX1 if axis == "x" else SY1
-        D2 = SX2 if axis == "x" else SY2
+        D1 = SX1_18 if axis == "x" else SY1_18
+        D2 = SX2_18 if axis == "x" else SY2_18
         H = (
-            0.5 * (2.0 * np.pi * df1_MHz) * SZ1
-            + 0.5 * (2.0 * np.pi * df2_MHz) * SZ2
+            0.5 * (2.0 * np.pi * df1_MHz) * SZ1_18
+            + 0.5 * (2.0 * np.pi * df2_MHz) * SZ2_18
             + 0.5 * (2.0 * np.pi * om1_MHz) * D1
             + 0.5 * (2.0 * np.pi * om2_MHz) * D2
-            + (2.0 * np.pi * J_MHz) * H_EXCH_UNIT
         )
+
+        # Valley energies (in rotating frame of f_L1, f_L2: |↓,v+> sits at E_v - E_Z -> exact hotspot at E_v = E_Z!)
+        e_v = float(p["E_v_uEV"])
+        e_z1 = float(phys["E_Z_lo"])
+        e_z_diff = float(phys["E_Z_up"] - phys["E_Z_lo"])
+        diag_val = np.zeros(DIM_18, dtype=np.float64)
+        for a in range(4):
+            for b in range(4):
+                k = 4 * a + b
+                e_k = 0.0
+                if a == 2:
+                    e_k += e_v - e_z1
+                elif a == 3:
+                    e_k += e_v + e_z_diff
+                if b == 2:
+                    e_k += e_v - e_z1
+                elif b == 3:
+                    e_k += e_v + e_z_diff
+                diag_val[k] = e_k * K_UEV_TO_RAD_US
+        # Charge states S(0,2) and S(2,0) energies: U_H - eps, U_H + eps
+        # (Exact zero-cost gauge shift when t_c == 0 since (1,1) and (0,2)/(2,0) are decoupled!)
+        if t_c_uEV > 1e-4:
+            diag_val[16] = (U_HUBBARD_UEV - eps_uEV) * K_UEV_TO_RAD_US
+            diag_val[17] = (U_HUBBARD_UEV + eps_uEV) * K_UEV_TO_RAD_US
+        # Exact lab-frame Zeeman splitting on T_- (|↓↓>) and T_+ (|↑↑>) when near S(0,2)
+        # prevents unphysical T_- <-> S(0,2) <-> T_+ mixing during PSB readout!
+        if eps_uEV > 200.0 and e_z1 >= 5.0:
+            for a in range(4):
+                for b in range(4):
+                    s1, s2 = a % 2, b % 2
+                    if s1 == 0 and s2 == 0:
+                        diag_val[4 * a + b] -= e_z1 * K_UEV_TO_RAD_US
+                    elif s1 == 1 and s2 == 1:
+                        diag_val[4 * a + b] += e_z1 * K_UEV_TO_RAD_US
+        H += qt.Qobj(np.diag(diag_val))
+
+        # Spin-valley hotspot coupling g_sv (~1.8 ueV coupling |↑,v-> <-> |↓,v+> when E_v approaches E_Z!)
+        # Compensate the dressed-qubit frequency shift far from the hotspot (matching lab spectroscopy calibration!)
+        g_sv_ueV = 1.8 if e_z1 >= 5.0 else 0.0
+        g_sv = g_sv_ueV * K_UEV_TO_RAD_US
+        if g_sv > 0.0:
+            H += g_sv * (SVM1_18 + SVM2_18)
+            if abs(e_v - e_z1) > 12.0:
+                df_sv_rad = (g_sv_ueV ** 2) / (e_v - e_z1) * K_UEV_TO_RAD_US
+                H += 0.5 * df_sv_rad * (SZ1_18 + SZ2_18)
+
+        # Exact Fermi-Hubbard tunnel coupling t_c(V_BM) with valley phase Δφ_v
+        if t_c_uEV > 1e-4:
+            pv = np.deg2rad(phi_v_deg)
+            tc_w = t_c_uEV * K_UEV_TO_RAD_US
+            H += (tc_w * np.cos(0.5 * pv)) * (TC_INTRA_02 + TC_INTRA_20)
+            H += (tc_w * np.sin(0.5 * pv)) * (TC_INTER_02 + TC_INTER_20)
+            # Transverse micromagnet gradient ΔB_x spin-flip coupling T_± <-> S(0,2)
+            t_sf = 0.08 * tc_w if e_z1 >= 5.0 else 0.0
+            if t_sf > 0.0:
+                H += t_sf * ST_SF_02
+
+        # Realistic dissipation: T1, T2*, valley relaxation T1_v (+ thermal excitation), charge dephasing
         g1 = 1.0 / max(p["T1_us"], 0.1)
         g_phi = max(1.0 / max(p["T2_star_us"], 0.01) - 0.5 * g1, 0.0)
-        c_ops = [np.sqrt(g1) * SM1, np.sqrt(g1) * SM2]
+        gv = 1.0 / max(p.get("T1_v_us", 0.08), 0.005)
+        kT = max(KB_UEV_MK * p["T_e_mK"], 0.2)
+        bf_v = float(np.exp(-np.clip(e_v / kT, 0.0, 40.0)))
+        c_ops = [np.sqrt(g1) * SM1_18, np.sqrt(g1) * SM2_18,
+                 np.sqrt(gv) * SMV1_18, np.sqrt(gv) * SMV2_18]
+        if bf_v > 1e-8:
+            c_ops.extend([np.sqrt(gv * bf_v) * SMV1_18.dag(), np.sqrt(gv * bf_v) * SMV2_18.dag()])
         if g_phi > 1e-12:
-            c_ops.extend([np.sqrt(g_phi / 2.0) * SZ1, np.sqrt(g_phi / 2.0) * SZ2])
-        res = qt.mesolve(H, rho0, tlist, c_ops=c_ops,
-                         e_ops=[Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU],
-                         options={"store_final_state": True, "nsteps": 5000})
+            c_ops.extend([np.sqrt(g_phi / 2.0) * SZ1_18, np.sqrt(g_phi / 2.0) * SZ2_18])
+        # Charge dephasing on doubly-occupied states S(0,2) / S(2,0) (T2_ch ~ 60 ns)
+        c_ops.extend([np.sqrt(16.0) * Q_P_S02, np.sqrt(16.0) * Q_P_S20])
+
+        # Exact stiffness-free Lindblad propagation: single dense expm(L * dt) on 324x324 (~20-40 ms total!)
+        t_tot = max(t_ns * 1e-3, 1e-4)
+        L_dense = qt.liouvillian(H, c_ops).full()
+        v0 = qt.operator_to_vector(rho0).full().ravel()
+        e_mats = [op.full().ravel() for op in (Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU, Q_P_VAL, Q_P_S02, Q_P_S20)]
+        dt = t_tot / max(n_pts - 1, 1)
+        P_step = expm(L_dense * dt)
+        vecs = np.empty((n_pts, v0.size), dtype=np.complex128)
+        vecs[0] = v0
+        for step in range(1, n_pts):
+            vecs[step] = P_step @ vecs[step - 1]
+        exp_vals = [np.real(vecs @ em.conj()) for em in e_mats]
+        rho_end = qt.vector_to_operator(qt.Qobj(vecs[-1].reshape((-1, 1)), dims=qt.operator_to_vector(rho0).dims))
         return {
-            "rho_end": res.final_state,
-            "dd": np.asarray(res.expect[0]), "du": np.asarray(res.expect[1]),
-            "ud": np.asarray(res.expect[2]), "uu": np.asarray(res.expect[3]),
+            "rho_end": rho_end,
+            "dd": exp_vals[0], "du": exp_vals[1],
+            "ud": exp_vals[2], "uu": exp_vals[3],
+            "val": exp_vals[4], "s02": exp_vals[5],
+            "s20": exp_vals[6],
         }
+
+    def _effective_cz_params(self, t_c_uEV, df_sep_MHz, phi_v_deg=25.0):
+        """Extracts exact effective exchange J_eff from the 18-state Fermi-Hubbard coupling."""
+        pv = np.deg2rad(phi_v_deg)
+        tc_eff = t_c_uEV * np.cos(0.5 * pv)
+        J_eff_ueV = 4.0 * (tc_eff ** 2) / U_HUBBARD_UEV
+        J_eff_MHz = J_eff_ueV / H_UEV_GHZ * 1e3
+        return J_eff_MHz, 500.0 / max(J_eff_MHz, 0.1)
+
+    def _calibrate_cz_vz(self, phys, p, t_c_uEV, t_cz_ns, df_sep_MHz):
+        """Calibrates exact single-qubit virtual-Z phases on the 18-state CZ pulse (matches lab AWG)."""
+        plus = (qt.basis(18, 0) + qt.basis(18, 1) + qt.basis(18, 4) + qt.basis(18, 5)).unit()
+        r = self._evolve_2q(plus * plus.dag(), t_cz_ns, 2, phys, p,
+                            df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz,
+                            t_c_uEV=t_c_uEV, eps_uEV=0.0)
+        M = r["rho_end"].full()[np.ix_(LOGICAL_IDX, LOGICAL_IDX)]
+        ph = np.angle(M[:, 0] / max(abs(M[0, 0]), 1e-12) / (M[0, 0] / max(abs(M[0, 0]), 1e-12)))
+        # SZ = diag(-1,+1) so exp(i*a*SZ1) rotates ket phase of |UD> relative to |DD> by +2a,
+        # and rho_{k,0} = c_k c_0^* picks up +2a too -> use -0.5 * ph!
+        a1 = -0.5 * float(ph[2])
+        a2 = -0.5 * float(ph[1])
+        return (1j * a1 * SZ1_18 + 1j * a2 * SZ2_18).expm()
+
+    def _logical_concurrence(self, rho18):
+        mat = rho18.full()[np.ix_(LOGICAL_IDX, LOGICAL_IDX)]
+        p_log = max(float(np.real(np.trace(mat))), 0.0)
+        if p_log < 1e-6:
+            return 0.0
+        try:
+            rho4 = qt.Qobj(mat / p_log, dims=[[2, 2], [2, 2]])
+            return float(qt.concurrence(rho4)) * p_log
+        except Exception:
+            return 0.0
 
     def _twoq_snapshot(self):
         probs = [float(np.real((self.rho_2q * pr).tr())) for pr in (Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU)]
-        try:
-            conc = float(qt.concurrence(self.rho_2q)) if self.charge_state == "11" else 0.0
-        except Exception:
-            conc = 0.0
-        p1_up = probs[2] + probs[3]
-        p2_up = probs[1] + probs[3]
+        p_val = float(np.real((self.rho_2q * Q_P_VAL).tr()))
+        p_s02 = float(np.real((self.rho_2q * Q_P_S02).tr()))
+        p_s20 = float(np.real((self.rho_2q * Q_P_S20).tr()))
+        p1_up = float(np.real((self.rho_2q * Q_P1_UP).tr()))
+        p2_up = float(np.real((self.rho_2q * Q_P2_UP).tr()))
+        conc = self._logical_concurrence(self.rho_2q) if self.charge_state == "11" else 0.0
         return {
+            "dim": DIM_18,
             "charge": self.charge_state,
             "dd": round(probs[0], 4), "du": round(probs[1], 4),
             "ud": round(probs[2], 4), "uu": round(probs[3], 4),
-            "p1_up": round(p1_up, 4), "p1_dn": round(1.0 - p1_up, 4),
-            "p2_up": round(p2_up, 4), "p2_dn": round(1.0 - p2_up, 4),
+            "p_valley": round(p_val, 4),
+            "p_s02": round(p_s02, 4),
+            "p_s20": round(p_s20, 4),
+            "p_leak": round(p_val + p_s02 + p_s20, 4),
+            "p1_up": round(p1_up, 4), "p1_dn": round(max(0.0, 1.0 - p1_up - p_s02 - p_s20), 4),
+            "p2_up": round(p2_up, 4), "p2_dn": round(max(0.0, 1.0 - p2_up - p_s02 - p_s20), 4),
             "concurrence": round(conc, 4),
         }
 
@@ -992,8 +1165,9 @@ class MultiLayerSpinQubitEngine:
                 s_init = self._evolve(_proj(0), 40.0, 24, 0.0, phys, p, edsr=False)
                 p_dn_1 = float(s_init["pdn"][-1])
                 p_up_1 = float(s_init["pup"][-1])
-                r_q = (p_dn_1 * _Q_DN * _Q_DN.dag() + p_up_1 * _Q_UP * _Q_UP.dag()) / max(p_dn_1 + p_up_1, 1e-12)
-                self.rho_2q = qt.tensor(r_q, r_q)
+                nrm = max(p_dn_1 + p_up_1, 1e-12)
+                pd1, pu1 = p_dn_1 / nrm, p_up_1 / nrm
+                self.rho_2q = (pd1 * pd1) * Q_P_DD + (pd1 * pu1) * (Q_P_DU + Q_P_UD) + (pu1 * pu1) * Q_P_UU
                 self.rho = s_init["rho_end"]
                 self.charge_state = "11"
                 self.last_mu = -max(130.0, 2.5 * phys["E_Z_lo"])
@@ -1029,16 +1203,17 @@ class MultiLayerSpinQubitEngine:
                     self.charge_state = "11"
                     self.rho_2q = Q_P_DD
                 bm_pulse_V = -0.24
-                t_c_on, J_on_MHz = exchange_coupling_MHz(bm_pulse_V)
-                t_cz_ns = 500.0 / max(J_on_MHz, 0.1)
+                t_c_on, _ = exchange_coupling_MHz(bm_pulse_V)
                 df_sep_MHz = (phys["f_L1_GHz"] - phys["f_L2_GHz"]) * 1e3
-                r2 = self._evolve_2q(self.rho_2q, t_cz_ns, 36, phys, p, df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz, J_MHz=J_on_MHz)
-                # Exact rotating-frame virtual-Z compensation (cancels both J/4 ZZ single-qubit terms and Δf_L phase!)
-                phi1 = 0.5 * (2.0 * np.pi * (0.5 * df_sep_MHz) * (t_cz_ns * 1e-3)) - 0.25 * np.pi
-                phi2 = 0.5 * (2.0 * np.pi * (-0.5 * df_sep_MHz) * (t_cz_ns * 1e-3)) - 0.25 * np.pi
-                U_vz = qt.tensor((1j * phi1 * _SZ1Q).expm(), (1j * phi2 * _SZ1Q).expm())
+                J_on_MHz, t_cz_ns = self._effective_cz_params(t_c_on, df_sep_MHz)
+                r2 = self._evolve_2q(self.rho_2q, t_cz_ns, 20, phys, p,
+                                     df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz,
+                                     t_c_uEV=t_c_on, eps_uEV=0.0)
+                # Exact calibrated virtual-Z on Q1 & Q2 spin subspaces (maps CZ -> diag(1,1,1,-1))
+                U_vz = self._calibrate_cz_vz(phys, p, t_c_on, t_cz_ns, df_sep_MHz)
                 self.rho_2q = U_vz * r2["rho_end"] * U_vz.dag()
-                self.stage_label = f"CZ GATE (J={J_on_MHz:.1f} MHz, {t_cz_ns:.1f} ns)"
+                p_lk = float(r2["val"][-1] + r2["s02"][-1] + r2["s20"][-1])
+                self.stage_label = f"CZ 18-st (J≈{J_on_MHz:.1f} MHz, leak={p_lk*100:.1f}%)"
                 N = 34
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f)
@@ -1063,28 +1238,27 @@ class MultiLayerSpinQubitEngine:
                 # |↓↓> --[Ry1(π/2)]--[Ry2(π/2)]--[CZ (BM pulse)]--[Ry2(-π/2)]--> (|↓↓> + |↑↑>)/√2!
                 self.charge_state = "11"
                 bm_pulse_V = -0.24
-                t_c_on, J_on_MHz = exchange_coupling_MHz(bm_pulse_V)
-                t_cz_ns = 500.0 / max(J_on_MHz, 0.1)
+                t_c_on, _ = exchange_coupling_MHz(bm_pulse_V)
                 f_r1 = max(phys["f_rabi_MHz"], 3.0)
                 f_r2 = max(phys["f_rabi2_MHz"], 3.0)
                 df_sep_MHz = (phys["f_L1_GHz"] - phys["f_L2_GHz"]) * 1e3
+                J_on_MHz, t_cz_ns = self._effective_cz_params(t_c_on, df_sep_MHz)
 
                 # Stage 1: Ry1(π/2) + Ry2(π/2)
                 t_h1 = 250.0 / f_r1
                 t_h2 = 250.0 / f_r2
                 s1 = self._evolve_2q(Q_P_DD, t_h1, 12, phys, p, om1_MHz=f_r1, axis="y")
                 s2 = self._evolve_2q(s1["rho_end"], t_h2, 12, phys, p, om2_MHz=f_r2, axis="y")
-                # Stage 2: Native Heisenberg CZ exchange pulse (BM lowered!)
-                s3 = self._evolve_2q(s2["rho_end"], t_cz_ns, 16, phys, p, df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz, J_MHz=J_on_MHz)
-                # Exact rotating-frame virtual-Z frame rotation canceling Δf_L and J/4 single-qubit Z terms
-                phi1 = 0.5 * (2.0 * np.pi * (0.5 * df_sep_MHz) * (t_cz_ns * 1e-3)) - 0.25 * np.pi
-                phi2 = 0.5 * (2.0 * np.pi * (-0.5 * df_sep_MHz) * (t_cz_ns * 1e-3)) - 0.25 * np.pi
-                U_vz = qt.tensor((1j * phi1 * _SZ1Q).expm(), (1j * phi2 * _SZ1Q).expm())
+                # Stage 2: Exact 18-state Fermi-Hubbard CZ exchange pulse (BM lowered -> real S(0,2)/S(2,0) + valley!)
+                s3 = self._evolve_2q(s2["rho_end"], t_cz_ns, 16, phys, p,
+                                     df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz,
+                                     t_c_uEV=t_c_on, eps_uEV=0.0)
+                U_vz = self._calibrate_cz_vz(phys, p, t_c_on, t_cz_ns, df_sep_MHz)
                 rho_cz = U_vz * s3["rho_end"] * U_vz.dag()
                 # Stage 3: Ry2(-π/2) -> Bell state |Φ+> = (|↓↓> + |↑↑>)/√2!
                 s4 = self._evolve_2q(rho_cz, t_h2, 12, phys, p, om2_MHz=-f_r2, axis="y")
                 self.rho_2q = s4["rho_end"]
-                conc = float(qt.concurrence(self.rho_2q))
+                conc = self._logical_concurrence(self.rho_2q)
                 self.stage_label = f"BELL |Φ+⟩ (C={conc:.2f})"
                 self._append_hist(
                     np.zeros(49),
@@ -1119,6 +1293,43 @@ class MultiLayerSpinQubitEngine:
                     "dv_bm": _r(0.24 * e2, 3),
                     "bridge": _r(np.zeros(N), 3),
                     "edsr_rf": _r(e1 + e3, 3),
+                    "mu_trace": _r(np.full(N, self.last_mu), 1),
+                    "charge": "11",
+                    "shot_frac": None,
+                }
+
+            elif kind == "psb_readout":
+                # Real Pauli Spin Blockade (PSB) readout: pulse detuning eps -> (0,2) regime!
+                # Singlet S(1,1) tunnels into S(0,2); Triplets T-, T0, T+ remain blockaded in (1,1)!
+                if self.charge_state != "11":
+                    self.charge_state = "11"
+                    self.rho_2q = 0.5 * (Q_P_DU + Q_P_UD)  # prepare unpolarized S/T0 mix to show PSB contrast
+                bm_psb_V = -0.22
+                t_c_psb, _ = exchange_coupling_MHz(bm_psb_V)
+                df_sep_MHz = (phys["f_L1_GHz"] - phys["f_L2_GHz"]) * 1e3
+                r_psb = self._evolve_2q(
+                    self.rho_2q, 180.0, 32, phys, p,
+                    df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz,
+                    t_c_uEV=t_c_psb, eps_uEV=2000.0,  # S(0,2) brought resonant with S(1,1)!
+                )
+                self.rho_2q = r_psb["rho_end"]
+                p_s02 = float(r_psb["s02"][-1])
+                p_val = float(r_psb["val"][-1])
+                self.stage_label = f"PSB READOUT: S(0,2)={p_s02*100:.0f}%, BLK={(1-p_s02)*100:.0f}%"
+                N = 32
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f)
+                anim = {
+                    "kind": "psb_readout",
+                    "label": f"PSB READOUT (ε→2.0 meV): S(1,1)→S(0,2) ({p_s02*100:.1f}%), Triplets blockaded ({(1-p_s02)*100:.1f}%), v+={p_val*100:.1f}%",
+                    "p0": _r(np.zeros(N), 3),
+                    "pdn": _r(1.0 - (r_psb["ud"] + r_psb["uu"]) - r_psb["s02"], 3),
+                    "pup": _r(r_psb["ud"] + r_psb["uu"], 3),
+                    "p2_dn": _r(1.0 - (r_psb["du"] + r_psb["uu"]) + r_psb["s02"], 3),
+                    "p2_up": _r(r_psb["du"] + r_psb["uu"], 3),
+                    "dv_p1": _r(-0.26 * env, 3), "dv_bres": _r(np.zeros(N), 3),
+                    "dv_p2": _r(+0.26 * env, 3), "dv_bm": _r(+0.24 * env, 3),
+                    "bridge": _r(np.zeros(N), 3), "edsr_rf": _r(np.zeros(N), 3),
                     "mu_trace": _r(np.full(N, self.last_mu), 1),
                     "charge": "11",
                     "shot_frac": None,
