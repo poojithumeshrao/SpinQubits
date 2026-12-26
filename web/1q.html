@@ -60,19 +60,68 @@
     button.tab { background: transparent; border: none; color: var(--muted); padding: 2px 8px; border-radius: 4px; }
     button.tab.active { background: #1e293b; color: var(--text); }
 
-    /* Commanding HUGE 3D figure on top-left (70% width, ~68% height) */
+    /* Left vertical sequence rail + Commanding 3D figure + 4 right boxes */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 2.05fr 1fr;
+      grid-template-columns: 196px 2.05fr 1fr;
       grid-template-rows: 1fr;
       gap: 7px; padding: 7px; min-height: 0;
     }
+    .seq-rail {
+      grid-column: 1; grid-row: 1;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 9px; display: flex; flex-direction: column; gap: 6px;
+      overflow-y: auto; min-height: 0;
+    }
+    .seq-head {
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
+      color: var(--muted); display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); padding-bottom: 4px;
+    }
+    .seq-sub {
+      font-size: 9px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+      color: #64748b; margin-top: 4px; padding-top: 5px; border-top: 1px dashed #1e293b;
+    }
+    .seq-list {
+      position: relative; display: flex; flex-direction: column; gap: 5px; padding-left: 24px;
+    }
+    .seq-list::before {
+      content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px;
+      width: 2px; background: linear-gradient(180deg, #f59e0b 0%, #0891b2 35%, #7c3aed 65%, #059669 100%);
+      opacity: 0.65; border-radius: 2px;
+    }
+    .seq-step { position: relative; display: flex; align-items: center; }
+    .seq-step::before {
+      content: attr(data-step);
+      position: absolute; left: -24px; width: 20px; height: 20px;
+      border-radius: 50%; background: #0f172a; border: 1.5px solid #334155;
+      color: #e2e8f0; font-size: 9.5px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 0 2px var(--panel);
+    }
+    .seq-step[data-tone="amber"]::before { border-color: #f59e0b; color: #fde68a; background: #291804; }
+    .seq-step[data-tone="cyan"]::before  { border-color: #0891b2; color: #a5f3fc; background: #082430; }
+    .seq-step[data-tone="purple"]::before{ border-color: #8b5cf6; color: #ddd6fe; background: #1e1038; }
+    .seq-step[data-tone="green"]::before { border-color: #10b981; color: #a7f3d0; background: #05261b; }
+    .seq-step[data-tone="slate"]::before { border-color: #64748b; color: #cbd5e1; background: #111827; }
+    .seq-arrow {
+      position: relative; height: 5px; margin: -2px 0; padding-left: 24px;
+      font-size: 8px; line-height: 5px; color: #475569; text-align: center;
+    }
+    .seq-rail button {
+      width: 100%; text-align: left; padding: 6px 8px; font-size: 10.5px; line-height: 1.25;
+      display: flex; flex-direction: column; gap: 1px;
+    }
+    .seq-rail button .s-hint { font-size: 8.8px; font-weight: 500; opacity: 0.78; }
+    .seq-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .seq-row button { text-align: center; padding: 5px 4px; font-size: 10px; }
+    .seq-stack { display: flex; flex-direction: column; gap: 4px; }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
       display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
     }
-    .hero { grid-column: 1; grid-row: 1; position: relative; }
+    .hero { grid-column: 2; grid-row: 1; position: relative; }
     .hero-overlay {
       position: absolute; bottom: 8px; left: 10px; pointer-events: none;
       background: rgba(7,13,25,0.78); border: 1px solid var(--border); border-radius: 6px;
@@ -87,7 +136,7 @@
     }
     .card-head button { padding: 2px 6px; font-size: 10px; }
     .plot { flex: 1; min-height: 0; width: 100%; }
-    .right-col { grid-column: 2; grid-row: 1; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 7px; min-height: 0; }
+    .right-col { grid-column: 3; grid-row: 1; display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 7px; min-height: 0; }
 
     .bus-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto;
@@ -231,21 +280,10 @@
   </header>
 
   <div class="pulse-bar">
-    <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#92400e;border-color:#f59e0b;color:#fef3c7">0. Ramp B<sub>z</sub> ON (0.35 T)</button>
-    <div class="sep"></div>
-    <button class="load"   onclick="sendPulse('load_sel')">Load Pulse (|↓⟩)</button>
-    <button class="unload" onclick="sendPulse('unload')">Unload → Reservoir</button>
-    <button class="edsr"   onclick="sendPulse('edsr')">EDSR Pulse</button>
-    <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
-    <button                onclick="sendPulse('full')">Full Sequence</button>
-    <button                onclick="sendPulse('empty')">Reset Empty</button>
-    <div class="sep"></div>
-    <button class="exp" onclick="runRabi()">Run Rabi</button>
-    <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
-    <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none">■ Stop</button>
     <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
     <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
-    <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "0. Ramp B_z ON" to see Zeeman splitting!</span>
+    <div class="sep"></div>
+    <span class="status-txt" id="animStatus" style="margin-left:0">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
   </div>
 
   <section class="guide-bar" id="guideBar">
@@ -269,6 +307,45 @@
   </section>
 
   <main>
+    <!-- LEFT VERTICAL SEQUENCE RAIL (run top → bottom) -->
+    <aside class="seq-rail" aria-label="1Q Experiment Sequence">
+      <div class="seq-head"><span>1Q Run Sequence</span><span style="color:var(--cyan);font-size:8.5px">TOP → DOWN</span></div>
+      <div class="seq-list">
+        <div class="seq-step" data-step="0" data-tone="amber">
+          <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#92400e;border-color:#f59e0b;color:#fef3c7">Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split E↓ &amp; E↑ (Zeeman)</span></button>
+        </div>
+        <div class="seq-arrow">▼</div>
+        <div class="seq-step" data-step="1" data-tone="cyan">
+          <button class="load" onclick="sendPulse('load_sel')">Load Pulse (|↓⟩)<span class="s-hint">Fill dot from reservoir</span></button>
+        </div>
+        <div class="seq-arrow">▼</div>
+        <div class="seq-step" data-step="2" data-tone="purple">
+          <button class="edsr" onclick="sendPulse('edsr')">EDSR Pulse<span class="s-hint">Drive spin |↓⟩ → |↑⟩</span></button>
+        </div>
+        <div class="seq-arrow">▼</div>
+        <div class="seq-step" data-step="3" data-tone="green">
+          <button class="ro" onclick="sendPulse('readout')">Readout (Elzerman)<span class="s-hint">Detect |↑⟩ blip via SET</span></button>
+        </div>
+        <div class="seq-arrow">▼</div>
+        <div class="seq-step" data-step="4" data-tone="slate">
+          <button class="unload" onclick="sendPulse('unload')">Unload → Reservoir<span class="s-hint">Empty dot back to |0⟩</span></button>
+        </div>
+      </div>
+
+      <div class="seq-sub">Shortcuts</div>
+      <div class="seq-stack">
+        <button onclick="sendPulse('full')">▶ Full Sequence<span class="s-hint">Load → EDSR → Readout</span></button>
+        <button onclick="sendPulse('empty')">↺ Reset Empty<span class="s-hint">Clear dot to |0⟩</span></button>
+      </div>
+
+      <div class="seq-sub">Experiments</div>
+      <div class="seq-stack">
+        <button class="exp" onclick="runRabi()">Run Rabi<span class="s-hint">Sweep pulse duration τ</span></button>
+        <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy<span class="s-hint">Sweep microwave Δf</span></button>
+        <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">■ Stop Sweep</button>
+      </div>
+    </aside>
+
     <!-- HERO HUGE 3D FIGURE with INTEGRATED 3D MAGNETIC FIELD -->
     <section class="card hero">
       <div class="card-head">
@@ -1140,8 +1217,8 @@ function initPlots(m) {
     paper_bgcolor: "rgba(0,0,0,0)",
     uirevision: "keep",
     font: { color: "#cbd5e1", size: 9.5 },
-    margin: { l: 0, r: 0, t: 0, b: 0 },
-    legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
+    margin: { l: 0, r: 8, t: 0, b: 0 },
+    legend: { x: 1.01, xanchor: "left", y: 0.99, yanchor: "top", bgcolor: "rgba(7,13,25,0.78)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
     scene: {
       uirevision: "keep",
       xaxis: { title: "x (nm)", range: [-276, 138], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
@@ -1227,7 +1304,7 @@ function renderState(st) {
   const ledC = document.getElementById("ledCryo");
   if (btnM) {
     const magOn = Math.abs(st.params.B0_T) >= 0.10;
-    btnM.innerHTML = magOn ? "B<sub>z</sub> ON · Turn OFF (0 T)" : "0. Ramp B<sub>z</sub> ON (0.35 T)";
+    btnM.innerHTML = magOn ? 'B<sub>z</sub> ON · Turn OFF (0 T)<span class="s-hint">Ramp magnet down</span>' : 'Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split E↓ &amp; E↑ (Zeeman)</span>';
     btnM.style.background = magOn ? "#0c4a6e" : "#92400e";
     btnM.style.borderColor = magOn ? "#38bdf8" : "#f59e0b";
     btnM.style.color = magOn ? "#e0f2fe" : "#fef3c7";
