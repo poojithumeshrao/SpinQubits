@@ -277,6 +277,7 @@
       <div>f<sub>L1</sub>: <b id="st_fl1">11.25</b> GHz</div>
       <div>f<sub>Rabi</sub>: <b id="st_fr">11.3</b> MHz</div>
       <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
+      <div>I<sub>SET</sub>: <b id="st_iset" style="color:var(--green)">1.15</b> nA</div>
     </div>
   </header>
 
@@ -376,11 +377,11 @@
         <div id="plotLvl" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>Live Pulse Waveform (P1 · B_RES · EDSR RF)</span></div>
+        <div class="card-head"><span>Live Pulse Waveform &amp; I_SET (P1 · B_RES · RF · nA)</span></div>
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>5-Level Lindblad Pulse History</span></div>
+        <div class="card-head"><span>5-Level Lindblad Pulse History &amp; Live I_SET (nA)</span></div>
         <div id="plotHist" class="plot"></div>
       </section>
       <section class="card">
@@ -1037,9 +1038,19 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
 }
 
 // Compute live SET conduction electron positions streaming through SET center (48 nm)
+function historyIset(p0Arr) {
+  return p0Arr.map(v => +(0.18 + (1.15 - 0.18) * Math.max(0.0, Math.min(1.0, v))).toFixed(3));
+}
+function updateSetReadout(iSet) {
+  currentIset = iSet;
+  const ov = document.getElementById("ov_iset");
+  const stEl = document.getElementById("st_iset");
+  if (ov) { ov.textContent = iSet.toFixed(2); ov.style.color = iSet > 0.55 ? "#34d399" : "#64748b"; }
+  if (stEl) { stEl.textContent = iSet.toFixed(2); stEl.style.color = iSet > 0.55 ? "#34d399" : "#64748b"; }
+}
 function setElectronCoords(phase, iSet) {
   const sx = meta && meta.set_x !== undefined ? meta.set_x : 48.0;
-  const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.15) / 1.05));
+  const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.18) / 0.97));
   const xs = [], ys = [], zs = [];
   for (let k = 0; k < SET_ELECTRONS; k++) {
     const u = (k / SET_ELECTRONS + phase) % 1.0;
@@ -1051,9 +1062,9 @@ function setElectronCoords(phase, iSet) {
   }
   return {
     xs, ys, zs,
-    color: norm > 0.45 ? "#34d399" : "#0f766e",
-    size: 3.5 + norm * 5.0,
-    opacity: 0.35 + norm * 0.65,
+    color: norm > 0.40 ? "#34d399" : "#0f766e",
+    size: 2.8 + norm * 5.8,
+    opacity: 0.18 + norm * 0.82,
   };
 }
 
@@ -1238,24 +1249,34 @@ function initPlots(m) {
   window.addEventListener("blur", () => { isUserDragging = false; });
   p3.addEventListener("wheel", () => { isUserDragging = true; clearTimeout(p3._wt); p3._wt = setTimeout(() => { isUserDragging = false; }, 180); }, { passive: true });
 
-  // Live pulse waveform plot
+  // Live pulse waveform + live SET current plot
   Plotly.newPlot("plotPulseWave", [
     { x: [0], y: [0], name: "ΔP1 (V)", line: { color: "#38bdf8", width: 2 } },
     { x: [0], y: [0], name: "ΔB_RES (V)", line: { color: "#f59e0b", width: 1.8 } },
     { x: [0], y: [0], name: "EDSR RF", line: { color: "#d946ef", width: 1.6, dash: "dot" } },
+    { x: [0], y: [1.15], name: "I_SET (nA)", yaxis: "y2", line: { color: "#34d399", width: 2.2 } },
   ], {
-    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
-    xaxis: { title: "Pulse Frame" }, yaxis: { title: "ΔV (V)", range: [-0.42, 0.42] },
+    ...DARK,
+    margin: { l: 44, r: 44, t: 8, b: 26 },
+    legend: { orientation: "h", x: 0.01, y: 1.12, font: { size: 8.5 } },
+    xaxis: { title: "Pulse Frame" },
+    yaxis: { title: "ΔV (V)", range: [-0.42, 0.42] },
+    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.4], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   Plotly.newPlot("plotHist", [
-    { x: [0], y: [1], name: "P(|0⟩ empty)", line: { color: "#94a3b8", width: 1.9, dash: "dot" } },
-    { x: [0], y: [0], name: "P(|↓⟩)",       line: { color: "#38bdf8", width: 2.1 } },
-    { x: [0], y: [0], name: "P(|↑⟩)",       line: { color: "#c026d3", width: 2.2 } },
-    { x: [0], y: [0], name: "P(v+)",        line: { color: "#fb923c", width: 1.5, dash: "dash" } },
+    { x: [0], y: [1], name: "P(|0⟩ empty)", line: { color: "#94a3b8", width: 1.8, dash: "dot" } },
+    { x: [0], y: [0], name: "P(|↓⟩)",       line: { color: "#38bdf8", width: 2.0 } },
+    { x: [0], y: [0], name: "P(|↑⟩)",       line: { color: "#c026d3", width: 2.1 } },
+    { x: [0], y: [0], name: "P(v+)",        line: { color: "#fb923c", width: 1.4, dash: "dash" } },
+    { x: [0], y: [1.15], name: "I_SET (nA)", yaxis: "y2", line: { color: "#34d399", width: 2.2 } },
   ], {
-    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.06 },
-    xaxis: { title: "Pulse Step" }, yaxis: { title: "Population", range: [-0.04, 1.04] },
+    ...DARK,
+    margin: { l: 44, r: 44, t: 8, b: 26 },
+    legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.2 } },
+    xaxis: { title: "Pulse Step" },
+    yaxis: { title: "Population", range: [-0.04, 1.04] },
+    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.4], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   renderState(st);
@@ -1339,8 +1360,7 @@ function renderState(st) {
       st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
       0.0, 0.0, sp.p0, sp.pdn, sp.pup
     );
-    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - sp.p0);
-    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+    updateSetReadout(1.15 - (1.15 - 0.18) * (1.0 - sp.p0));
     updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
     Plotly.restyle("plot3d", {
       z: [f.zU, f.zPud, [[f.zEf, f.zEf], [f.zEf, f.zEf]], f.zDn, f.zUp],
@@ -1374,7 +1394,7 @@ function renderState(st) {
   updateGuideUI(st);
   const h = st.history;
   if (!st.anim) {
-    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu, historyIset(h.p0)] }, [0, 1, 2, 3, 4]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
     if (activeTab === "elz") renderExpPanel();
@@ -1404,16 +1424,16 @@ function playRealTimePulse(st, anim) {
   }
 
   // Clear pulse waveform & draw progressively
-  Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
+  Plotly.restyle("plotPulseWave", { x: [[], [], [], []], y: [[], [], [], []] }, [0, 1, 2, 3]);
   if (anim.kind === "full") {
-    Plotly.restyle("plotHist", { x: [[h.t[0]], [h.t[0]], [h.t[0]], [h.t[0]]], y: [[h.p0[0]], [h.pdn[0]], [h.pup[0]], [h.pvu[0]]] }, [0, 1, 2, 3]);
+    Plotly.restyle("plotHist", { x: [[h.t[0]], [h.t[0]], [h.t[0]], [h.t[0]], [h.t[0]]], y: [[h.p0[0]], [h.pdn[0]], [h.pup[0]], [h.pvu[0]], [historyIset([h.p0[0]])[0]]] }, [0, 1, 2, 3, 4]);
   }
 
   const baseU = st.scene_3d.U_xy;
   const psiDot1 = st.scene_3d.psi_dot1;
   const bridgeXY = st.scene_3d.bridge_xy;
   const ef = st.params.E_F_3d;
-  const wfX = [], wfP1 = [], wfBr = [], wfRf = [];
+  const wfX = [], wfP1 = [], wfBr = [], wfRf = [], wfIset = [];
   let fluxDnMem = 0.0, fluxUpMem = 0.0;
   let k = 0;
 
@@ -1426,7 +1446,7 @@ function playRealTimePulse(st, anim) {
                                [gateIdx["P1"], gateIdx["B_RES"]]);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
       // Snap cleanly to final exact history, energy ladder & header numbers
-      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu, historyIset(h.p0)] }, [0, 1, 2, 3, 4]);
       lastHistLen = hLen;
       const isShotEnd = (anim.kind === "readout" || anim.kind === "full");
       const endP0 = isShotEnd ? anim.p0[N - 1] : st.state_probs.p0;
@@ -1505,17 +1525,19 @@ function playRealTimePulse(st, anim) {
 
     const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], anim.pdn[k], anim.pup[k], waveOpts);
 
-    // Sync LIVE SET current (bright fast stream when Dot 1 empties = blip!)
+    // Sync LIVE SET current (bright fast stream when Dot 1 empties, STOPS on Coulomb blockade!)
+    let liveIset;
     if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
       const si = Math.min(lastShot.i_nA.length - 1, Math.floor(anim.shot_frac[k] * (lastShot.i_nA.length - 1)));
-      currentIset = Math.max(0.05, lastShot.i_nA[si]);
+      liveIset = Math.max(0.05, lastShot.i_nA[si]);
     } else {
-      currentIset = 1.15 - (1.15 - 0.18) * (1.0 - anim.p0[k]);
+      liveIset = 1.15 - (1.15 - 0.18) * (1.0 - anim.p0[k]);
     }
-    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+    updateSetReadout(liveIset);
 
-    // Advance live SET conduction-electron stream right inside this frame (single batched update!)
-    const speed = 0.015 + 0.065 * Math.max(0.0, Math.min(1.2, (currentIset - 0.15) / 1.05));
+    // Advance live SET conduction-electron stream (near-stopped when electron occupies Dot 1!)
+    const flowNorm = Math.max(0.0, Math.min(1.0, (currentIset - 0.22) / 0.93));
+    const speed = 0.002 + 0.083 * flowNorm;
     setPhase = (setPhase + speed) % 1.0;
     const ec = setElectronCoords(setPhase, currentIset);
 
@@ -1558,16 +1580,17 @@ function playRealTimePulse(st, anim) {
       }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
     }
 
-    // Live growing 5-level Lindblad population history!
+    // Live growing 5-level Lindblad population history + I_SET!
     const endIdx = Math.max(2, Math.min(hLen, Math.round(prevLen + ((k + 1) / N) * (hLen - prevLen))));
+    const hI = historyIset(h.p0.slice(0, endIdx));
     Plotly.restyle("plotHist", {
-      x: [h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx)],
-      y: [h.p0.slice(0, endIdx), h.pdn.slice(0, endIdx), h.pup.slice(0, endIdx), h.pvu.slice(0, endIdx)],
-    }, [0, 1, 2, 3]);
+      x: [h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx)],
+      y: [h.p0.slice(0, endIdx), h.pdn.slice(0, endIdx), h.pup.slice(0, endIdx), h.pvu.slice(0, endIdx), hI],
+    }, [0, 1, 2, 3, 4]);
 
-    // Live growing pulse waveform!
-    wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25);
-    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
+    // Live growing pulse waveform + live I_SET!
+    wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25); wfIset.push(+currentIset.toFixed(3));
+    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
 
     // Live header stats matching the exact current animation/solver frame!
     document.getElementById("st_p0").textContent = anim.p0[k].toFixed(2);
@@ -1626,7 +1649,7 @@ function playRealTimePulse(st, anim) {
       const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
       if (slB && vlB) { slB.value = bNow; vlB.textContent = bNow.toFixed(2); }
       wfP1[wfP1.length - 1] = bNow; // display B_0(t) ramp live on waveform panel
-      Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
+      Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
     }
 
     // Sync growing Elzerman trace live during readout without thrashing layout!
@@ -1770,8 +1793,7 @@ function flash3dExpPoint(pt, phaseIdx) {
     dvP1, dvBr, pt.state_probs.p0, Math.max(0, 1 - pt.state_probs.p0 - pt.p_up_ideal), pt.p_up_ideal,
     (phaseIdx % 2 === 1) ? { fluxUp: 0.35 } : null
   );
-  currentIset = 1.15 - (1.15 - 0.18) * (1.0 - pt.state_probs.p0);
-  document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+  updateSetReadout(1.15 - (1.15 - 0.18) * (1.0 - pt.state_probs.p0));
   Plotly.restyle("plot3d", {
     z: [f.zU, f.zPud, f.zDn, f.zUp],
     surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
@@ -1795,7 +1817,7 @@ function flash3dExpPoint(pt, phaseIdx) {
   document.getElementById("st_pdn").textContent = (1 - pt.p_up_ideal).toFixed(2);
   document.getElementById("st_p0").textContent = pt.state_probs.p0.toFixed(2);
   const h = pt.history;
-  Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+  Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu, historyIset(h.p0)] }, [0, 1, 2, 3, 4]);
   lastHistLen = h.t.length;
 }
 
