@@ -243,8 +243,8 @@ let gateIdx = {};
 let activeTab = "elz";
 let lastShot = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
-let animTimer = null, debounceTimer = null, setFlowTimer = null;
-let setPhase = 0.0, currentIset = 0.18;
+let animTimer = null, debounceTimer = null;
+let setPhase = 0.0, currentIset = 0.18, isUserDragging = false;
 let expRunning = false, expAbort = false;
 let lastHistLen = 1;
 const SET_ELECTRONS = 14;
@@ -349,20 +349,9 @@ function setElectronCoords(phase, iSet) {
 }
 
 function startSetCurrentLoop() {
-  clearInterval(setFlowTimer);
-  setFlowTimer = setInterval(() => {
-    if (idxSetFlow < 0 || !meta) return;
-    // Speed scales directly with live SET current (slow trickle at 0.18 nA, blazing stream at 1.15 nA!)
-    const speed = 0.004 + 0.032 * Math.max(0.0, Math.min(1.2, (currentIset - 0.15) / 1.05));
-    setPhase = (setPhase + speed) % 1.0;
-    const ec = setElectronCoords(setPhase, currentIset);
-    Plotly.restyle("plot3d", {
-      x: [ec.xs], y: [ec.ys], z: [ec.zs],
-      "marker.color": [ec.color],
-      "marker.size": [ec.size],
-      "marker.opacity": [ec.opacity],
-    }, [idxSetFlow]);
-  }, 65);
+  // Intentionally disabled as a permanent idle timer so Plotly WebGL camera
+  // orbit/zoom stays 100% responsive. SET electrons advance inside every
+  // active pulse frame and pause automatically while dragging or scrolling.
 }
 
 function initPlots(m) {
@@ -497,10 +486,12 @@ function initPlots(m) {
 
   Plotly.newPlot("plot3d", traces3d, {
     paper_bgcolor: "rgba(0,0,0,0)",
+    uirevision: "keep",
     font: { color: "#cbd5e1", size: 9.5 },
     margin: { l: 0, r: 0, t: 0, b: 0 },
     legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
     scene: {
+      uirevision: "keep",
       xaxis: { title: "x (nm)", range: m.bounds.x, backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       yaxis: { title: "y (nm)", range: m.bounds.y, backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
@@ -508,6 +499,14 @@ function initPlots(m) {
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
+
+  // Track mouse/pointer drag so live pulse frames yield to user camera orbiting!
+  const p3 = document.getElementById("plot3d");
+  p3.addEventListener("pointerdown", () => { isUserDragging = true; });
+  window.addEventListener("pointerup", () => { isUserDragging = false; });
+  window.addEventListener("pointercancel", () => { isUserDragging = false; });
+  window.addEventListener("blur", () => { isUserDragging = false; });
+  p3.addEventListener("wheel", () => { isUserDragging = true; clearTimeout(p3._wt); p3._wt = setTimeout(() => { isUserDragging = false; }, 180); }, { passive: true });
 
   // Live pulse waveform plot
   Plotly.newPlot("plotPulseWave", [
@@ -662,6 +661,9 @@ function playRealTimePulse(st, anim) {
       return;
     }
 
+    // Pause frame mutation briefly while user drags/zooms the 3D camera
+    if (isUserDragging) return;
+
     const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
     const frac = k / Math.max(N - 1, 1);
     const xDot1 = meta.dot1_x;
@@ -713,19 +715,32 @@ function playRealTimePulse(st, anim) {
     }
     document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
 
-    // Real-time warped 3D potential + 2DEG puddles + separate cyan |↓⟩ & violet |↑⟩ clouds!
+    // Advance live SET conduction-electron stream right inside this frame (single batched update!)
+    const speed = 0.015 + 0.065 * Math.max(0.0, Math.min(1.2, (currentIset - 0.15) / 1.05));
+    setPhase = (setPhase + speed) % 1.0;
+    const ec = setElectronCoords(setPhase, currentIset);
+
+    // Minimal typed Plotly.restyle calls (only during active pulse, paused on drag/wheel)
+    const p1Col = rf > 0.15 ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
+    const brCol = dvBr > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
     Plotly.restyle("plot3d", {
       z: [f.zU, f.zPud, f.zDn, f.zUp],
       surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
                      f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
                      f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
     }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
+    Plotly.restyle("plot3d", {
+      x: [ec.xs], y: [ec.ys], z: [ec.zs],
+      "marker.color": [ec.color],
+      "marker.size": [ec.size],
+      "marker.opacity": [ec.opacity],
+    }, [idxSetFlow]);
 
-    // Live gate voltage flashes + EDSR glowing RF ring
-    const p1Col = rf > 0.15 ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
-    const brCol = dvBr > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
-    Plotly.restyle("plot3d", { color: [p1Col], opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
-    Plotly.restyle("plot3d", { color: [brCol], opacity: [dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
+    Plotly.restyle("plot3d", {
+      color: [p1Col, brCol],
+      opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
+                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity],
+    }, [gateIdx["P1"], gateIdx["B_RES"]]);
     Plotly.restyle("plot3d", { opacity: [rf * 0.92] }, [idxRfRing]);
 
     // Live growing 5-level Lindblad population history!
@@ -778,7 +793,7 @@ function playRealTimePulse(st, anim) {
       renderExpPanel(upto);
     }
     k++;
-  }, 60);
+  }, 85);
 }
 
 function switchTab(tab) {
@@ -855,7 +870,7 @@ function stopExperiment() {
 }
 
 function flash3dExpPoint(pt, phaseIdx) {
-  if (!currentBase) return;
+  if (!currentBase || isUserDragging) return;
   const st = currentBase;
   const rfAmp = pt.rf_pulse ? pt.rf_pulse.dv_p1 : 0.14;
   const dvP1 = rfAmp * Math.sin(phaseIdx * 1.4);
