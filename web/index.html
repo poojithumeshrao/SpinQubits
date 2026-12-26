@@ -198,6 +198,7 @@
       <div>E<sub>Z</sub>: <b id="st_ez">47.5</b> µeV</div>
       <div>f<sub>L1</sub>: <b id="st_fl1">11.25</b> GHz</div>
       <div>f<sub>Rabi</sub>: <b id="st_fr">11.3</b> MHz</div>
+      <div>J: <b id="st_j" style="color:var(--amber)">0.2</b> MHz</div>
       <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
     </div>
   </header>
@@ -212,6 +213,14 @@
     <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
     <button                onclick="sendPulse('full')">Full Sequence</button>
     <button                onclick="sendPulse('empty')">Reset Empty</button>
+    <div class="sep"></div>
+    <button class="load"   onclick="sendPulse('shuttle_12')" title="Adiabatically shuttle electron from Dot 1 to Dot 2 across BM">D1→D2</button>
+    <button class="load"   onclick="sendPulse('shuttle_21')" title="Adiabatically shuttle electron from Dot 2 back to Dot 1 across BM">D2→D1</button>
+    <button class="load"   onclick="sendPulse('load_11')"    title="Initialize both qubits (1,1) |↓↓⟩">Load (1,1)</button>
+    <button class="edsr"   onclick="sendPulse('edsr_q1')"    title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
+    <button class="edsr"   onclick="sendPulse('edsr_q2')"    title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
+    <button class="unload" onclick="sendPulse('cz_gate')"    style="background:#92400e;border-color:#f59e0b" title="Native 2Q CZ gate by pulsing BM exchange coupling J">CZ (BM)</button>
+    <button class="ro"     onclick="sendPulse('entangle_bell')" style="background:#7e22ce;border-color:#c084fc" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2">Bell |Φ+⟩</button>
     <div class="sep"></div>
     <button class="exp" onclick="runRabi()">Run Rabi</button>
     <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
@@ -287,6 +296,7 @@
             <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman Shot</button>
             <button class="tab"        id="tabRabi" onclick="switchTab('rabi')">Rabi</button>
             <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spectroscopy</button>
+            <button class="tab"        id="tabTwoq" onclick="switchTab('twoq')">2Q States</button>
           </div>
           <span id="expNote" style="color:var(--green);font-size:10.5px"></span>
         </div>
@@ -655,6 +665,15 @@ const GUIDE_STEPS = [
     done: () => didCharacterize,
     action: () => { didCharacterize = true; runRabi(); },
   },
+  {
+    short: "8. Two-Qubit",
+    title: "Step 8 · Two Qubits (Shuttle, Q1/Q2 Control & Entanglement)",
+    text: "Use <b>BM</b> &amp; <b>P2</b> to shuttle an electron <b>D1↔D2</b>, initialize <b>(1,1) |↓↓⟩</b>, address <b>Q1</b> (f_L1) &amp; <b>Q2</b> (f_L2) separately via the 613 MHz micromagnet ΔB_z gap, and pulse <b>BM</b> for a native <b>CZ</b> exchange gate → real <b>Bell state |Φ+⟩</b>! <span class='goal'>Check the 2Q States tab for concurrence C.</span>",
+    focus: ["BM", "P2", "T2_star_us", "V_mw_mV"],
+    btn: "Create Bell |Φ+⟩",
+    done: (st) => st && st.two_q && st.two_q.concurrence >= 0.5,
+    action: () => sendPulse("entangle_bell"),
+  },
 ];
 
 function showSettingInfo(id) {
@@ -842,12 +861,22 @@ function readParams() {
 }
 
 // Compute real-time warped U(x,y), 2DEG sea, AND two separate spin-resolved
-// quantum probability surfaces:
-//   - |psi_down(x,y)|^2 (electric cyan) — flows IN from reservoir during LOAD/refill
-//   - |psi_up(x,y)|^2   (vivid violet)  — flows OUT to reservoir during Elzerman BLIP/UNLOAD
+// quantum probability surfaces across BOTH Dot 1 AND Dot 2:
+//   - |psi_down(x,y)|^2 (electric cyan)
+//   - |psi_up(x,y)|^2   (vivid violet)
 function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn, pup, waveOpts=null) {
   const z2 = meta.z_2deg;
-  const U = baseU.map((row, j) => row.map((u, i) => u + dvP1 * meta.du_p1_xy[j][i] + dvBres * meta.du_bres_xy[j][i]));
+  const dvP2 = waveOpts && waveOpts.dvP2 ? waveOpts.dvP2 : 0.0;
+  const dvBm = waveOpts && waveOpts.dvBm ? waveOpts.dvBm : 0.0;
+  const psiDot2 = waveOpts && waveOpts.psiDot2 ? waveOpts.psiDot2 : null;
+  const p2dn = waveOpts && waveOpts.p2dn !== undefined ? waveOpts.p2dn : 0.0;
+  const p2up = waveOpts && waveOpts.p2up !== undefined ? waveOpts.p2up : 0.0;
+  const U = baseU.map((row, j) => row.map((u, i) =>
+    u + dvP1 * meta.du_p1_xy[j][i]
+      + dvBres * meta.du_bres_xy[j][i]
+      + (meta.du_p2_xy ? dvP2 * meta.du_p2_xy[j][i] : 0.0)
+      + (meta.du_bm_xy ? dvBm * meta.du_bm_xy[j][i] : 0.0)
+  ));
   const zU = uToZ(U, z2);
   const zEf = z2 + ENERGY_SCALE * Math.max(-60, Math.min(55, ef));
   const zPud = U.map(row => row.map(u => (u < ef ? zEf - 0.5 : null)));
@@ -858,19 +887,26 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   const dnInAmp = waveOpts && waveOpts.dnAmp !== undefined ? waveOpts.dnAmp : 0.0;
   const upOutX = waveOpts && waveOpts.upX !== undefined ? waveOpts.upX : null;
   const upOutAmp = waveOpts && waveOpts.upAmp !== undefined ? waveOpts.upAmp : 0.0;
+  const jGlow = waveOpts && waveOpts.jGlow ? waveOpts.jGlow : 0.0;
 
   const zDn = [], zUp = [];
   for (let j = 0; j < ys.length; j++) {
     const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
     const rowDn = [], rowUp = [];
     for (let i = 0; i < xs.length; i++) {
-      let valDn = pdn * psiDot1[j][i];
-      let valUp = pup * psiDot1[j][i];
+      let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0);
+      let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0);
       if (dnInX !== null && dnInAmp > 0.01) {
         valDn += dnInAmp * gy * Math.exp(-0.5 * ((xs[i] - dnInX) / 18.0) ** 2);
       }
       if (upOutX !== null && upOutAmp > 0.01) {
         valUp += upOutAmp * gy * Math.exp(-0.5 * ((xs[i] - upOutX) / 18.0) ** 2);
+      }
+      if (jGlow > 0.01) {
+        // Shimmering Heisenberg exchange wave bridging Dot 1 <-> Dot 2 across BM!
+        const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
+        valDn += 0.55 * jGlow * gy * ex;
+        valUp += 0.55 * jGlow * gy * ex;
       }
       rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
       rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
@@ -1101,6 +1137,7 @@ function renderState(st) {
   document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
   document.getElementById("st_fl1").textContent = ph.f_L1_GHz.toFixed(3);
   document.getElementById("st_fr").textContent = ph.f_rabi_MHz.toFixed(2);
+  document.getElementById("st_j").textContent = (ph.J_MHz || 0).toFixed(1);
   document.getElementById("st_tau").textContent = ph.tau_res_us.toFixed(1);
   if (!st.anim) {
     document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
@@ -1139,14 +1176,21 @@ function renderState(st) {
         st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE)]
   }, [idxBz, idxBx]);
 
-  // Update static 3D potential + spin-resolved eigenstate clouds if no animation plays
+  // Update static 3D potential + spin-resolved eigenstate clouds across BOTH Dot 1 & Dot 2
   if (!st.anim) {
+    const tq = st.two_q || { charge: "00", p1_dn: 0, p1_up: 0, p2_dn: 0, p2_up: 0 };
+    const showD1 = tq.charge === "10" || tq.charge === "11" || sp.p0 < 0.9;
+    const showD2 = tq.charge === "01" || tq.charge === "11";
+    const d1dn = tq.charge === "11" ? tq.p1_dn : (tq.charge === "01" ? 0.0 : sp.pdn);
+    const d1up = tq.charge === "11" ? tq.p1_up : (tq.charge === "01" ? 0.0 : sp.pup);
     const f = buildFrameSurfaces(
       st.scene_3d.U_xy, st.params.E_F_3d,
       st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
-      0.0, 0.0, sp.p0, sp.pdn, sp.pup
+      0.0, 0.0, sp.p0, showD1 ? d1dn : 0.0, showD1 ? d1up : 0.0,
+      showD2 ? { psiDot2: st.scene_3d.psi_dot2, p2dn: tq.p2_dn, p2up: tq.p2_up } : null
     );
-    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - sp.p0);
+    const p0Eff = tq.charge === "11" || tq.charge === "10" ? 0.0 : (tq.charge === "01" ? 1.0 : sp.p0);
+    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - p0Eff);
     document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
     updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
     Plotly.restyle("plot3d", {
@@ -1227,8 +1271,9 @@ function playRealTimePulse(st, anim) {
     if (k >= N) {
       clearInterval(animTimer);
       isMagnetRamping = false;
-      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
-      Plotly.restyle("plot3d", { color: [ROLE_META.res_barrier.color], opacity: [ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
+      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color],
+                                 opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] },
+                               [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
       // Snap cleanly to final exact history, energy ladder & header numbers
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
@@ -1274,41 +1319,57 @@ function playRealTimePulse(st, anim) {
     if (isUserDragging) return;
 
     const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
+    const dvP2 = anim.dv_p2 ? anim.dv_p2[k] : 0.0;
+    const dvBm = anim.dv_bm ? anim.dv_bm[k] : 0.0;
     const frac = k / Math.max(N - 1, 1);
     const xDot1 = meta.dot1_x;
+    const xDot2 = meta.dot2_x;
     const xRes = -260.0;
+    const psiDot2 = st.scene_3d.psi_dot2;
 
-    // Directional spin-resolved tunneling wavepackets across B_RES!
-    let waveOpts = null;
+    // Directional spin-resolved tunneling, shuttling D1<->D2, and exchange waves!
+    let waveOpts = {
+      psiDot2,
+      p2dn: anim.p2_dn ? anim.p2_dn[k] : 0.0,
+      p2up: anim.p2_up ? anim.p2_up[k] : 0.0,
+      dvP2, dvBm, jGlow: 0.0,
+    };
     if (anim.kind === "load") {
-      waveOpts = { dnX: xRes + (xDot1 - xRes) * frac, dnAmp: 0.95 * Math.sin(Math.PI * frac) };
+      waveOpts.dnX = xRes + (xDot1 - xRes) * frac; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * frac);
     } else if (anim.kind === "unload") {
       const wasUp = anim.pup[0] > anim.pdn[0];
-      waveOpts = wasUp
-        ? { upX: xDot1 + (xRes - xDot1) * frac, upAmp: 0.95 * Math.sin(Math.PI * frac) }
-        : { dnX: xDot1 + (xRes - xDot1) * frac, dnAmp: 0.95 * Math.sin(Math.PI * frac) };
+      if (wasUp) { waveOpts.upX = xDot1 + (xRes - xDot1) * frac; waveOpts.upAmp = 0.95 * Math.sin(Math.PI * frac); }
+      else       { waveOpts.dnX = xDot1 + (xRes - xDot1) * frac; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * frac); }
+    } else if (anim.kind === "shuttle_12") {
+      waveOpts.dnX = xDot1 + (xDot2 - xDot1) * frac; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * frac);
+    } else if (anim.kind === "shuttle_21") {
+      waveOpts.dnX = xDot2 + (xDot1 - xDot2) * frac; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * frac);
+    } else if (anim.kind === "load_11") {
+      if (frac < 0.35) { const u = frac / 0.35; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
+      else if (frac < 0.68) { const u = (frac - 0.35) / 0.33; waveOpts.dnX = xDot1 + (xDot2 - xDot1) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u); }
+      else { const u = (frac - 0.68) / 0.32; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
+    } else if (anim.kind === "cz_gate" || anim.kind === "entangle_bell") {
+      waveOpts.jGlow = Math.abs(dvBm) > 0.04 ? Math.min(1.0, Math.abs(dvBm) / 0.22) : 0.0;
     } else if (anim.kind === "readout" && anim.label.startsWith("ELZERMAN BLIP")) {
-      // First half: VIOLET |up> glides OUT across B_RES to reservoir!
-      // Second half: fresh CYAN |down> glides IN from reservoir back into Dot 1!
       if (frac < 0.5) {
         const u = frac / 0.5;
-        waveOpts = { upX: xDot1 + (xRes - xDot1) * u, upAmp: 1.0 * Math.sin(Math.PI * u) };
+        waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
       } else {
         const u = (frac - 0.5) / 0.5;
-        waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 1.0 * Math.sin(Math.PI * u) };
+        waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
       }
     } else if (anim.kind === "full") {
       if (k < 16) {
         const u = k / 15;
-        waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 0.95 * Math.sin(Math.PI * u) };
+        waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u);
       } else if (k >= 36 && anim.bridge[k] > 0.25) {
         const rFrac = (k - 36) / 19;
         if (rFrac < 0.5) {
           const u = rFrac / 0.5;
-          waveOpts = { upX: xDot1 + (xRes - xDot1) * u, upAmp: 1.0 * Math.sin(Math.PI * u) };
+          waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
         } else {
           const u = (rFrac - 0.5) / 0.5;
-          waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 1.0 * Math.sin(Math.PI * u) };
+          waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
         }
       }
     }
@@ -1330,8 +1391,10 @@ function playRealTimePulse(st, anim) {
     const ec = setElectronCoords(setPhase, currentIset);
 
     // Minimal typed Plotly.restyle calls (only during active pulse, paused on drag/wheel)
-    const p1Col = rf > 0.15 ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
+    const p1Col = (rf > 0.15 && Math.abs(dvP1) > 0.02) ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
     const brCol = dvBr > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
+    const bmCol = dvBm > 0.04 ? "#fde047" : ROLE_META.barrier.color;
+    const p2Col = (rf > 0.15 && Math.abs(dvP2) > 0.02) ? "#d946ef" : (dvP2 > 0.04 ? "#38bdf8" : (dvP2 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
     Plotly.restyle("plot3d", {
       z: [f.zU, f.zPud, f.zDn, f.zUp],
       surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
@@ -1346,10 +1409,12 @@ function playRealTimePulse(st, anim) {
     }, [idxSetFlow]);
 
     Plotly.restyle("plot3d", {
-      color: [p1Col, brCol],
+      color: [p1Col, brCol, bmCol, p2Col],
       opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
-                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity],
-    }, [gateIdx["P1"], gateIdx["B_RES"]]);
+                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity,
+                dvBm > 0.04 ? 0.92 : ROLE_META.barrier.opacity,
+                (rf > 0.15 && Math.abs(dvP2) > 0.02) || Math.abs(dvP2) > 0.04 ? 0.88 : ROLE_META.plunger.opacity],
+    }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
     Plotly.restyle("plot3d", { opacity: [rf * 0.92] }, [idxRfRing]);
 
     // Sync live 3D coax wire glow (AWG -> P1/B_RES, VSG -> Bias-Tee, SET -> Digitizer)!
@@ -1448,7 +1513,7 @@ function playRealTimePulse(st, anim) {
 
 function switchTab(tab) {
   activeTab = tab;
-  ["elz", "rabi", "spec"].forEach(t =>
+  ["elz", "rabi", "spec", "twoq"].forEach(t =>
     document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab)
   );
   renderExpPanel();
@@ -1456,6 +1521,25 @@ function switchTab(tab) {
 
 function renderExpPanel(elzLen=null) {
   const note = document.getElementById("expNote");
+  if (activeTab === "twoq") {
+    const tq = currentBase && currentBase.two_q ? currentBase.two_q : { charge: "00", dd: 1, du: 0, ud: 0, uu: 0, concurrence: 0 };
+    const ph = currentBase && currentBase.physics ? currentBase.physics : { J_MHz: 0, f_L1_GHz: 0, f_L2_GHz: 0 };
+    note.textContent = `(${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · J=${(ph.J_MHz||0).toFixed(1)} MHz · Δf_L=${((ph.f_L1_GHz - ph.f_L2_GHz)*1e3).toFixed(0)} MHz`;
+    Plotly.react("plotExp", [{
+      type: "bar",
+      x: ["|↓↓⟩", "|↓↑⟩", "|↑↓⟩", "|↑↑⟩"],
+      y: [tq.dd, tq.du, tq.ud, tq.uu],
+      marker: { color: ["#38bdf8", "#818cf8", "#a855f7", "#e879f9"] },
+      text: [tq.dd, tq.du, tq.ud, tq.uu].map(v => v.toFixed(3)),
+      textposition: "outside",
+      textfont: { color: "#e2e8f0", size: 9.5 },
+    }], {
+      ...DARK, showlegend: false,
+      yaxis: { title: "Probability", range: [0, 1.15] },
+      xaxis: { title: `2-Qubit Computational Basis (Charge ${tq.charge[0]},${tq.charge[1]})` },
+    }, { responsive: true, displaylogo: false });
+    return;
+  }
   if (activeTab === "elz") {
     if (!lastShot) {
       note.textContent = "Click Readout (Elzerman)";
@@ -1516,9 +1600,15 @@ async function sendPulse(kind) {
     if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
   }
   if (kind === "readout" || kind === "full") didReadout = true;
+  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell"].includes(kind)) {
+    activeTab = "twoq";
+    ["elz", "rabi", "spec", "twoq"].forEach(t =>
+      document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")
+    );
+  }
   const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, params }) });
   const st = await r.json();
-  if (!st.error) renderState(st);
+  if (!st.error) { renderState(st); if (activeTab === "twoq") renderExpPanel(); }
 }
 function stopExperiment() {
   expAbort = true;
