@@ -480,9 +480,15 @@ class MultiLayerSpinQubitEngine:
 
         t_cur = 0.0
         n_avg = np.zeros_like(t_axis)
+        p0_t = np.zeros_like(t_axis)
+        pdn_t = np.zeros_like(t_axis)
+        pup_t = np.zeros_like(t_axis)
+        init_empty = (state == 0)
         for k, t0 in enumerate(t_axis):
             t1 = t0 + dt_us
             occ = 0.0
+            t_dn = 0.0
+            t_up = 0.0
             while t_cur < t1:
                 if state == 0:
                     tr = [(r, i + 1) for i, r in enumerate(r_in)]
@@ -497,12 +503,21 @@ class MultiLayerSpinQubitEngine:
                 tot = sum(r for r, _ in tr)
                 dt_ev = np.random.exponential(1.0 / tot) if tot > 1e-12 else 1e9
                 if t_cur + dt_ev >= t1:
+                    seg = t1 - t_cur
                     if state != 0:
-                        occ += (t1 - t_cur)
+                        occ += seg
+                        if state in (1, 3):
+                            t_dn += seg
+                        else:
+                            t_up += seg
                     t_cur = t1
                 else:
                     if state != 0:
                         occ += dt_ev
+                        if state in (1, 3):
+                            t_dn += dt_ev
+                        else:
+                            t_up += dt_ev
                     t_cur += dt_ev
                     u, acc = np.random.rand() * tot, 0.0
                     for r, nxt in tr:
@@ -511,15 +526,22 @@ class MultiLayerSpinQubitEngine:
                             state = nxt
                             break
             n_avg[k] = occ / dt_us
+            p0_t[k] = 1.0 - n_avg[k]
+            pdn_t[k] = t_dn / dt_us
+            pup_t[k] = t_up / dt_us
 
         i_trace = set_current(n_avg, noise_std=noise_std, add_noise=True)
         th = 0.5 * (float(set_current(1.0, add_noise=False)) + float(set_current(0.0, add_noise=False)))
         return {
             "t_us": _r(t_axis, 2),
             "i_nA": _r(i_trace, 3),
+            "p0_t": _r(p0_t, 3),
+            "pdn_t": _r(pdn_t, 3),
+            "pup_t": _r(pup_t, 3),
             "threshold": round(th, 3),
+            "init_empty": init_empty,
             "true_up": true_up,
-            "detected": bool(np.max(i_trace) > th),
+            "detected": bool((not init_empty) and np.max(i_trace) > th),
         }
 
     def _rho_probs(self):
@@ -933,7 +955,13 @@ class MultiLayerSpinQubitEngine:
             elif kind == "load_sel":
                 mu_prev = self.last_mu
                 r = self._evolve(self.rho, 40.0, 36, 0.0, phys, p, edsr=False)
-                self.rho, self.last_mu, self.stage_label = r["rho_end"], 0.0, "LOAD (1,0) |↓⟩"
+                pdn_end = float(r["pdn"][-1])
+                pup_end = float(r["pup"][-1])
+                self.rho, self.last_mu = r["rho_end"], 0.0
+                self.stage_label = (
+                    "LOAD (degenerate mix)" if phys["E_Z_lo"] < 5.0
+                    else f"LOAD ({pdn_end*100:.0f}% |↓⟩)"
+                )
                 self.charge_state = "11" if self.charge_state in ("01", "11") else "10"
                 if self.charge_state == "10":
                     self.rho_2q = Q_P_DD
@@ -946,7 +974,11 @@ class MultiLayerSpinQubitEngine:
                     N, r["p0"], r["pdn"], r["pup"],
                     dv_p1=+0.18 * env, dv_bres=+0.22 * env, bridge=0.95 * env, edsr_rf=np.zeros(N),
                     mu_trace=mu_tr,
-                    label="LOAD PULSE: B_RES opens, P1 dips → real WKB wave fills Dot 1 with |↓⟩", kind="load"
+                    label=(
+                        f"LOAD PULSE @ B_z={p['B0_T']:.2f} T (E_Z={phys['E_Z_lo']:.1f} µeV, T_e={p['T_e_mK']:.0f} mK): "
+                        f"P(|↓⟩)={pdn_end:.2f}, P(|↑⟩)={pup_end:.2f}"
+                    ),
+                    kind="load"
                 )
 
             elif kind == "unload":
@@ -1017,12 +1049,7 @@ class MultiLayerSpinQubitEngine:
                     anim["p2_up"] = _r(np.interp(t_f, np.linspace(0, 1, 40), p2_up_tr), 3)
                     anim["charge"] = self.charge_state
                 else:
-                    p_empty_now = self._rho_probs()[0]
-                    if p_empty_now > 0.80:
-                        self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else ("EMPTY |0⟩" if self.single_dot else "EMPTY (0,0)")
-                        snap = self._build_snapshot(p, anim=None, shot=None)
-                        snap["notice"] = "Dot 1 is EMPTY — click Load Pulse (|↓⟩) first before firing EDSR!"
-                        return snap
+                    # Always run the REAL QuTiP Lindblad evolution (even on an empty dot or at B_z=0!)
                     r = self._evolve(self.rho, t_us, 40, mu, phys, p, edsr=True)
                     self.rho, self.last_mu = r["rho_end"], mu
                     self.stage_label = f"EDSR Q1 ({dur_ns:.0f} ns)"
@@ -1033,21 +1060,16 @@ class MultiLayerSpinQubitEngine:
                         dv_p1=rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env,
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
-                        label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P1 shakes Dot 1 in dBx/dx → P(|↑⟩)={float(r['pup'][-1]):.2f}!",
+                        label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P(|0⟩)={float(r['p0'][-1]):.2f}, P(|↓⟩)={float(r['pdn'][-1]):.2f}, P(|↑⟩)={float(r['pup'][-1]):.2f}",
                         kind="edsr"
                     )
 
             elif kind == "readout":
+                # Always run the REAL Gillespie single-shot trajectory + REAL QuTiP Lindblad evolution!
+                # Animation plays the EXACT single-shot jump trace (p0_t, pdn_t, pup_t) locked to i_nA!
                 mu_prev = self.last_mu
                 mu = p["mu_read_uEV"]
                 post_probs = self._rho_probs()
-                if post_probs[0] > 0.70:
-                    # Do NOT conjure a random spin or fake Elzerman blip on an empty dot!
-                    self.last_shot = None
-                    self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else ("EMPTY |0⟩" if self.single_dot else "EMPTY (0,0)")
-                    snap = self._build_snapshot(p, anim=None, shot=None)
-                    snap["notice"] = "Dot 1 is EMPTY (I_SET = 1.15 nA flat) — click Load Pulse (|↓⟩) first before Readout!"
-                    return snap
                 shot = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
                 self.last_shot = shot
                 r = self._evolve(self.rho, 50.0, 40, mu, phys, p, edsr=False)
@@ -1057,24 +1079,20 @@ class MultiLayerSpinQubitEngine:
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
                 mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.18)
-                if shot["detected"] and shot["true_up"]:
-                    pup0 = post_probs[2] + post_probs[4]
-                    p0_a = np.sin(np.pi * t_f) ** 1.2
-                    pdn_a = np.linspace(0.0, 1.0, N) * (1.0 - p0_a)
-                    pup_a = pup0 * (1.0 - t_f) * (1.0 - p0_a)
-                    br = 0.9 * np.sin(np.pi * t_f)
-                    lbl = "ELZERMAN BLIP! P1 lifted to E↓<E_F<E↑ → |↑⟩ tunnels OUT, |↓⟩ refills"
+                p0_a = np.asarray(shot["p0_t"], dtype=np.float64)
+                pdn_a = np.asarray(shot["pdn_t"], dtype=np.float64)
+                pup_a = np.asarray(shot["pup_t"], dtype=np.float64)
+                if shot["init_empty"]:
+                    lbl = "SINGLE-SHOT READOUT (started EMPTY): I_SET starts HIGH (1.15 nA), reservoir fills dot!"
+                elif shot["detected"] and shot["true_up"]:
+                    lbl = "SINGLE-SHOT ELZERMAN BLIP: |↑⟩ jumped OUT (I_SET→1.15 nA), |↓⟩ refilled!"
+                elif shot["detected"]:
+                    lbl = "SINGLE-SHOT THERMAL SPIKE: |↓⟩ thermally escaped & refilled (false blip)"
                 else:
-                    p0_a, pdn_a, pup_a = r["p0"], r["pdn"], r["pup"]
-                    br = 0.12 * env
-                    lbl = (
-                        "ELZERMAN FALSE BLIP (thermal spike) — true state was |↓⟩"
-                        if shot["detected"] else
-                        "ELZERMAN FLAT: |↓⟩ stays trapped below E_F"
-                    )
+                    lbl = "SINGLE-SHOT ELZERMAN FLAT: electron stayed trapped below E_F (I_SET=0.18 nA)"
                 anim = self._pack_frames(
                     N, p0_a, pdn_a, pup_a,
-                    dv_p1=-0.22 * env, dv_bres=+0.12 * env, bridge=br, edsr_rf=np.zeros(N),
+                    dv_p1=-0.22 * env, dv_bres=+0.12 * env, bridge=0.5 * env, edsr_rf=np.zeros(N),
                     mu_trace=mu_tr,
                     label=lbl, kind="readout", shot_upto=t_f
                 )
@@ -1095,28 +1113,29 @@ class MultiLayerSpinQubitEngine:
                 self._append_hist(s3["p0"], s3["pdn"], s3["pup"], s3["pvu"])
                 self.rho, self.last_mu, self.stage_label = s3["rho_end"], p["mu_read_uEV"], "FULL SEQ DONE"
 
-                # Concatenate 3-stage real-time animation (16 + 20 + 20 = 56 frames)
+                # Pure solver output (16 + 20 + 20 = 56 frames): s1 (mesolve) -> s2 (mesolve) -> shot (Gillespie!)
                 n1, n2, n3 = 16, 20, 20
-                t1 = np.linspace(0, 1, n1)
-                e1 = np.sin(np.pi * t1)
-                t2 = np.linspace(0, 1, n2)
-                e2 = np.sin(np.pi * t2) ** 0.5
-                t3 = np.linspace(0, 1, n3)
-                e3 = np.sin(np.pi * t3) ** 0.6
+                t1, e1 = np.linspace(0, 1, n1), np.sin(np.pi * np.linspace(0, 1, n1))
+                t2, e2 = np.linspace(0, 1, n2), np.sin(np.pi * np.linspace(0, 1, n2)) ** 0.5
+                t3, e3 = np.linspace(0, 1, n3), np.sin(np.pi * np.linspace(0, 1, n3)) ** 0.6
                 rf_amp = min(0.24, 0.06 + p["V_mw_mV"] * 0.003)
                 mu_ctrl = -max(130.0, 2.5 * phys["E_Z_lo"])
 
                 p0_all = np.concatenate([
-                    np.linspace(1.0, 0.02, n1),
-                    np.full(n2, 0.02),
-                    (np.sin(np.pi * t3) ** 1.2 if shot["detected"] else np.full(n3, 0.02)),
+                    np.interp(t1, np.linspace(0, 1, len(s1["p0"])), s1["p0"]),
+                    np.interp(t2, np.linspace(0, 1, len(s2["p0"])), s2["p0"]),
+                    np.interp(t3, np.linspace(0, 1, len(shot["p0_t"])), shot["p0_t"]),
+                ])
+                pdn_all = np.concatenate([
+                    np.interp(t1, np.linspace(0, 1, len(s1["pdn"])), s1["pdn"]),
+                    np.interp(t2, np.linspace(0, 1, len(s2["pdn"])), s2["pdn"]),
+                    np.interp(t3, np.linspace(0, 1, len(shot["pdn_t"])), shot["pdn_t"]),
                 ])
                 pup_all = np.concatenate([
-                    np.zeros(n1),
+                    np.interp(t1, np.linspace(0, 1, len(s1["pup"])), s1["pup"]),
                     np.interp(t2, np.linspace(0, 1, len(s2["pup"])), s2["pup"]),
-                    ((1.0 - t3) * (post_probs[2] + post_probs[4]) if shot["detected"] else np.full(n3, post_probs[2] + post_probs[4])),
+                    np.interp(t3, np.linspace(0, 1, len(shot["pup_t"])), shot["pup_t"]),
                 ])
-                pdn_all = np.clip(1.0 - p0_all - pup_all, 0.0, 1.0)
                 mu_all = np.concatenate([
                     70.0 + (0.0 - 70.0) * np.minimum(1.0, t1 / 0.25),
                     0.0 + (mu_ctrl - 0.0) * np.minimum(1.0, t2 / 0.2) + 8.0 * np.sin(2*np.pi*5*t2) * e2,
@@ -1124,11 +1143,11 @@ class MultiLayerSpinQubitEngine:
                 ])
                 anim = {
                     "kind": "full",
-                    "label": "FULL SEQUENCE: 1. LOAD (B_RES open) → 2. EDSR RF shake → 3. ELZERMAN READOUT",
+                    "label": "FULL SEQUENCE (exact solver): 1. LOAD → 2. EDSR RF → 3. Single-Shot Elzerman",
                     "p0": _r(p0_all, 3), "pdn": _r(pdn_all, 3), "pup": _r(pup_all, 3),
                     "dv_p1": _r(np.concatenate([+0.18 * e1, rf_amp * np.sin(2*np.pi*5*t2) * e2, -0.22 * e3]), 3),
                     "dv_bres": _r(np.concatenate([+0.22 * e1, np.zeros(n2), +0.12 * e3]), 3),
-                    "bridge": _r(np.concatenate([0.95 * e1, np.zeros(n2), (0.9 * e3 if shot["detected"] else 0.1 * e3)]), 3),
+                    "bridge": _r(np.concatenate([0.95 * e1, np.zeros(n2), 0.5 * e3]), 3),
                     "edsr_rf": _r(np.concatenate([np.zeros(n1), e2, np.zeros(n3)]), 3),
                     "mu_trace": _r(mu_all, 1),
                     "shot_frac": _r(np.concatenate([np.zeros(n1 + n2), t3]), 3),

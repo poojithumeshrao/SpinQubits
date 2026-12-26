@@ -1430,27 +1430,24 @@ function playRealTimePulse(st, anim) {
       else { const u = (frac - 0.68) / 0.32; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
     } else if (anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "psb_readout") {
       waveOpts.jGlow = Math.abs(dvBm) > 0.04 ? Math.min(1.0, Math.abs(dvBm) / 0.22) : 0.0;
-    } else if (anim.kind === "readout" && anim.label.startsWith("ELZERMAN BLIP")) {
-      if (frac < 0.5) {
-        const u = frac / 0.5;
-        waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
-      } else {
-        const u = (frac - 0.5) / 0.5;
-        waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
+    } else if (anim.kind === "readout") {
+      const prevP0 = k > 0 ? anim.p0[k - 1] : anim.p0[0];
+      const dp0 = anim.p0[k] - prevP0;
+      if (dp0 > 0.12) {
+        waveOpts.upX = xDot1 + (xRes - xDot1) * 0.55; waveOpts.upAmp = 0.9;
+      } else if (dp0 < -0.12) {
+        waveOpts.dnX = xRes + (xDot1 - xRes) * 0.55; waveOpts.dnAmp = 0.9;
       }
     } else if (anim.kind === "full") {
+      const prevP0 = k > 0 ? anim.p0[k - 1] : anim.p0[0];
+      const dp0 = anim.p0[k] - prevP0;
       if (k < 16) {
         const u = k / 15;
         waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u);
-      } else if (k >= 36 && anim.bridge[k] > 0.25) {
-        const rFrac = (k - 36) / 19;
-        if (rFrac < 0.5) {
-          const u = rFrac / 0.5;
-          waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
-        } else {
-          const u = (rFrac - 0.5) / 0.5;
-          waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
-        }
+      } else if (k >= 36 && dp0 > 0.12) {
+        waveOpts.upX = xDot1 + (xRes - xDot1) * 0.55; waveOpts.upAmp = 0.9;
+      } else if (k >= 36 && dp0 < -0.12) {
+        waveOpts.dnX = xRes + (xDot1 - xRes) * 0.55; waveOpts.dnAmp = 0.9;
       }
     }
 
@@ -1522,10 +1519,10 @@ function playRealTimePulse(st, anim) {
     wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25);
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
 
-    // Live header stats matching the exact current frame!
-    document.getElementById("st_p0").textContent = h.p0[endIdx - 1].toFixed(2);
-    document.getElementById("st_pdn").textContent = h.pdn[endIdx - 1].toFixed(2);
-    document.getElementById("st_pup").textContent = h.pup[endIdx - 1].toFixed(2);
+    // Live header stats matching the exact current animation/solver frame!
+    document.getElementById("st_p0").textContent = anim.p0[k].toFixed(2);
+    document.getElementById("st_pdn").textContent = anim.pdn[k].toFixed(2);
+    document.getElementById("st_pup").textContent = anim.pup[k].toFixed(2);
     document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
     document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
     document.getElementById("ov_rf").textContent = rf > 0.1 ? `ON (${(rf*100).toFixed(0)}%)` : "OFF";
@@ -1633,9 +1630,11 @@ function renderExpPanel(elzLen=null) {
     }
     const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
     const iy = elzLen ? lastShot.i_nA.slice(0, elzLen) : lastShot.i_nA;
-    note.textContent = lastShot.detected
-      ? (lastShot.true_up ? "True=UP · Det=BLIP" : "True=DN · Det=THERMAL SPIKE")
-      : `True=${lastShot.true_up ? "UP" : "DN"} · Det=FLAT`;
+    note.textContent = lastShot.init_empty
+      ? "Started EMPTY · reservoir fills"
+      : (lastShot.detected
+          ? (lastShot.true_up ? "True=UP · Det=BLIP" : "True=DN · Det=THERMAL SPIKE")
+          : `True=${lastShot.true_up ? "UP" : "DN"} · Det=FLAT`);
     Plotly.react("plotExp", [
       { x: tx, y: iy, line: { color: "#22c55e", width: 1.7 } },
       { x: [0, 50], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
