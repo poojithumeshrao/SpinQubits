@@ -564,9 +564,16 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
       Plotly.restyle("plot3d", { color: [ROLE_META.res_barrier.color], opacity: [ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
-      // Snap cleanly to final exact history & header numbers
+      // Snap cleanly to final exact history, energy ladder & header numbers
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
       lastHistLen = hLen;
+      const cur = st.levels.cur;
+      Plotly.restyle("plotLvl", {
+        y: [[cur[0], cur[0]], [cur[1], cur[1]], [cur[2], cur[2]]],
+        "line.width": [2 + 6 * st.state_probs.pdn, 2 + 6 * st.state_probs.pup, 1.6],
+      }, [2, 3, 4]);
+      document.getElementById("lvlHead").textContent =
+        `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`;
       const sp = st.state_probs;
       document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
       document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
@@ -611,6 +618,31 @@ function playRealTimePulse(st, anim) {
     document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
     document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
     document.getElementById("ov_rf").textContent = rf > 0.1 ? `ON (${(rf*100).toFixed(0)}%)` : "OFF";
+
+    // Sync live Energy Ladder (E↓, E↑, v+) sliding across the Fermi sea f(E)!
+    if (anim.mu_trace) {
+      const muNow = anim.mu_trace[k];
+      const eZ = st.physics.E_Z_uEV;
+      const eV = st.params.E_v_uEV;
+      const eDn = muNow - 0.5 * eZ;
+      const eUp = muNow + 0.5 * eZ;
+      const eVp = muNow + eV - 0.5 * eZ;
+      const kT = Math.max(0.08617 * st.params.T_e_mK, 0.2);
+      const fDn = 1.0 / (1.0 + Math.exp(Math.max(-50, Math.min(50, eDn / kT))));
+      const fUp = 1.0 / (1.0 + Math.exp(Math.max(-50, Math.min(50, eUp / kT))));
+      // Use line width / occupancy markers to show spin-down & spin-up populations live!
+      const pdnNow = anim.pdn[k], pupNow = anim.pup[k];
+      Plotly.restyle("plotLvl", {
+        y: [[eDn, eDn], [eUp, eUp], [eVp, eVp]],
+        "line.width": [2 + 6 * pdnNow, 2 + 6 * pupNow, 1.6],
+      }, [2, 3, 4]);
+      document.getElementById("lvlHead").textContent =
+        `Energy Ladder (μ₁=${muNow.toFixed(0)} µeV) · f(E↓)=${fDn.toFixed(2)}, f(E↑)=${fUp.toFixed(2)}`;
+      const eb = document.getElementById("elzBadge");
+      const aligned = (eDn < 0 && eUp > 0);
+      eb.textContent = aligned ? "E↓ < E_F < E↑ ✓" : (eUp < 0 ? "Both < E_F (LOAD/CTRL)" : "Both > E_F (EMPTY)");
+      eb.className = aligned ? "badge ok" : "badge warn";
+    }
 
     // Sync growing Elzerman trace live during readout!
     if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0 && activeTab === "elz") {

@@ -496,8 +496,8 @@ class MultiLayerSpinQubitEngine:
             self._update_hysteresis(self.params["B0_T"])
             return self._build_snapshot(dict(self.params))
 
-    def _pack_frames(self, n_frames, p0_a, pdn_a, pup_a, dv_p1, dv_bres, bridge, edsr_rf, label, kind, shot_upto=None):
-        """Packs real-time synchronized 3D deformation + quantum cloud + gate pulse frames."""
+    def _pack_frames(self, n_frames, p0_a, pdn_a, pup_a, dv_p1, dv_bres, bridge, edsr_rf, mu_trace, label, kind, shot_upto=None):
+        """Packs real-time synchronized 3D deformation + quantum cloud + gate pulse + energy ladder frames."""
         s = np.linspace(0.0, 1.0, n_frames)
         idx_src = np.linspace(0.0, 1.0, len(p0_a))
         return {
@@ -510,6 +510,7 @@ class MultiLayerSpinQubitEngine:
             "dv_bres": _r(dv_bres, 3),     # live B_RES delta (V) opening/closing tunnel wall!
             "bridge": _r(bridge, 3),       # WKB evanescent tunneling bridge strength [0..1]
             "edsr_rf": _r(edsr_rf, 3),     # EDSR RF glow envelope [0..1]
+            "mu_trace": _r(mu_trace, 1),   # exact Dot 1 level mu_1 - E_F (ueV) per frame for live Energy Ladder!
             "shot_frac": _r(shot_upto, 3) if shot_upto is not None else None,
         }
 
@@ -534,44 +535,57 @@ class MultiLayerSpinQubitEngine:
                 self.last_shot = None
 
             elif kind == "load_sel":
+                mu_prev = self.last_mu
                 r = self._evolve(self.rho, 40.0, 36, 0.0, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], 0.0, "LOAD (|↓⟩ selective)"
                 self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                 N = 32
-                env = np.sin(np.pi * np.linspace(0, 1, N))
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f)
+                mu_tr = mu_prev + (0.0 - mu_prev) * np.minimum(1.0, t_f / 0.25)
                 anim = self._pack_frames(
                     N, r["p0"], r["pdn"], r["pup"],
                     dv_p1=+0.18 * env, dv_bres=+0.22 * env, bridge=0.95 * env, edsr_rf=np.zeros(N),
+                    mu_trace=mu_tr,
                     label="LOAD PULSE: B_RES opens, P1 dips → real WKB wave fills Dot 1 with |↓⟩", kind="load"
                 )
 
             elif kind == "load_deep":
+                mu_prev = self.last_mu
                 mu = -max(70.0, 1.4 * phys["E_Z_lo"])
                 r = self._evolve(self.rho, 30.0, 36, mu, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "DEEP LOAD (mix)"
                 self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                 N = 32
-                env = np.sin(np.pi * np.linspace(0, 1, N))
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f)
+                mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.25)
                 anim = self._pack_frames(
                     N, r["p0"], r["pdn"], r["pup"],
                     dv_p1=+0.34 * env, dv_bres=+0.26 * env, bridge=1.0 * env, edsr_rf=np.zeros(N),
+                    mu_trace=mu_tr,
                     label="DEEP LOAD: both E↓, E↑ < E_F → unpolarized |↓⟩/|↑⟩ mix enters Dot 1", kind="load"
                 )
 
             elif kind == "unload":
+                mu_prev = self.last_mu
                 mu = max(70.0, 1.4 * phys["E_Z_lo"])
                 r = self._evolve(self.rho, 40.0, 36, mu, phys, p, edsr=False)
                 self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "UNLOAD (EMPTY)"
                 self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                 N = 32
-                env = np.sin(np.pi * np.linspace(0, 1, N))
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f)
+                mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.25)
                 anim = self._pack_frames(
                     N, r["p0"], r["pdn"], r["pup"],
                     dv_p1=-0.30 * env, dv_bres=+0.24 * env, bridge=0.95 * env, edsr_rf=np.zeros(N),
+                    mu_trace=mu_tr,
                     label="UNLOAD PULSE: P1 pushes Dot 1 UP above E_F → cloud drains back into reservoir", kind="unload"
                 )
 
             elif kind == "edsr":
+                mu_prev = self.last_mu
                 mu = -max(130.0, 2.5 * phys["E_Z_lo"])
                 t_us = max(p["edsr_dur_ns"] * 1e-3, 0.005)
                 r = self._evolve(self.rho, t_us, 40, mu, phys, p, edsr=True)
@@ -581,17 +595,19 @@ class MultiLayerSpinQubitEngine:
                 N = 36
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.5
-                # Visible sinusoidal P1 microwave drive shaking Dot 1 inside cobalt gradient!
                 rf_amp = min(0.24, 0.06 + p["V_mw_mV"] * 0.003)
+                mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.2) + 8.0 * np.sin(2.0 * np.pi * 6.0 * t_f) * env
                 anim = self._pack_frames(
                     N, r["p0"], r["pdn"], r["pup"],
                     dv_p1=rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env,
                     dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
+                    mu_trace=mu_tr,
                     label=f"EDSR RF PULSE ({p['V_mw_mV']:.0f} mV, {p['edsr_dur_ns']:.0f} ns): P1 shakes well in dBx/dx → spin flips!",
                     kind="edsr"
                 )
 
             elif kind == "readout":
+                mu_prev = self.last_mu
                 mu = p["mu_read_uEV"]
                 post_probs = self._rho_probs()
                 shot = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
@@ -602,6 +618,7 @@ class MultiLayerSpinQubitEngine:
                 N = 36
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
+                mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.18)
                 if shot["detected"]:
                     p0_a = np.sin(np.pi * t_f) ** 1.2
                     pdn_a = np.linspace(0.0, 1.0, N) * (1.0 - p0_a)
@@ -617,6 +634,7 @@ class MultiLayerSpinQubitEngine:
                 anim = self._pack_frames(
                     N, p0_a, pdn_a, pup_a,
                     dv_p1=-0.22 * env, dv_bres=+0.12 * env, bridge=br, edsr_rf=np.zeros(N),
+                    mu_trace=mu_tr,
                     label=lbl, kind="readout", shot_upto=t_f
                 )
 
@@ -638,12 +656,14 @@ class MultiLayerSpinQubitEngine:
 
                 # Concatenate 3-stage real-time animation (16 + 20 + 20 = 56 frames)
                 n1, n2, n3 = 16, 20, 20
-                e1 = np.sin(np.pi * np.linspace(0, 1, n1))
+                t1 = np.linspace(0, 1, n1)
+                e1 = np.sin(np.pi * t1)
                 t2 = np.linspace(0, 1, n2)
                 e2 = np.sin(np.pi * t2) ** 0.5
                 t3 = np.linspace(0, 1, n3)
                 e3 = np.sin(np.pi * t3) ** 0.6
                 rf_amp = min(0.24, 0.06 + p["V_mw_mV"] * 0.003)
+                mu_ctrl = -max(130.0, 2.5 * phys["E_Z_lo"])
 
                 p0_all = np.concatenate([
                     np.linspace(1.0, 0.02, n1),
@@ -656,6 +676,11 @@ class MultiLayerSpinQubitEngine:
                     ((1.0 - t3) * (post_probs[2] + post_probs[4]) if shot["detected"] else np.full(n3, post_probs[2] + post_probs[4])),
                 ])
                 pdn_all = np.clip(1.0 - p0_all - pup_all, 0.0, 1.0)
+                mu_all = np.concatenate([
+                    70.0 + (0.0 - 70.0) * np.minimum(1.0, t1 / 0.25),
+                    0.0 + (mu_ctrl - 0.0) * np.minimum(1.0, t2 / 0.2) + 8.0 * np.sin(2*np.pi*5*t2) * e2,
+                    mu_ctrl + (p["mu_read_uEV"] - mu_ctrl) * np.minimum(1.0, t3 / 0.2),
+                ])
                 anim = {
                     "kind": "full",
                     "label": "FULL SEQUENCE: 1. LOAD (B_RES open) → 2. EDSR RF shake → 3. ELZERMAN READOUT",
@@ -664,6 +689,7 @@ class MultiLayerSpinQubitEngine:
                     "dv_bres": _r(np.concatenate([+0.22 * e1, np.zeros(n2), +0.12 * e3]), 3),
                     "bridge": _r(np.concatenate([0.95 * e1, np.zeros(n2), (0.9 * e3 if shot["detected"] else 0.1 * e3)]), 3),
                     "edsr_rf": _r(np.concatenate([np.zeros(n1), e2, np.zeros(n3)]), 3),
+                    "mu_trace": _r(mu_all, 1),
                     "shot_frac": _r(np.concatenate([np.zeros(n1 + n2), t3]), 3),
                 }
 
