@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Spin–Valley 3D Quantum Studio</title>
+  <title>1-Qubit Single-Dot Studio · Si/SiGe Spin Qubit</title>
   <script src="/plotly.min.js"></script>
   <style>
     :root {
@@ -24,6 +24,13 @@
     }
     .brand { display: flex; align-items: center; gap: 8px; }
     .brand h1 { font-size: 14px; font-weight: 700; }
+    .nav-pills { display: inline-flex; background: #070d19; border: 1px solid #334155; border-radius: 6px; padding: 2px; gap: 2px; }
+    .nav-pills a {
+      text-decoration: none; font-size: 10px; font-weight: 700; padding: 2px 8px;
+      border-radius: 4px; color: var(--muted); white-space: nowrap;
+    }
+    .nav-pills a.active { background: #0369a1; color: #f0f9ff; }
+    .nav-pills a:hover:not(.active) { background: #1e293b; color: var(--text); }
     .badge {
       font-size: 10px; padding: 2px 7px; border-radius: 99px;
       background: #0c2638; color: var(--blue); border: 1px solid #0369a1;
@@ -187,7 +194,11 @@
 <body>
   <header>
     <div class="brand">
-      <h1>Spin–Valley 3D Quantum Studio</h1>
+      <h1>Spin–Valley 3D Studio</h1>
+      <nav class="nav-pills" title="Switch between 1-Qubit Single-Dot and 2-Qubit Double-Dot simulators">
+        <a href="/1q" class="active">1Q Single Dot</a>
+        <a href="/2q">2Q Double Dot</a>
+      </nav>
       <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
       <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
     </div>
@@ -198,7 +209,6 @@
       <div>E<sub>Z</sub>: <b id="st_ez">47.5</b> µeV</div>
       <div>f<sub>L1</sub>: <b id="st_fl1">11.25</b> GHz</div>
       <div>f<sub>Rabi</sub>: <b id="st_fr">11.3</b> MHz</div>
-      <div>J: <b id="st_j" style="color:var(--amber)">0.2</b> MHz</div>
       <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
     </div>
   </header>
@@ -213,15 +223,6 @@
     <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
     <button                onclick="sendPulse('full')">Full Sequence</button>
     <button                onclick="sendPulse('empty')">Reset Empty</button>
-    <div class="sep"></div>
-    <button class="load"   onclick="sendPulse('shuttle_12')" title="Adiabatically shuttle electron from Dot 1 to Dot 2 across BM">D1→D2</button>
-    <button class="load"   onclick="sendPulse('shuttle_21')" title="Adiabatically shuttle electron from Dot 2 back to Dot 1 across BM">D2→D1</button>
-    <button class="load"   onclick="sendPulse('load_11')"    title="Initialize both qubits (1,1) |↓↓⟩">Load (1,1)</button>
-    <button class="edsr"   onclick="sendPulse('edsr_q1')"    title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
-    <button class="edsr"   onclick="sendPulse('edsr_q2')"    title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
-    <button class="unload" onclick="sendPulse('cz_gate')"    style="background:#92400e;border-color:#f59e0b" title="Native 18-state Fermi-Hubbard CZ gate by pulsing BM exchange">CZ (BM)</button>
-    <button class="ro"     onclick="sendPulse('entangle_bell')" style="background:#7e22ce;border-color:#c084fc" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2 (18-state solver)">Bell |Φ+⟩</button>
-    <button class="ro"     onclick="sendPulse('psb_readout')" style="background:#0f766e;border-color:#2dd4bf" title="Pauli Spin Blockade readout: S(1,1)→S(0,2), triplets blockaded">PSB Readout</button>
     <div class="sep"></div>
     <button class="exp" onclick="runRabi()">Run Rabi</button>
     <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
@@ -297,7 +298,6 @@
             <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman Shot</button>
             <button class="tab"        id="tabRabi" onclick="switchTab('rabi')">Rabi</button>
             <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spectroscopy</button>
-            <button class="tab"        id="tabTwoq" onclick="switchTab('twoq')">2Q States</button>
           </div>
           <span id="expNote" style="color:var(--green);font-size:10.5px"></span>
         </div>
@@ -306,19 +306,18 @@
     </div>
   </main>
 
-  <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D Si/SiGe pinout ports and the external instrument rack">
+  <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D single-dot pinout ports and the external instrument rack">
     <span class="bus-label">Signal Bus</span>
     <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1</span>
     <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B_RES</span>
-    <span class="bus-pill" id="bus_BM"><span class="dot" style="background:#ef4444"></span>CH3 → BM</span>
-    <span class="bus-pill" id="bus_P2"><span class="dot" style="background:#60a5fa"></span>CH4 → P2</span>
+    <span class="bus-pill" id="bus_B_RIGHT"><span class="dot" style="background:#ef4444"></span>CH3 → B_RIGHT</span>
     <span class="bus-sep">│</span>
     <span class="bus-pill" id="bus_RF_LINE"><span class="dot" style="background:#d946ef"></span>VSG RF → Bias-T → P1</span>
     <span class="bus-sep">│</span>
     <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC_RES</span>
     <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
     <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P_SET</span>
-    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BR/BL/BR_SET/SCR</span>
+    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BL/BR_SET/SCR</span>
     <span class="bus-sep">│</span>
     <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I_SET)</span>
   </div>
@@ -358,6 +357,7 @@
   </footer>
 
 <script>
+const SIM_MODE = "1q";
 const ENERGY_SCALE = 0.42;
 const B_RIBBON_SCALE = 60.0; // 0.5 T -> 30 nm visual height along back wall
 const DARK = {
@@ -368,11 +368,10 @@ const DARK = {
 };
 
 const SLIDERS = [
-  // AWG-1 Fast Pulse Generator channels (wired via front-left coax bundle)
+  // AWG-1 Fast Pulse Generator channels (single-dot: P1, B_RES, B_RIGHT)
   { grp: "grpAwg",  ch: "CH1", chCol: "#38bdf8", gate: "P1",      id: "mu_read_uEV", label: "P1 RO (µeV)", min: -70.0, max: 70.0, step: 2.0,  fmt: 0 },
   { grp: "grpAwg",  ch: "CH2", chCol: "#f59e0b", gate: "B_RES",   id: "B_RES",       label: "B_RES (V)",   min: -0.85, max:-0.25, step: 0.01, fmt: 2 },
-  { grp: "grpAwg",  ch: "CH3", chCol: "#ef4444", gate: "BM",      id: "BM",          label: "BM (V)",      min: -0.75, max: 0.10, step: 0.01, fmt: 2 },
-  { grp: "grpAwg",  ch: "CH4", chCol: "#60a5fa", gate: "P2",      id: "P2",          label: "P2 (V)",      min:  0.40, max: 1.50, step: 0.02, fmt: 2 },
+  { grp: "grpAwg",  ch: "CH3", chCol: "#ef4444", gate: "B_RIGHT", id: "BM",          label: "B_RIGHT (V)", min: -0.75, max: 0.10, step: 0.01, fmt: 2 },
 
   // VSG Microwave Vector Source -> Bias-Tee -> P1
   { grp: "grpVsg",  ch: "RF",  chCol: "#d946ef", gate: "RF_LINE", id: "V_mw_mV",     label: "EDSR (mV)",   min:   0.0, max: 80.0, step: 1.0,  fmt: 0 },
@@ -508,10 +507,10 @@ const SETTING_INFO = {
     live: (p, st) => `Now: ${p.B_RES.toFixed(2)} V → τ_res = ${st.physics.tau_res_us.toFixed(1)} µs ${st.physics.tau_res_us >= 2 && st.physics.tau_res_us <= 25 ? "(SET sweet spot ✓)" : "(target ~8 µs)"}`,
   },
   BM: {
-    name: "CH3 · BM (V) — Inter-Dot Barrier",
-    desc: "Controls the tunnel barrier separating Dot 1 (qubit) and Dot 2 (neighbor dot) inside the double quantum dot.",
-    range: "More negative: tightly isolates Dot 1 for single-qubit readout. Less negative: raises inter-dot tunnel coupling t_c.",
-    live: (p) => `Now: ${p.BM.toFixed(2)} V (${p.BM < -0.5 ? "strong isolation" : p.BM < -0.25 ? "balanced DQD wall ✓" : "open double dot"})`,
+    name: "CH3 · B_RIGHT (V) — Right Dot Barrier",
+    desc: "Controls the confining potential wall on the right side of the single quantum dot (opposite B_RES).",
+    range: "More negative: tighter single-dot confinement. Less negative: lowers the right wall.",
+    live: (p) => `Now: ${p.BM.toFixed(2)} V (${p.BM < -0.5 ? "tight wall" : p.BM < -0.25 ? "balanced confinement ✓" : "shallow right wall"})`,
   },
   P2: {
     name: "CH4 · P2 (V) — Dot 2 Plunger",
@@ -601,9 +600,9 @@ const SETTING_INFO = {
 const GUIDE_STEPS = [
   {
     short: "1. Device",
-    title: "Step 1 · Form the 2DEG & Dot Wells",
-    text: "Start by checking the 3D electrostatic landscape: <b>ACC_RES</b> pulls the left reservoir below E_F, <b>BM/ISO</b> isolate Dot 1 from Dot 2 and the SET, and <b>P2/P_SET</b> shape their wells. <span class='goal'>Try hovering/moving a DC or AWG slider to see its 3D pinout light up.</span>",
-    focus: ["ACC_RES", "E_F_3d", "BM", "P2", "ISO", "P_SET"],
+    title: "Step 1 · Form the 2DEG & Single Dot",
+    text: "Check the 3D electrostatic landscape: <b>ACC_RES</b> pulls the left reservoir below E_F, <b>B_RIGHT/ISO</b> confine the single dot away from the SET, and <b>P_SET</b> tunes the charge sensor. <span class='goal'>Hover or move any slider to see its 3D pinout light up.</span>",
+    focus: ["ACC_RES", "E_F_3d", "BM", "ISO", "P_SET"],
     btn: "Next: Turn ON B_z →",
     done: (st) => st && st.params.ACC_RES >= 0.05,
     action: () => stepNav(1),
@@ -660,20 +659,11 @@ const GUIDE_STEPS = [
   {
     short: "7. Characterize",
     title: "Step 7 · Characterize Qubit (Rabi & Spectroscopy)",
-    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width), Larmor resonance <b>f_L1</b> (sweeping Δf), and readout fidelity! <span class='goal'>Watch live points build on the bottom-right plot.</span>",
+    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width), Larmor resonance <b>f_L1</b> (sweeping Δf), and readout fidelity! <span class='goal'>Ready for two qubits? Click '2Q Double Dot' at the top!</span>",
     focus: ["T2_star_us", "V_mw_mV", "df_MHz"],
     btn: "Run Live Rabi",
     done: () => didCharacterize,
     action: () => { didCharacterize = true; runRabi(); },
-  },
-  {
-    short: "8. Two-Qubit",
-    title: "Step 8 · Two Qubits (Shuttle, Q1/Q2 Control & Entanglement)",
-    text: "Use <b>BM</b> &amp; <b>P2</b> to shuttle an electron <b>D1↔D2</b>, initialize <b>(1,1) |↓↓⟩</b>, address <b>Q1</b> (f_L1) &amp; <b>Q2</b> (f_L2) separately via the 613 MHz micromagnet ΔB_z gap, and pulse <b>BM</b> for a native <b>CZ</b> exchange gate → real <b>Bell state |Φ+⟩</b>! <span class='goal'>Check the 2Q States tab for concurrence C.</span>",
-    focus: ["BM", "P2", "T2_star_us", "V_mw_mV"],
-    btn: "Create Bell |Φ+⟩",
-    done: (st) => st && st.two_q && st.two_q.concurrence >= 0.5,
-    action: () => sendPulse("entangle_bell"),
   },
 ];
 
@@ -774,17 +764,15 @@ function addWiringAndInstruments(traces3d, gates) {
 
   // Minimal perimeter port stubs for ALL 12 gates in GATE_DEFS (stay under z <= 40 nm)
   const routes = {
-    // Front edge (AWG-1 fast pulse ports + GND)
+    // Front edge (AWG-1 fast pulse ports + GND, single-dot 10 gates)
     P1:      { side: "front", px: -165, py: -85,  end: [-165, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
     B_RES:   { side: "front", px: -220, py: -110, end: [-220, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
-    BM:      { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → BM" },
-    P2:      { side: "front", px:  -55, py:  -85, end: [ -55, -142, 39], col: "#60a5fa", tag: "CH4", ch: "AWG CH4 → P2" },
+    B_RIGHT: { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → B_RIGHT" },
     SCR_S:   { side: "front", px:  -32, py: -125, end: [ -32, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
 
     // Back edge (DC Bias Rack ports)
     ACC_RES: { side: "back",  px: -261, py:  125, end: [-261,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
     SCR_N:   { side: "back",  px: -130, py:  125, end: [-130,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
-    BR:      { side: "back",  px:    0, py:  110, end: [   0,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR" },
     ISO:     { side: "back",  px:   48, py:  110, end: [  48,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
     BL_SET:  { side: "back",  px:  105, py:  110, end: [ 105,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
     P_SET:   { side: "back",  px:  160, py:   85, end: [ 160,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
@@ -1138,7 +1126,6 @@ function renderState(st) {
   document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
   document.getElementById("st_fl1").textContent = ph.f_L1_GHz.toFixed(3);
   document.getElementById("st_fr").textContent = ph.f_rabi_MHz.toFixed(2);
-  document.getElementById("st_j").textContent = (ph.J_MHz || 0).toFixed(1);
   document.getElementById("st_tau").textContent = ph.tau_res_us.toFixed(1);
   if (!st.anim) {
     document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
@@ -1177,21 +1164,14 @@ function renderState(st) {
         st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE)]
   }, [idxBz, idxBx]);
 
-  // Update static 3D potential + spin-resolved eigenstate clouds across BOTH Dot 1 & Dot 2
+  // True single-dot 3D potential + Dot 1 spin-resolved eigenstate clouds only!
   if (!st.anim) {
-    const tq = st.two_q || { charge: "00", p1_dn: 0, p1_up: 0, p2_dn: 0, p2_up: 0 };
-    const showD1 = tq.charge === "10" || tq.charge === "11" || sp.p0 < 0.9;
-    const showD2 = tq.charge === "01" || tq.charge === "11";
-    const d1dn = tq.charge === "11" ? tq.p1_dn : (tq.charge === "01" ? 0.0 : sp.pdn);
-    const d1up = tq.charge === "11" ? tq.p1_up : (tq.charge === "01" ? 0.0 : sp.pup);
     const f = buildFrameSurfaces(
       st.scene_3d.U_xy, st.params.E_F_3d,
       st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
-      0.0, 0.0, sp.p0, showD1 ? d1dn : 0.0, showD1 ? d1up : 0.0,
-      showD2 ? { psiDot2: st.scene_3d.psi_dot2, p2dn: tq.p2_dn, p2up: tq.p2_up } : null
+      0.0, 0.0, sp.p0, sp.pdn, sp.pup
     );
-    const p0Eff = tq.charge === "11" || tq.charge === "10" ? 0.0 : (tq.charge === "01" ? 1.0 : sp.p0);
-    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - p0Eff);
+    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - sp.p0);
     document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
     updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
     Plotly.restyle("plot3d", {
@@ -1272,9 +1252,9 @@ function playRealTimePulse(st, anim) {
     if (k >= N) {
       clearInterval(animTimer);
       isMagnetRamping = false;
-      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color],
-                                 opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] },
-                               [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color],
+                                 opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity] },
+                               [gateIdx["P1"], gateIdx["B_RES"]]);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
       // Snap cleanly to final exact history, energy ladder & header numbers
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
@@ -1410,12 +1390,10 @@ function playRealTimePulse(st, anim) {
     }, [idxSetFlow]);
 
     Plotly.restyle("plot3d", {
-      color: [p1Col, brCol, bmCol, p2Col],
+      color: [p1Col, brCol],
       opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
-                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity,
-                dvBm > 0.04 ? 0.92 : ROLE_META.barrier.opacity,
-                (rf > 0.15 && Math.abs(dvP2) > 0.02) || Math.abs(dvP2) > 0.04 ? 0.88 : ROLE_META.plunger.opacity],
-    }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity],
+    }, [gateIdx["P1"], gateIdx["B_RES"]]);
     Plotly.restyle("plot3d", { opacity: [rf * 0.92] }, [idxRfRing]);
 
     // Sync live 3D coax wire glow (AWG -> P1/B_RES, VSG -> Bias-Tee, SET -> Digitizer)!
@@ -1514,7 +1492,7 @@ function playRealTimePulse(st, anim) {
 
 function switchTab(tab) {
   activeTab = tab;
-  ["elz", "rabi", "spec", "twoq"].forEach(t =>
+  ["elz", "rabi", "spec"].forEach(t =>
     document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab)
   );
   renderExpPanel();
@@ -1594,7 +1572,7 @@ function renderExpPanel(elzLen=null) {
 }
 
 async function syncParams() {
-  const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(readParams()) });
+  const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, params: readParams() }) });
   const st = await r.json();
   if (!st.error) renderState(st);
 }
@@ -1606,15 +1584,9 @@ async function sendPulse(kind) {
     if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
   }
   if (kind === "readout" || kind === "full") didReadout = true;
-  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
-    activeTab = "twoq";
-    ["elz", "rabi", "spec", "twoq"].forEach(t =>
-      document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")
-    );
-  }
-  const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, params }) });
+  const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, kind, params }) });
   const st = await r.json();
-  if (!st.error) { renderState(st); if (activeTab === "twoq") renderExpPanel(); }
+  if (!st.error) renderState(st);
 }
 function stopExperiment() {
   expAbort = true;
@@ -1707,7 +1679,7 @@ async function runLiveSweep(mode) {
     const val = values[i];
     const r = await fetch("/api/exp_point", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, value: val, shots: 24, params: readParams() }),
+      body: JSON.stringify({ sim: SIM_MODE, mode, value: val, shots: 24, params: readParams() }),
     });
     const pt = await r.json();
     if (pt.error || expAbort) break;
@@ -1773,7 +1745,7 @@ function runSpectroscopy() {
 }
 async function runFidelity() {
   document.getElementById("animStatus").textContent = "Running 200-shot Elzerman fidelity...";
-  const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n_shots: 200 }) });
+  const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, n_shots: 200 }) });
   const f = await r.json();
   document.getElementById("animStatus").textContent =
     `Fidelity (200 shots): F↑=${(f.F_up*100).toFixed(1)}% · F↓=${(f.F_dn*100).toFixed(1)}% · Vis=${(f.visibility*100).toFixed(1)}% (τ=${f.tau_res_us} µs)`;
@@ -1796,7 +1768,7 @@ function toggleWiring() {
 }
 
 async function boot() {
-  const r = await fetch("/api/init");
+  const r = await fetch(`/api/init?mode=${SIM_MODE}`);
   meta = await r.json();
   buildSliders(meta.state.params);
   initPlots(meta);

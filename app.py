@@ -242,8 +242,9 @@ U_HUBBARD_UEV = 2000.0
 
 
 class MultiLayerSpinQubitEngine:
-    def __init__(self, npz_path=ROOT_DIR / FIELDS_NPZ_PATH):
+    def __init__(self, npz_path=ROOT_DIR / FIELDS_NPZ_PATH, single_dot=False):
         self.lock = threading.Lock()
+        self.single_dot = bool(single_dot)
         self.npz_path = Path(npz_path)
         if not self.npz_path.exists():
             raise FileNotFoundError(f"{self.npz_path} not found. Run build_3d_fields.py first.")
@@ -512,9 +513,15 @@ class MultiLayerSpinQubitEngine:
         v = dict(self.default_v)
         for k in ("ACC_RES", "B_RES", "BM", "P2", "ISO", "P_SET"):
             v[k] = p[k]
+        if self.single_dot:
+            # True single-dot configuration: pinch off Dot 2 & remove extra barrier so only Dot 1 forms!
+            v["P2"] = -0.22
+            v["BR"] = -0.35
         phi_xy = sum(v[n] * self.unit_phi_xy[n] for n in self.gate_names)
         U_xy, n_xy = apply_tf_screening_2d(-1000.0 * phi_xy, E_F=p["E_F_3d"])
         psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2 = compute_real_dot1_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
+        if self.single_dot:
+            psi_dot2 = np.zeros_like(psi_dot1)
         return U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2, v
 
     def _evolve_2q(self, rho0, t_ns, n_pts, phys, p, om1_MHz=0.0, om2_MHz=0.0, df1_MHz=0.0, df2_MHz=0.0,
@@ -1498,10 +1505,13 @@ class MultiLayerSpinQubitEngine:
             "dot2_x": round(self.dot2_x0, 2),
             "bounds": {"x": [X_MIN, X_MAX], "y": [Y_MIN, Y_MAX], "z": [Z_MIN, 114.0]},
             "gates": [
-                {"name": n, "role": role, "layer": layer,
+                {"name": ("B_RIGHT" if (self.single_dot and n == "BM") else n),
+                 "role": role, "layer": layer,
                  "x0": xl, "x1": xr, "y0": ym, "y1": yp, "z0": zb, "z1": zt}
                 for n, role, layer, xl, xr, ym, yp, zb, zt, _ in GATE_DEFS
+                if not (self.single_dot and n in ("P2", "BR"))
             ],
+            "single_dot": self.single_dot,
             "micromagnets": [
                 {"name": n, "cx": cx, "cy": cy, "cz": cz, "lx": lx, "ly": ly, "lz": lz}
                 for n, cx, cy, cz, lx, ly, lz in MICROMAGNET_SPECS
@@ -1518,7 +1528,10 @@ class MultiLayerSpinQubitEngine:
         }
 
 
-def make_handler(engine: MultiLayerSpinQubitEngine):
+def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpinQubitEngine):
+    def _pick(mode):
+        return engine_2q if str(mode) == "2q" else engine_1q
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
@@ -1535,15 +1548,22 @@ def make_handler(engine: MultiLayerSpinQubitEngine):
             length = int(self.headers.get("Content-Length", "0"))
             return json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
 
+        def _send_html(self, filename):
+            data = (WEB_DIR / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
-            path = self.path.split("?")[0]
-            if path in ("/", "/index.html"):
-                data = (WEB_DIR / "index.html").read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+            raw = self.path.split("?")
+            path = raw[0]
+            qs = raw[1] if len(raw) > 1 else ""
+            if path in ("/", "/1q", "/1q.html", "/index.html"):
+                self._send_html("1q.html")
+            elif path in ("/2q", "/2q.html"):
+                self._send_html("2q.html")
             elif path == "/plotly.min.js":
                 data = PLOTLY_JS_PATH.read_bytes()
                 self.send_response(200)
@@ -1553,7 +1573,8 @@ def make_handler(engine: MultiLayerSpinQubitEngine):
                 self.end_headers()
                 self.wfile.write(data)
             elif path == "/api/init":
-                self._send_json(engine.get_init_payload())
+                mode = "2q" if "mode=2q" in qs else "1q"
+                self._send_json(_pick(mode).get_init_payload())
             else:
                 self.send_response(404)
                 self.end_headers()
@@ -1562,23 +1583,25 @@ def make_handler(engine: MultiLayerSpinQubitEngine):
             path = self.path.split("?")[0]
             try:
                 body = self._read_json()
+                eng = _pick(body.get("sim", "1q"))
                 if path == "/api/update":
-                    self._send_json(engine.update_params(body))
+                    params = body.get("params", body)
+                    self._send_json(eng.update_params(params))
                 elif path == "/api/pulse":
-                    self._send_json(engine.apply_pulse(body.get("kind", "load_sel"), body.get("params")))
+                    self._send_json(eng.apply_pulse(body.get("kind", "load_sel"), body.get("params")))
                 elif path == "/api/rabi":
-                    self._send_json(engine.run_rabi(body.get("params")))
+                    self._send_json(eng.run_rabi(body.get("params")))
                 elif path == "/api/exp_point":
-                    self._send_json(engine.run_exp_point(
+                    self._send_json(eng.run_exp_point(
                         str(body.get("mode", "rabi")),
                         float(body.get("value", 0.0)),
                         int(body.get("shots", 24)),
                         body.get("params"),
                     ))
                 elif path == "/api/spectroscopy":
-                    self._send_json(engine.run_spectroscopy(body.get("params")))
+                    self._send_json(eng.run_spectroscopy(body.get("params")))
                 elif path == "/api/fidelity":
-                    self._send_json(engine.readout_fidelity(int(body.get("n_shots", 200))))
+                    self._send_json(eng.readout_fidelity(int(body.get("n_shots", 200))))
                 else:
                     self.send_response(404)
                     self.end_headers()
@@ -1595,10 +1618,11 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
-    engine = MultiLayerSpinQubitEngine()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
+    engine_1q = MultiLayerSpinQubitEngine(single_dot=True)
+    engine_2q = MultiLayerSpinQubitEngine(single_dot=False)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine_1q, engine_2q))
     url = f"http://{args.host}:{args.port}"
-    print(f"Multi-Layer Spin Qubit Studio running at {url}  (Ctrl+C to stop)")
+    print(f"Spin Qubit Studio running at {url}/ (1Q Single Dot)  &  {url}/2q (2Q Double Dot)  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:

@@ -1,0 +1,1819 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2-Qubit Double-Dot Studio · 18-State Spin–Valley</title>
+  <script src="/plotly.min.js"></script>
+  <style>
+    :root {
+      --bg: #070d19; --panel: #0f172a; --border: #1e293b;
+      --text: #e2e8f0; --muted: #94a3b8;
+      --cyan: #22d3ee; --blue: #38bdf8; --purple: #a78bfa;
+      --amber: #fb923c; --green: #34d399; --red: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 12px;
+      height: 100vh; display: grid; grid-template-rows: auto auto auto 1fr auto auto; overflow: hidden;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand h1 { font-size: 14px; font-weight: 700; }
+    .nav-pills { display: inline-flex; background: #070d19; border: 1px solid #334155; border-radius: 6px; padding: 2px; gap: 2px; }
+    .nav-pills a {
+      text-decoration: none; font-size: 10px; font-weight: 700; padding: 2px 8px;
+      border-radius: 4px; color: var(--muted); white-space: nowrap;
+    }
+    .nav-pills a.active { background: #0369a1; color: #f0f9ff; }
+    .nav-pills a:hover:not(.active) { background: #1e293b; color: var(--text); }
+    .badge {
+      font-size: 10px; padding: 2px 7px; border-radius: 99px;
+      background: #0c2638; color: var(--blue); border: 1px solid #0369a1;
+    }
+    .badge.ok { background: #062b1f; color: var(--green); border-color: #047857; }
+    .badge.warn { background: #331c06; color: var(--amber); border-color: #b45309; }
+    .badge.empty { background: #1e293b; color: var(--muted); border-color: #475569; }
+    .stats { display: flex; gap: 10px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
+    .stats b { color: var(--text); font-weight: 600; }
+
+    .pulse-bar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 5px 14px; background: #0b1222; border-bottom: 1px solid var(--border);
+    }
+    .pulse-bar .sep { width: 1px; height: 20px; background: var(--border); margin: 0 3px; }
+    .pulse-bar .status-txt { margin-left: auto; font-size: 11px; color: var(--cyan); font-weight: 500; }
+    button {
+      background: #1e293b; color: var(--text); border: 1px solid #334155;
+      border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #334155; }
+    button.load { background: #0e7490; border-color: #0891b2; }
+    button.unload { background: #475569; border-color: #64748b; }
+    button.edsr { background: #6d28d9; border-color: #7c3aed; }
+    button.ro { background: #047857; border-color: #059669; }
+    button.exp { background: #0369a1; border-color: #0284c7; }
+    button.tab { background: transparent; border: none; color: var(--muted); padding: 2px 8px; border-radius: 4px; }
+    button.tab.active { background: #1e293b; color: var(--text); }
+
+    /* Commanding HUGE 3D figure on top-left (70% width, ~68% height) */
+    main {
+      display: grid;
+      grid-template-columns: 2.35fr 1fr;
+      grid-template-rows: 2.05fr 1fr;
+      gap: 7px; padding: 7px; min-height: 0;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden;
+    }
+    .hero { grid-column: 1; grid-row: 1 / 2; position: relative; }
+    .hero-overlay {
+      position: absolute; bottom: 8px; left: 10px; pointer-events: none;
+      background: rgba(7,13,25,0.78); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 9px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+      display: flex; gap: 10px;
+    }
+    .hero-overlay b { color: var(--text); }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 9px; font-size: 10.5px; font-weight: 600; color: var(--muted);
+      border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 6px;
+    }
+    .card-head button { padding: 2px 6px; font-size: 10px; }
+    .plot { flex: 1; min-height: 0; width: 100%; }
+    .right-col { display: grid; grid-template-rows: 1.15fr 0.85fr; gap: 7px; min-height: 0; }
+    .bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 1.25fr; gap: 7px; min-height: 0; }
+
+    .bus-strip {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto;
+      padding: 3px 10px; background: #080f1e; border-top: 1px solid #1e293b;
+      font-size: 9.2px; color: var(--muted); white-space: nowrap;
+    }
+    .bus-label { font-size: 8.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #64748b; }
+    .bus-sep { color: #334155; }
+    .bus-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 6px; border-radius: 4px; border: 1px solid #1e293b; background: #0f172a;
+      color: #cbd5e1; font-variant-numeric: tabular-nums; transition: border-color 0.12s, box-shadow 0.12s, color 0.12s;
+    }
+    .bus-pill .dot { width: 5.5px; height: 5.5px; border-radius: 50%; flex-shrink: 0; }
+    .bus-pill.lit { border-color: #fde047; color: #fef9c3; box-shadow: 0 0 8px rgba(253,224,71,0.35); }
+    footer {
+      background: #060b16; border-top: 1px solid var(--border);
+      padding: 6px 8px; display: grid; grid-template-columns: 1.05fr 0.98fr 1.08fr 0.96fr; gap: 7px;
+    }
+    .inst {
+      background: linear-gradient(180deg, #121c31 0%, #0b1324 100%);
+      border: 1px solid #26354d; border-radius: 7px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .inst-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 3px 8px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.4px;
+      text-transform: uppercase; background: #0a1120; border-bottom: 1px solid #243249;
+      color: #cbd5e1;
+    }
+    .inst-head .brand-left { display: flex; align-items: center; gap: 5px; }
+    .inst-head .sub { font-size: 8.5px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .led {
+      width: 7px; height: 7px; border-radius: 50%; background: #334155;
+      box-shadow: inset 0 0 2px #000; transition: background 0.12s, box-shadow 0.12s;
+    }
+    .led.on-green  { background: #34d399; box-shadow: 0 0 7px #34d399; }
+    .led.on-cyan   { background: #22d3ee; box-shadow: 0 0 7px #22d3ee; }
+    .led.on-amber  { background: #fbbf24; box-shadow: 0 0 7px #fbbf24; }
+    .led.on-purple { background: #e879f9; box-shadow: 0 0 8px #d946ef; }
+    .inst-body { padding: 4px 8px 5px; display: flex; flex-direction: column; gap: 2.5px; }
+    .inst-awg   { border-top: 2px solid #f59e0b; }
+    .inst-vsg   { border-top: 2px solid #c026d3; }
+    .inst-dc    { border-top: 2px solid #10b981; }
+    .inst-cryo  { border-top: 2px solid #38bdf8; }
+    .iset-meter {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 8.5px;
+      color: var(--green); font-variant-numeric: tabular-nums;
+    }
+    .iset-bar {
+      width: 38px; height: 6px; border-radius: 3px; background: #0f172a;
+      border: 1px solid #1e3a32; overflow: hidden;
+    }
+    .iset-fill { height: 100%; width: 14%; background: linear-gradient(90deg, #059669, #34d399); transition: width 0.08s; }
+    .slider-row { display: grid; grid-template-columns: 36px 72px 1fr 44px; align-items: center; gap: 4px; font-size: 9.8px; }
+    .ch-pill {
+      font-size: 8px; font-weight: 700; text-align: center; padding: 1px 3px;
+      border-radius: 3px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+      letter-spacing: 0.2px;
+    }
+    .slider-row label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slider-row input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+    .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+    .slider-row.active-ch { background: rgba(56,189,248,0.08); border-radius: 4px; }
+    .slider-row.guide-focus {
+      background: rgba(56,189,248,0.14); border-radius: 4px;
+      outline: 1px solid rgba(56,189,248,0.65); box-shadow: 0 0 8px rgba(56,189,248,0.22);
+    }
+
+    /* Guided Educational Lab Strip */
+    .guide-bar {
+      background: linear-gradient(90deg, #0b1629 0%, #0f1d35 60%, #0b1629 100%);
+      border-bottom: 1px solid #1e3a5f;
+      padding: 5px 12px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .guide-bar.hidden { display: none; }
+    .guide-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .guide-steps { display: flex; align-items: center; gap: 4px; }
+    .g-pill {
+      padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
+      border: 1px solid #334155; background: #0f172a; color: var(--muted); cursor: pointer;
+    }
+    .g-pill.cur { border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
+    .g-pill.done { border-color: #059669; background: #062b1f; color: #6ee7b7; }
+    .guide-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .guide-text { font-size: 10.6px; color: #e2e8f0; line-height: 1.3; flex: 1; min-width: 260px; }
+    .guide-text b { color: #38bdf8; }
+    .guide-text .goal { color: #fde68a; }
+    .guide-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .guide-actions button { padding: 2px 8px; font-size: 10px; }
+    .guide-actions button.do-step { background: #0284c7; border-color: #38bdf8; color: #f0f9ff; }
+    .setting-info {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 3px 8px; border-radius: 5px; background: #070f1f; border: 1px solid #1e293b;
+      font-size: 10px; color: #cbd5e1;
+    }
+    .setting-info .si-tag { font-weight: 700; color: #fde047; white-space: nowrap; }
+    .setting-info .si-desc { color: #cbd5e1; }
+    .setting-info .si-range { color: #94a3b8; font-size: 9.5px; }
+    .setting-info .si-live { margin-left: auto; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Spin–Valley 3D Studio</h1>
+      <nav class="nav-pills" title="Switch between 1-Qubit Single-Dot and 2-Qubit Double-Dot simulators">
+        <a href="/1q">1Q Single Dot</a>
+        <a href="/2q" class="active">2Q Double Dot</a>
+      </nav>
+      <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
+      <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
+    </div>
+    <div class="stats">
+      <div>P(|0⟩): <b id="st_p0">1.00</b></div>
+      <div>P(|↓⟩): <b id="st_pdn" style="color:var(--blue)">0.00</b></div>
+      <div>P(|↑⟩): <b id="st_pup" style="color:var(--purple)">0.00</b></div>
+      <div>E<sub>Z</sub>: <b id="st_ez">47.5</b> µeV</div>
+      <div>f<sub>L1</sub>: <b id="st_fl1">11.25</b> GHz</div>
+      <div>f<sub>Rabi</sub>: <b id="st_fr">11.3</b> MHz</div>
+      <div>J: <b id="st_j" style="color:var(--amber)">0.2</b> MHz</div>
+      <div>τ<sub>res</sub>: <b id="st_tau">8.0</b> µs</div>
+    </div>
+  </header>
+
+  <div class="pulse-bar">
+    <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#92400e;border-color:#f59e0b;color:#fef3c7">0. Ramp B<sub>z</sub> ON (0.35 T)</button>
+    <div class="sep"></div>
+    <button class="load"   onclick="sendPulse('load_sel')">Load Pulse (|↓⟩)</button>
+    <button class="load"   onclick="sendPulse('load_deep')">Deep Load (mix)</button>
+    <button class="unload" onclick="sendPulse('unload')">Unload → Reservoir</button>
+    <button class="edsr"   onclick="sendPulse('edsr')">EDSR Pulse</button>
+    <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
+    <button                onclick="sendPulse('full')">Full Sequence</button>
+    <button                onclick="sendPulse('empty')">Reset Empty</button>
+    <div class="sep"></div>
+    <button class="load"   onclick="sendPulse('shuttle_12')" title="Adiabatically shuttle electron from Dot 1 to Dot 2 across BM">D1→D2</button>
+    <button class="load"   onclick="sendPulse('shuttle_21')" title="Adiabatically shuttle electron from Dot 2 back to Dot 1 across BM">D2→D1</button>
+    <button class="load"   onclick="sendPulse('load_11')"    title="Initialize both qubits (1,1) |↓↓⟩">Load (1,1)</button>
+    <button class="edsr"   onclick="sendPulse('edsr_q1')"    title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
+    <button class="edsr"   onclick="sendPulse('edsr_q2')"    title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
+    <button class="unload" onclick="sendPulse('cz_gate')"    style="background:#92400e;border-color:#f59e0b" title="Native 18-state Fermi-Hubbard CZ gate by pulsing BM exchange">CZ (BM)</button>
+    <button class="ro"     onclick="sendPulse('entangle_bell')" style="background:#7e22ce;border-color:#c084fc" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2 (18-state solver)">Bell |Φ+⟩</button>
+    <button class="ro"     onclick="sendPulse('psb_readout')" style="background:#0f766e;border-color:#2dd4bf" title="Pauli Spin Blockade readout: S(1,1)→S(0,2), triplets blockaded">PSB Readout</button>
+    <div class="sep"></div>
+    <button class="exp" onclick="runRabi()">Run Rabi</button>
+    <button class="exp" onclick="runSpectroscopy()">Run Spectroscopy</button>
+    <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none">■ Stop</button>
+    <button class="exp" onclick="runFidelity()">200-Shot Fidelity</button>
+    <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
+    <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "0. Ramp B_z ON" to see Zeeman splitting!</span>
+  </div>
+
+  <section class="guide-bar" id="guideBar">
+    <div class="guide-top">
+      <div class="guide-steps" id="guidePills"></div>
+      <div class="guide-actions" style="margin-left:auto">
+        <button onclick="stepNav(-1)">← Prev</button>
+        <button class="do-step" id="btnDoStep" onclick="doCurrentStep()">Do This Step</button>
+        <button onclick="stepNav(1)">Next →</button>
+      </div>
+    </div>
+    <div class="guide-main">
+      <div class="guide-text" id="guideText"></div>
+    </div>
+    <div class="setting-info" id="settingInfo">
+      <span class="si-tag" id="siTag">TIP</span>
+      <span class="si-desc" id="siDesc">Hover or drag any slider in the instrument rack below to see what it physically controls, what happens if it is too low/high, and its live calculated effect.</span>
+      <span class="si-range" id="siRange"></span>
+      <span class="si-live" id="siLive"></span>
+    </div>
+  </section>
+
+  <main>
+    <!-- HERO HUGE 3D FIGURE with INTEGRATED 3D MAGNETIC FIELD -->
+    <section class="card hero">
+      <div class="card-head">
+        <span>3D Overlapping Gates · Potential U(x,y) · Real Schrödinger |ψ|² &amp; WKB Tunneling · Integrated 3D B(x,y)</span>
+        <div style="display:flex;gap:4px">
+          <button id="btnToggleWires" class="exp" onclick="toggleWiring()">Pinout: ON</button>
+          <button id="btnToggleB" onclick="toggleBField()">B-Field: OFF</button>
+          <button onclick="setCam('3d')">3D View</button>
+          <button onclick="setCam('xz')">Side (x–z)</button>
+          <button onclick="setCam('xy')">Top (x–y)</button>
+        </div>
+      </div>
+      <div id="plot3d" class="plot"></div>
+      <div class="hero-overlay">
+        <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
+        <div>ΔV<sub>B_RES</sub>: <b id="ov_br">+0.000</b> V</div>
+        <div>EDSR RF: <b id="ov_rf" style="color:var(--purple)">OFF</b></div>
+        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">0.18</b> nA</div>
+        <div>M<sub>Co</sub>: <b id="ov_M">+1.00</b></div>
+        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.65</b> mT/nm</div>
+      </div>
+    </section>
+
+    <div class="right-col">
+      <section class="card">
+        <div class="card-head"><span id="lvlHead">Energy Ladder vs Reservoir Fermi Sea f(E)</span></div>
+        <div id="plotLvl" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><span>Live Pulse Waveform (P1 · B_RES · EDSR RF)</span></div>
+        <div id="plotPulseWave" class="plot"></div>
+      </section>
+    </div>
+
+    <div class="bottom-row">
+      <section class="card">
+        <div class="card-head"><span>5-Level Lindblad Pulse History: P(|0⟩ empty), P(|↓⟩), P(|↑⟩), P(v+)</span></div>
+        <div id="plotHist" class="plot"></div>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <div style="display:flex;gap:4px">
+            <button class="tab active" id="tabElz"  onclick="switchTab('elz')">Elzerman Shot</button>
+            <button class="tab"        id="tabRabi" onclick="switchTab('rabi')">Rabi</button>
+            <button class="tab"        id="tabSpec" onclick="switchTab('spec')">Spectroscopy</button>
+            <button class="tab"        id="tabTwoq" onclick="switchTab('twoq')">2Q States</button>
+          </div>
+          <span id="expNote" style="color:var(--green);font-size:10.5px"></span>
+        </div>
+        <div id="plotExp" class="plot"></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D Si/SiGe pinout ports and the external instrument rack">
+    <span class="bus-label">Signal Bus</span>
+    <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1</span>
+    <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B_RES</span>
+    <span class="bus-pill" id="bus_BM"><span class="dot" style="background:#ef4444"></span>CH3 → BM</span>
+    <span class="bus-pill" id="bus_P2"><span class="dot" style="background:#60a5fa"></span>CH4 → P2</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_RF_LINE"><span class="dot" style="background:#d946ef"></span>VSG RF → Bias-T → P1</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC_RES</span>
+    <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
+    <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P_SET</span>
+    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BR/BL/BR_SET/SCR</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I_SET)</span>
+  </div>
+
+  <footer>
+    <section class="inst inst-awg">
+      <div class="inst-head">
+        <div class="brand-left"><span class="led on-amber" id="ledAwg"></span><span>AWG-1 · Fast Pulses</span></div>
+        <span class="sub" id="awgReadout">ΔP1 +0.00V · ΔBR +0.00V</span>
+      </div>
+      <div class="inst-body" id="grpAwg"></div>
+    </section>
+
+    <section class="inst inst-vsg">
+      <div class="inst-head">
+        <div class="brand-left"><span class="led" id="ledVsg"></span><span>VSG · EDSR MW → Bias-Tee</span></div>
+        <span class="sub" id="vsgReadout">RF OFF</span>
+      </div>
+      <div class="inst-body" id="grpVsg"></div>
+    </section>
+
+    <section class="inst inst-dc">
+      <div class="inst-head">
+        <div class="brand-left"><span class="led on-green" id="ledDig"></span><span>DC Bias &amp; Digitizer (SET)</span></div>
+        <div class="iset-meter"><div class="iset-bar"><div class="iset-fill" id="isetFill"></div></div><span id="digReadout">0.18 nA</span></div>
+      </div>
+      <div class="inst-body" id="grpDc"></div>
+    </section>
+
+    <section class="inst inst-cryo">
+      <div class="inst-head">
+        <div class="brand-left"><span class="led on-cyan" id="ledCryo"></span><span>Cryostat &amp; Magnet</span></div>
+        <span class="sub">Si/SiGe · MXC</span>
+      </div>
+      <div class="inst-body" id="grpCryo"></div>
+    </section>
+  </footer>
+
+<script>
+const SIM_MODE = "2q";
+const ENERGY_SCALE = 0.42;
+const B_RIBBON_SCALE = 60.0; // 0.5 T -> 30 nm visual height along back wall
+const DARK = {
+  paper_bgcolor: "rgba(0,0,0,0)",
+  plot_bgcolor: "#0b1222",
+  font: { color: "#cbd5e1", size: 9.5 },
+  margin: { l: 44, r: 12, t: 8, b: 28 },
+};
+
+const SLIDERS = [
+  // AWG-1 Fast Pulse Generator channels (wired via front-left coax bundle)
+  { grp: "grpAwg",  ch: "CH1", chCol: "#38bdf8", gate: "P1",      id: "mu_read_uEV", label: "P1 RO (µeV)", min: -70.0, max: 70.0, step: 2.0,  fmt: 0 },
+  { grp: "grpAwg",  ch: "CH2", chCol: "#f59e0b", gate: "B_RES",   id: "B_RES",       label: "B_RES (V)",   min: -0.85, max:-0.25, step: 0.01, fmt: 2 },
+  { grp: "grpAwg",  ch: "CH3", chCol: "#ef4444", gate: "BM",      id: "BM",          label: "BM (V)",      min: -0.75, max: 0.10, step: 0.01, fmt: 2 },
+  { grp: "grpAwg",  ch: "CH4", chCol: "#60a5fa", gate: "P2",      id: "P2",          label: "P2 (V)",      min:  0.40, max: 1.50, step: 0.02, fmt: 2 },
+
+  // VSG Microwave Vector Source -> Bias-Tee -> P1
+  { grp: "grpVsg",  ch: "RF",  chCol: "#d946ef", gate: "RF_LINE", id: "V_mw_mV",     label: "EDSR (mV)",   min:   0.0, max: 80.0, step: 1.0,  fmt: 0 },
+  { grp: "grpVsg",  ch: "PW",  chCol: "#a855f7", gate: "RF_LINE", id: "edsr_dur_ns", label: "Pulse (ns)",  min:   5.0, max: 500., step: 5.0,  fmt: 0 },
+  { grp: "grpVsg",  ch: "LO",  chCol: "#c084fc", gate: "RF_LINE", id: "df_MHz",      label: "Δf (MHz)",    min: -25.0, max: 25.0, step: 0.5,  fmt: 1 },
+  { grp: "grpVsg",  ch: "VAL", chCol: "#fb923c", gate: null,      id: "E_v_uEV",     label: "E_v (µeV)",   min:  40.0, max: 350., step: 10.0, fmt: 0 },
+
+  // DC Bias Rack + SET Digitizer (wired via back busbar + green TIA coax)
+  { grp: "grpDc",   ch: "DC1", chCol: "#06b6d4", gate: "ACC_RES", id: "ACC_RES",     label: "ACC_RES (V)", min:  0.00, max: 0.30, step: 0.01, fmt: 2 },
+  { grp: "grpDc",   ch: "DC2", chCol: "#b91c1c", gate: "ISO",     id: "ISO",         label: "ISO (V)",     min: -0.55, max: 0.20, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "DC3", chCol: "#3b82f6", gate: "P_SET",   id: "P_SET",       label: "P_SET (V)",   min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "2D",  chCol: "#10b981", gate: "SET_OUT", id: "E_F_3d",      label: "3D E_F (meV)",min: -35.0, max: 15.0, step: 1.0,  fmt: 0 },
+
+  // Cryostat / Magnet / Decoherence parameters
+  { grp: "grpCryo", ch: "B0",  chCol: "#38bdf8", gate: null,      id: "B0_T",        label: "B0 (T)",      min: -0.60, max: 0.60, step: 0.02, fmt: 2 },
+  { grp: "grpCryo", ch: "T",   chCol: "#22d3ee", gate: null,      id: "T_e_mK",      label: "T_e (mK)",    min:  20.0, max: 300., step: 5.0,  fmt: 0 },
+  { grp: "grpCryo", ch: "T1",  chCol: "#94a3b8", gate: null,      id: "T1_us",       label: "T1 (µs)",     min:   5.0, max: 300., step: 5.0,  fmt: 0 },
+  { grp: "grpCryo", ch: "T2*", chCol: "#a78bfa", gate: null,      id: "T2_star_us",  label: "T2* (µs)",    min:   0.1, max: 10.0, step: 0.1,  fmt: 1 },
+];
+
+const ROLE_META = {
+  reservoir:   { label: "L1 Reservoir Accum (ACC_RES)", color: "#06b6d4", opacity: 0.55 },
+  screening:   { label: "L1 Screening Gates (SCR)",     color: "#475569", opacity: 0.42 },
+  res_barrier: { label: "L2 Reservoir Barrier (B_RES)", color: "#f59e0b", opacity: 0.72 },
+  barrier:     { label: "L2 Barrier Gates (BM/BR/SET)", color: "#ef4444", opacity: 0.62 },
+  isolation:   { label: "L2 Isolation Gate (ISO)",      color: "#b91c1c", opacity: 0.65 },
+  plunger:     { label: "L3 Plunger Gates (P1/P2/SET)", color: "#2563eb", opacity: 0.52 },
+};
+
+const cams = {
+  "3d": { eye: { x: -0.96, y: -1.22, z: 0.68 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.08, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
+  "xy": { eye: { x:  0.00, y: -0.01, z: 2.05 }, up: { x: 0, y: 1, z: 0 } },
+};
+let bFieldVisible = false;
+let wiringVisible = true;
+
+let meta = null;
+let idxU = 0, idxPud = 1, idxEf = 2, idxCloudDn = 3, idxCloudUp = 4;
+let idxSetFlow = -1, idxCones = -1, idxBz = -1, idxBx = -1, idxRfRing = -1;
+let gateIdx = {};
+let wireIdx = {};      // gate/line name -> Plotly trace index
+let wireBaseCol = {};  // gate/line name -> default coax color
+let wireAllIdx = [];   // all wiring + instrument box trace indices for quick toggle
+let wireGlowTimer = null;
+let activeTab = "elz";
+let guideVisible = true, currentStep = 0, activeSettingId = null;
+let didReadout = false, didCharacterize = false;
+let lastShot = null, lastRabi = null, lastSpec = null;
+let currentBase = null;
+let animTimer = null, debounceTimer = null;
+let setPhase = 0.0, currentIset = 0.18, isUserDragging = false, isMagnetRamping = false;
+let expRunning = false, expAbort = false;
+let lastHistLen = 1;
+const SET_ELECTRONS = 14;
+
+function uToZ(U, z2) {
+  return U.map(r => r.map(v => z2 + ENERGY_SCALE * Math.max(-60, Math.min(55, v))));
+}
+function clip2d(M, lo, hi) {
+  return M.map(r => r.map(v => Math.max(lo, Math.min(hi, v))));
+}
+function boxMesh(x0, x1, y0, y1, z0, z1, color, opacity, name, showlegend=false, legendgroup="") {
+  return {
+    type: "mesh3d",
+    x: [x0,x1,x1,x0,x0,x1,x1,x0], y: [y0,y0,y1,y1,y0,y0,y1,y1], z: [z0,z0,z0,z0,z1,z1,z1,z1],
+    i: [7,0,0,0,4,4,6,6,4,0,3,2], j: [3,4,1,2,5,6,5,2,0,1,6,3], k: [0,7,2,3,6,7,1,1,5,5,7,6],
+    color, opacity, name, flatshading: true, showlegend, legendgroup, hoverinfo: "name",
+  };
+}
+
+function updateInstrumentReadouts(iSet, dvP1=0.0, dvBr=0.0, rf=0.0) {
+  const pct = Math.max(4, Math.min(100, (iSet / 1.35) * 100));
+  const fill = document.getElementById("isetFill");
+  if (fill) fill.style.width = pct.toFixed(0) + "%";
+  const dr = document.getElementById("digReadout");
+  if (dr) dr.textContent = iSet.toFixed(2) + " nA";
+  const awgR = document.getElementById("awgReadout");
+  if (awgR) awgR.textContent = `ΔP1 ${dvP1>=0?"+":""}${dvP1.toFixed(2)}V · ΔBR ${dvBr>=0?"+":""}${dvBr.toFixed(2)}V`;
+  const vsgR = document.getElementById("vsgReadout");
+  if (vsgR) vsgR.textContent = rf > 0.1 ? `RF ON ${(rf*100).toFixed(0)}%` : "RF OFF";
+  const ledVsg = document.getElementById("ledVsg");
+  if (ledVsg) ledVsg.className = rf > 0.1 ? "led on-purple" : "led";
+  const ledDig = document.getElementById("ledDig");
+  if (ledDig) ledDig.className = iSet > 0.65 ? "led on-green" : "led on-cyan";
+  setBusLit("P1", Math.abs(dvP1) > 0.04);
+  setBusLit("B_RES", Math.abs(dvBr) > 0.04);
+  setBusLit("RF_LINE", rf > 0.15);
+  setBusLit("SET_OUT", iSet > 0.65);
+}
+
+function setBusLit(name, active) {
+  const el = name ? document.getElementById("bus_" + name) : null;
+  if (el) el.classList.toggle("lit", !!active);
+}
+
+function highlightWire(name, active=true) {
+  setBusLit(name, active);
+  if (!name || wireIdx[name] === undefined || !wiringVisible) return;
+  const tid = wireIdx[name];
+  const col = active ? "#fef08a" : wireBaseCol[name];
+  const w = active ? 6.5 : (name === "SET_OUT" || name === "RF_LINE" ? 4.2 : 3.2);
+  Plotly.restyle("plot3d", { "line.color": [col], "line.width": [w] }, [tid]);
+}
+
+function pulseWireFlash(name) {
+  if (!name) return;
+  highlightWire(name, true);
+  clearTimeout(wireGlowTimer);
+  wireGlowTimer = setTimeout(() => {
+    document.querySelectorAll(".bus-pill.lit").forEach(el => el.classList.remove("lit"));
+    if (!wiringVisible) return;
+    const keys = Object.keys(wireIdx);
+    Plotly.restyle("plot3d", {
+      "line.color": keys.map(k => wireBaseCol[k]),
+      "line.width": keys.map(k => (k === "SET_OUT" || k === "RF_LINE" ? 4.2 : 3.2)),
+    }, keys.map(k => wireIdx[k]));
+  }, 520);
+}
+
+// Educational explanations for ALL 16 instrument sliders (hover/drag any knob!)
+const SETTING_INFO = {
+  mu_read_uEV: {
+    name: "CH1 · P1 RO (µeV) — Dot 1 Readout Level",
+    desc: "Sets where Dot 1's electrochemical potential μ₁ sits relative to the reservoir Fermi level E_F during Elzerman readout.",
+    range: "Too negative: both E↓, E↑ stay below E_F (no |↑⟩ tunnels out). Too positive: both jump above E_F (even |↓⟩ empties).",
+    live: (p, st) => `Now: μ₁=${p.mu_read_uEV.toFixed(0)} µeV → f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)} ${st.physics.elz_aligned ? "(Elzerman window ✓)" : "(adjust toward 0)"}`,
+  },
+  B_RES: {
+    name: "CH2 · B_RES (V) — Reservoir Tunnel Barrier",
+    desc: "Controls the WKB tunnel wall between the 2DEG reservoir and Dot 1: Γ_res grows exponentially as B_RES gets less negative.",
+    range: "Too negative (−0.80 V): dot freezes (τ > 400 µs). Too positive (−0.30 V): leaks in < 0.05 µs (too fast for SET blip!).",
+    live: (p, st) => `Now: ${p.B_RES.toFixed(2)} V → τ_res = ${st.physics.tau_res_us.toFixed(1)} µs ${st.physics.tau_res_us >= 2 && st.physics.tau_res_us <= 25 ? "(SET sweet spot ✓)" : "(target ~8 µs)"}`,
+  },
+  BM: {
+    name: "CH3 · BM (V) — Inter-Dot Barrier",
+    desc: "Controls the tunnel barrier separating Dot 1 (qubit) and Dot 2 (neighbor dot) inside the double quantum dot.",
+    range: "More negative: tightly isolates Dot 1 for single-qubit readout. Less negative: raises inter-dot tunnel coupling t_c.",
+    live: (p) => `Now: ${p.BM.toFixed(2)} V (${p.BM < -0.5 ? "strong isolation" : p.BM < -0.25 ? "balanced DQD wall ✓" : "open double dot"})`,
+  },
+  P2: {
+    name: "CH4 · P2 (V) — Dot 2 Plunger",
+    desc: "Deepens/raises the neighboring Dot 2 potential well in the 3D Laplace landscape and couples weakly to Dot 1.",
+    range: "Higher +V: deeper Dot 2 puddle below E_F. Lower V: empties Dot 2.",
+    live: (p) => `Now: ${p.P2.toFixed(2)} V (controls Dot 2 occupancy & detuning)`,
+  },
+  V_mw_mV: {
+    name: "VSG RF · EDSR (mV) — Microwave Drive Amplitude",
+    desc: "Shakes Dot 1 back and forth inside the cobalt micromagnet's transverse gradient dB_x/dx to create an effective AC B_x(t) driving spin flips.",
+    range: "0 mV: no rotation (f_Rabi = 0). Higher mV: faster Rabi frequency & shorter π-pulse.",
+    live: (p, st) => `Now: ${p.V_mw_mV.toFixed(0)} mV → f_Rabi = ${st.physics.f_rabi_MHz.toFixed(2)} MHz, π = ${st.physics.pi_time_ns > 0 ? st.physics.pi_time_ns.toFixed(1) + " ns" : "—"}`,
+  },
+  edsr_dur_ns: {
+    name: "VSG PW · Pulse (ns) — EDSR Burst Duration",
+    desc: "Sets how long the microwave pulse runs. The Bloch vector rotates by θ = 2π · f_Rabi · τ around the x-axis.",
+    range: "τ = π-time flips |↓⟩ → |↑⟩; τ = 2π returns to |↓⟩; τ = π/2 makes an equal superposition.",
+    live: (p, st) => st.physics.pi_time_ns > 0 ? `Now: ${p.edsr_dur_ns.toFixed(0)} ns ≈ ${(p.edsr_dur_ns / st.physics.pi_time_ns).toFixed(2)}π rotation` : `Now: ${p.edsr_dur_ns.toFixed(0)} ns (turn B_z ON first)`,
+  },
+  df_MHz: {
+    name: "VSG LO · Δf (MHz) — Drive Detuning (f_MW − f_L1)",
+    desc: "Measures how far the microwave frequency sits from the qubit's exact Larmor resonance f_L1 = gμ_B B_tot / h.",
+    range: "Δf = 0 MHz: full 100% spin flip on resonance. Large |Δf|: effective tilt suppresses flip amplitude (Lorentzian/sinc peak).",
+    live: (p, st) => `Now: Δf = ${p.df_MHz >= 0 ? "+" : ""}${p.df_MHz.toFixed(1)} MHz (${Math.abs(p.df_MHz) < 1.0 ? "on resonance ✓" : "off-resonant"}) · f_L1=${st.physics.f_L1_GHz.toFixed(3)} GHz`,
+  },
+  E_v_uEV: {
+    name: "VAL · E_v (µeV) — Si/SiGe Valley Splitting",
+    desc: "Energy gap to the excited valley state v+ caused by the strained-Si quantum well interface step.",
+    range: "Small E_v (< 60 µeV): thermal leakage/valley-mixing hurts fidelity. Large E_v (> 150 µeV): clean isolated spin qubit.",
+    live: (p, st) => `Now: E_v = ${p.E_v_uEV.toFixed(0)} µeV (${p.E_v_uEV >= 120 ? "clean isolation ✓" : "low — watch P(v+)!"}) · P(v+)=${st.state_probs.pvu.toFixed(3)}`,
+  },
+  ACC_RES: {
+    name: "DC1 · ACC_RES (V) — Reservoir Accumulation Gate",
+    desc: "Pulls the Si conduction band below E_F on the left side to accumulate the 2DEG electron reservoir feeding Dot 1.",
+    range: "Too low (0 V): weak/pinched reservoir. Positive (+0.14 V): dense 2DEG sea right up to B_RES.",
+    live: (p) => `Now: ${p.ACC_RES.toFixed(2)} V (2DEG reservoir accumulation)`,
+  },
+  ISO: {
+    name: "DC2 · ISO (V) — Isolation Gate",
+    desc: "Raises a tall electrostatic wall between the double dot (qubits) and the SET charge sensor so electrons cannot leak between them.",
+    range: "More negative: stronger capacitive-only sensing (no leakage). Too positive: unwanted DQD↔SET tunneling.",
+    live: (p) => `Now: ${p.ISO.toFixed(2)} V (DQD ↔ SET isolation wall)`,
+  },
+  P_SET: {
+    name: "DC3 · P_SET (V) — SET Sensor Plunger",
+    desc: "Tunes the Single-Electron Transistor island into Coulomb blockade flank so its current I_SET jumps sharply when Dot 1 empties.",
+    range: "Higher +V: deeper SET island puddle inside the right-hand 2DEG well.",
+    live: (p) => `Now: ${p.P_SET.toFixed(2)} V · live I_SET = ${currentIset.toFixed(2)} nA`,
+  },
+  E_F_3d: {
+    name: "2D · 3D E_F (meV) — Global Fermi Sea Level",
+    desc: "Raises/lowers the green Fermi plane E_F across the entire 3D potential U(x,y) to visualize where electrons form 2DEG puddles (U < E_F).",
+    range: "Too low (−30 meV): chip depletes (no 2DEG). Too high (+5 meV): barriers flood over.",
+    live: (p) => `Now: E_F = ${p.E_F_3d.toFixed(0)} meV (controls 2DEG sea & puddles)`,
+  },
+  B0_T: {
+    name: "Cryostat · B0 (T) — External Magnetic Field",
+    desc: "Splits spin-down and spin-up by Zeeman energy E_Z = gμ_B B_tot and magnetizes the cobalt micromagnets past ±0.18 T (with hysteresis!).",
+    range: "0 T: E↓ = E↑ degenerate (no spin readout/EDSR!). 0.35 T: clean E_Z ≈ 46.8 µeV, f_L1 ≈ 11.3 GHz.",
+    live: (p, st) => `Now: B0=${p.B0_T.toFixed(2)} T, M_Co=${st.M_mag.toFixed(2)} → E_Z=${st.physics.E_Z_uEV.toFixed(1)} µeV, f_L1=${st.physics.f_L1_GHz.toFixed(3)} GHz`,
+  },
+  T_e_mK: {
+    name: "Cryostat · T_e (mK) — Electron Temperature",
+    desc: "Broadens the reservoir Fermi-Dirac edge f(E) by thermal energy k_B T_e = 0.086 · T_e (µeV).",
+    range: "Cold (20–60 mK): razor-sharp step → ~99% pure |↓⟩ init & Elzerman readout. Hot (>150 mK): thermal washout.",
+    live: (p, st) => {
+      const kT = 0.08617 * p.T_e_mK;
+      const ratio = kT > 0 ? st.physics.E_Z_uEV / kT : 0;
+      return `Now: ${p.T_e_mK.toFixed(0)} mK → k_B T_e=${kT.toFixed(1)} µeV, E_Z/k_B T_e=${ratio.toFixed(1)} ${ratio >= 5 ? "(sharp ✓)" : "(too hot or B_z=0)"}`;
+    },
+  },
+  T1_us: {
+    name: "Cryostat · T1 (µs) — Spin Relaxation Time",
+    desc: "Time scale for an excited |↑⟩ electron to relax to |↓⟩ by emitting a phonon into the Si lattice.",
+    range: "Short T1 (< 15 µs): |↑⟩ decays before Elzerman readout catches the blip. Long T1 (> 80 µs): high readout fidelity.",
+    live: (p, st) => `Now: T1=${p.T1_us.toFixed(0)} µs vs τ_res=${st.physics.tau_res_us.toFixed(1)} µs (${p.T1_us > 5 * st.physics.tau_res_us ? "T1 ≫ τ_res ✓" : "risk of early decay"})`,
+  },
+  T2_star_us: {
+    name: "Cryostat · T2* (µs) — Spin Dephasing Time",
+    desc: "Time scale over which nuclear/charge noise scrambles the quantum phase between |↓⟩ and |↑⟩ during EDSR control.",
+    range: "Longer T2*: sharper spectroscopy linewidth and cleaner sustained Rabi oscillations.",
+    live: (p) => `Now: T2*=${p.T2_star_us.toFixed(1)} µs (dephasing linewidth ≈ ${(1/(Math.PI*Math.max(p.T2_star_us,0.05))).toFixed(2)} MHz)`,
+  },
+};
+
+// 7-Step Interactive Educational Walkthrough
+const GUIDE_STEPS = [
+  {
+    short: "1. Device",
+    title: "Step 1 · Form the 2DEG & Dot Wells",
+    text: "Start by checking the 3D electrostatic landscape: <b>ACC_RES</b> pulls the left reservoir below E_F, <b>BM/ISO</b> isolate Dot 1 from Dot 2 and the SET, and <b>P2/P_SET</b> shape their wells. <span class='goal'>Try hovering/moving a DC or AWG slider to see its 3D pinout light up.</span>",
+    focus: ["ACC_RES", "E_F_3d", "BM", "P2", "ISO", "P_SET"],
+    btn: "Next: Turn ON B_z →",
+    done: (st) => st && st.params.ACC_RES >= 0.05,
+    action: () => stepNav(1),
+  },
+  {
+    short: "2. B_z / Zeeman",
+    title: "Step 2 · Ramp Magnetic Field (Zeeman Splitting)",
+    text: "At <b>B0 = 0 T</b>, spin-down and spin-up are <b>degenerate</b> (E↓ = E↑ — impossible to read or flip selectively!). Ramp <b>B0 → 0.35 T</b> to magnetize the cobalt micromagnets (<b>M_Co → +1</b>, gradient dB_x/dx) and open the Zeeman gap E_Z = gμ_B B_tot ≈ 46.8 µeV. <span class='goal'>Watch the Energy Ladder split live!</span>",
+    focus: ["B0_T"],
+    btn: "Ramp B_z ON (0.35 T)",
+    done: (st) => st && st.physics.E_Z_uEV >= 10.0,
+    action: () => sendPulse("mag_on"),
+  },
+  {
+    short: "3. Barrier & Temp",
+    title: "Step 3 · Tune Tunnel Barrier (B_RES) & Temperature (T_e)",
+    text: "For Elzerman readout & clean |↓⟩ init, <b>B_RES</b> sets tunnel time <b>τ_res</b> (sweet spot: 2–25 µs so the SET catches the blip) and <b>T_e</b> must be cold enough that <b>E_Z ≫ k_B T_e</b>. <span class='goal'>Try adjusting B_RES or T_e, or click Apply Sweet Spot.</span>",
+    focus: ["B_RES", "T_e_mK"],
+    btn: "Apply Sweet Spot",
+    done: (st) => st && st.physics.tau_res_us >= 2.0 && st.physics.tau_res_us <= 25.0 && st.physics.E_Z_uEV >= 5 * 0.08617 * st.params.T_e_mK,
+    action: async () => {
+      document.getElementById("sl_B_RES").value = -0.58; document.getElementById("val_B_RES").textContent = "-0.58";
+      document.getElementById("sl_T_e_mK").value = 60; document.getElementById("val_T_e_mK").textContent = "60";
+      await syncParams();
+    },
+  },
+  {
+    short: "4. Load |↓⟩",
+    title: "Step 4 · Spin-Selective Initialization (Load |↓⟩)",
+    text: "With <b>E↓ &lt; E_F &lt; E↑</b>, pulsing <b>B_RES</b> open lets a cold reservoir electron tunnel into <b>|↓⟩</b> while <b>|↑⟩</b> stays blocked above E_F (~98% pure |↓⟩ at 60 mK). <span class='goal'>Goal: P(|↓⟩) ≥ 0.85. Compare with 'Deep Load (mix)'!</span>",
+    focus: ["B_RES", "T_e_mK"],
+    btn: "Run Load Pulse (|↓⟩)",
+    done: (st) => st && st.state_probs.pdn >= 0.85,
+    action: () => sendPulse("load_sel"),
+  },
+  {
+    short: "5. EDSR Flip",
+    title: "Step 5 · Coherent Spin Rotation (EDSR)",
+    text: "Microwave voltage <b>EDSR (mV)</b> on <b>P1</b> shakes Dot 1 across the micromagnet gradient <b>dB_x/dx</b> at resonance (<b>Δf = 0</b>). Tune <b>Pulse (ns)</b> to the π-time to rotate |↓⟩ → |↑⟩! <span class='goal'>Goal: flip to P(|↑⟩) ≥ 0.50.</span>",
+    focus: ["V_mw_mV", "edsr_dur_ns", "df_MHz", "E_v_uEV"],
+    btn: "Fire EDSR Pulse",
+    done: (st) => st && st.state_probs.pup >= 0.50,
+    action: () => sendPulse("edsr"),
+  },
+  {
+    short: "6. Readout",
+    title: "Step 6 · Elzerman Single-Shot Readout",
+    text: "Set <b>μ₁ RO ≈ 0 µeV</b> so <b>E↓ &lt; E_F &lt; E↑</b>. If the electron is <b>|↑⟩</b> (violet), it tunnels OUT → Dot 1 empties → <b>I_SET spikes (BLIP!)</b> → a fresh <b>|↓⟩</b> (cyan) refills. If |↓⟩, it stays trapped (flat trace). <span class='goal'>Watch the 3D wavepacket &amp; SET digitizer live!</span>",
+    focus: ["mu_read_uEV", "B_RES", "T1_us"],
+    btn: "Run Elzerman Readout",
+    done: (st) => st && st.physics.elz_aligned && didReadout,
+    action: () => { didReadout = true; sendPulse("readout"); },
+  },
+  {
+    short: "7. Characterize",
+    title: "Step 7 · Characterize Qubit (Rabi & Spectroscopy)",
+    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width), Larmor resonance <b>f_L1</b> (sweeping Δf), and readout fidelity! <span class='goal'>Watch live points build on the bottom-right plot.</span>",
+    focus: ["T2_star_us", "V_mw_mV", "df_MHz"],
+    btn: "Run Live Rabi",
+    done: () => didCharacterize,
+    action: () => { didCharacterize = true; runRabi(); },
+  },
+  {
+    short: "8. Two-Qubit",
+    title: "Step 8 · Two Qubits (Shuttle, Q1/Q2 Control & Entanglement)",
+    text: "Use <b>BM</b> &amp; <b>P2</b> to shuttle an electron <b>D1↔D2</b>, initialize <b>(1,1) |↓↓⟩</b>, address <b>Q1</b> (f_L1) &amp; <b>Q2</b> (f_L2) separately via the 613 MHz micromagnet ΔB_z gap, and pulse <b>BM</b> for a native <b>CZ</b> exchange gate → real <b>Bell state |Φ+⟩</b>! <span class='goal'>Check the 2Q States tab for concurrence C.</span>",
+    focus: ["BM", "P2", "T2_star_us", "V_mw_mV"],
+    btn: "Create Bell |Φ+⟩",
+    done: (st) => st && st.two_q && st.two_q.concurrence >= 0.5,
+    action: () => sendPulse("entangle_bell"),
+  },
+];
+
+function showSettingInfo(id) {
+  activeSettingId = id;
+  const info = SETTING_INFO[id];
+  if (!info || !currentBase) return;
+  document.getElementById("siTag").textContent = info.name;
+  document.getElementById("siDesc").textContent = info.desc;
+  document.getElementById("siRange").textContent = info.range;
+  document.getElementById("siLive").textContent = info.live(currentBase.params, currentBase);
+}
+
+function updateGuideUI(st) {
+  const pillsEl = document.getElementById("guidePills");
+  if (!pillsEl) return;
+  pillsEl.innerHTML = "";
+  GUIDE_STEPS.forEach((gs, i) => {
+    const b = document.createElement("button");
+    const isDone = gs.done(st);
+    b.className = "g-pill" + (i === currentStep ? " cur" : "") + (isDone ? " done" : "");
+    b.textContent = (isDone ? "✓ " : "") + gs.short;
+    b.onclick = () => { currentStep = i; updateGuideUI(currentBase); };
+    pillsEl.appendChild(b);
+  });
+  const cur = GUIDE_STEPS[currentStep];
+  document.getElementById("guideText").innerHTML = `<b>${cur.title}:</b> ${cur.text}`;
+  document.getElementById("btnDoStep").textContent = cur.btn;
+  // Highlight the relevant instrument knobs for the current educational step!
+  document.querySelectorAll(".slider-row.guide-focus").forEach(el => el.classList.remove("guide-focus"));
+  cur.focus.forEach(id => {
+    const row = document.getElementById("row_" + id);
+    if (row) row.classList.add("guide-focus");
+  });
+  if (activeSettingId) showSettingInfo(activeSettingId);
+}
+
+function stepNav(delta) {
+  currentStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, currentStep + delta));
+  updateGuideUI(currentBase);
+}
+function doCurrentStep() {
+  const cur = GUIDE_STEPS[currentStep];
+  if (cur && cur.action) cur.action();
+}
+function toggleGuide() {
+  guideVisible = !guideVisible;
+  document.getElementById("guideBar").classList.toggle("hidden", !guideVisible);
+  document.getElementById("btnToggleGuide").textContent = guideVisible ? "Guided Lab: ON" : "Guided Lab: OFF";
+  window.dispatchEvent(new Event("resize"));
+}
+
+function buildSliders(params) {
+  for (const s of SLIDERS) {
+    const row = document.createElement("div"); row.className = "slider-row"; row.id = `row_${s.id}`;
+    const pill = document.createElement("span"); pill.className = "ch-pill";
+    pill.textContent = s.ch;
+    pill.style.borderColor = s.chCol;
+    pill.style.color = s.chCol;
+    const lbl = document.createElement("label"); lbl.textContent = s.label;
+    const inp = document.createElement("input");
+    inp.type = "range"; inp.id = `sl_${s.id}`;
+    inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = params[s.id];
+    inp.style.accentColor = s.chCol;
+    const val = document.createElement("span"); val.className = "val"; val.id = `val_${s.id}`;
+    val.textContent = Number(params[s.id]).toFixed(s.fmt);
+    inp.addEventListener("input", () => {
+      if (s.id === "B0_T") isMagnetRamping = false;
+      val.textContent = Number(inp.value).toFixed(s.fmt);
+      showSettingInfo(s.id);
+      if (s.gate) pulseWireFlash(s.gate);
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(syncParams, 110);
+    });
+    inp.addEventListener("focus", () => showSettingInfo(s.id));
+    row.addEventListener("mouseenter", () => {
+      row.classList.add("active-ch");
+      showSettingInfo(s.id);
+      if (s.gate) highlightWire(s.gate, true);
+    });
+    row.addEventListener("mouseleave", () => {
+      row.classList.remove("active-ch");
+      if (s.gate) highlightWire(s.gate, false);
+    });
+    row.append(pill, lbl, inp, val);
+    document.getElementById(s.grp).appendChild(row);
+  }
+}
+
+// Clean abstracted chip pinout: short perimeter port stubs & channel pins only.
+// External instruments (AWG-1, VSG, DC Bias Rack, TIA + Digitizer) live cleanly
+// OUTSIDE the 3D scene in the Signal Bus + Instrument Rack below!
+function addWiringAndInstruments(traces3d, gates) {
+  wireIdx = {};
+  wireBaseCol = {};
+  wireAllIdx = [];
+  const pushW = (tr) => { wireAllIdx.push(traces3d.length); traces3d.push(tr); return traces3d.length - 1; };
+
+  // Minimal perimeter port stubs for ALL 12 gates in GATE_DEFS (stay under z <= 40 nm)
+  const routes = {
+    // Front edge (AWG-1 fast pulse ports + GND)
+    P1:      { side: "front", px: -165, py: -85,  end: [-165, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
+    B_RES:   { side: "front", px: -220, py: -110, end: [-220, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
+    BM:      { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → BM" },
+    P2:      { side: "front", px:  -55, py:  -85, end: [ -55, -142, 39], col: "#60a5fa", tag: "CH4", ch: "AWG CH4 → P2" },
+    SCR_S:   { side: "front", px:  -32, py: -125, end: [ -32, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
+
+    // Back edge (DC Bias Rack ports)
+    ACC_RES: { side: "back",  px: -261, py:  125, end: [-261,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
+    SCR_N:   { side: "back",  px: -130, py:  125, end: [-130,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
+    BR:      { side: "back",  px:    0, py:  110, end: [   0,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR" },
+    ISO:     { side: "back",  px:   48, py:  110, end: [  48,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
+    BL_SET:  { side: "back",  px:  105, py:  110, end: [ 105,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
+    P_SET:   { side: "back",  px:  160, py:   85, end: [ 160,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
+    BR_SET:  { side: "back",  px:  215, py:  110, end: [ 215,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR_SET" },
+  };
+
+  const byName = Object.fromEntries(gates.map(g => [g.name, g]));
+  const padX = [], padY = [], padZ = [], padC = [], tagX = [], tagY = [], tagZ = [], tagT = [];
+  let firstLeg = true;
+
+  for (const [name, rt] of Object.entries(routes)) {
+    const g = byName[name];
+    if (!g) continue;
+    const zPad = g.z1 + 1.0;
+    wireBaseCol[name] = rt.col;
+    wireIdx[name] = pushW({
+      type: "scatter3d", mode: "lines",
+      x: [rt.px, rt.end[0]], y: [rt.py, rt.end[1]], z: [zPad, rt.end[2]],
+      line: { color: rt.col, width: 3.2 },
+      name: firstLeg ? "Gate Pinout Ports" : rt.ch,
+      legendgroup: "wiring", showlegend: firstLeg, hoverinfo: "name",
+    });
+    firstLeg = false;
+    padX.push(rt.end[0]); padY.push(rt.end[1]); padZ.push(rt.end[2]); padC.push(rt.col);
+    tagX.push(rt.end[0]);
+    tagY.push(rt.end[1] + (rt.side === "front" ? -8 : 8));
+    tagZ.push(rt.end[2]);
+    tagT.push(rt.tag);
+  }
+
+  // Short RF coupling stub beside P1 (Bias-Tee abstraction)
+  wireBaseCol["RF_LINE"] = "#d946ef";
+  wireIdx["RF_LINE"] = pushW({
+    type: "scatter3d", mode: "lines",
+    x: [-184, -165], y: [-148, -134], z: [41, 39],
+    line: { color: "#d946ef", width: 4.0, dash: "dot" },
+    name: "VSG EDSR RF → Bias-T (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+  });
+  padX.push(-184); padY.push(-148); padZ.push(41); padC.push("#d946ef");
+  tagX.push(-188); tagY.push(-152); tagZ.push(43); tagT.push("RF");
+
+  // Short SET output pin toward external TIA + Digitizer
+  wireBaseCol["SET_OUT"] = "#10b981";
+  wireIdx["SET_OUT"] = pushW({
+    type: "scatter3d", mode: "lines",
+    x: [160, 244], y: [-102, -102], z: [meta.z_2deg + 14, 18],
+    line: { color: "#10b981", width: 4.0 },
+    name: "SET Drain → External TIA + Digitizer (I_SET)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+  });
+  padX.push(244); padY.push(-102); padZ.push(18); padC.push("#34d399");
+  tagX.push(248); tagY.push(-102); tagZ.push(21); tagT.push("I_SET");
+
+  // Compact pin dots + channel tags at chip perimeter
+  pushW({
+    type: "scatter3d", mode: "markers",
+    x: padX, y: padY, z: padZ,
+    marker: { size: 4.0, color: padC, symbol: "diamond", line: { color: "#0f172a", width: 0.6 } },
+    name: "Pinout Ports", legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
+  });
+  pushW({
+    type: "scatter3d", mode: "text",
+    x: tagX, y: tagY, z: tagZ, text: tagT,
+    textfont: { size: 8.2, color: "#cbd5e1" },
+    legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
+  });
+}
+function readParams() {
+  const p = {};
+  for (const s of SLIDERS) p[s.id] = Number(document.getElementById(`sl_${s.id}`).value);
+  // Prevent mid-ramp animated slider values from clobbering the server's target B0_T!
+  if (isMagnetRamping && currentBase && currentBase.params) {
+    p.B0_T = currentBase.params.B0_T;
+  }
+  return p;
+}
+
+// Compute real-time warped U(x,y), 2DEG sea, AND two separate spin-resolved
+// quantum probability surfaces across BOTH Dot 1 AND Dot 2:
+//   - |psi_down(x,y)|^2 (electric cyan)
+//   - |psi_up(x,y)|^2   (vivid violet)
+function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn, pup, waveOpts=null) {
+  const z2 = meta.z_2deg;
+  const dvP2 = waveOpts && waveOpts.dvP2 ? waveOpts.dvP2 : 0.0;
+  const dvBm = waveOpts && waveOpts.dvBm ? waveOpts.dvBm : 0.0;
+  const psiDot2 = waveOpts && waveOpts.psiDot2 ? waveOpts.psiDot2 : null;
+  const p2dn = waveOpts && waveOpts.p2dn !== undefined ? waveOpts.p2dn : 0.0;
+  const p2up = waveOpts && waveOpts.p2up !== undefined ? waveOpts.p2up : 0.0;
+  const U = baseU.map((row, j) => row.map((u, i) =>
+    u + dvP1 * meta.du_p1_xy[j][i]
+      + dvBres * meta.du_bres_xy[j][i]
+      + (meta.du_p2_xy ? dvP2 * meta.du_p2_xy[j][i] : 0.0)
+      + (meta.du_bm_xy ? dvBm * meta.du_bm_xy[j][i] : 0.0)
+  ));
+  const zU = uToZ(U, z2);
+  const zEf = z2 + ENERGY_SCALE * Math.max(-60, Math.min(55, ef));
+  const zPud = U.map(row => row.map(u => (u < ef ? zEf - 0.5 : null)));
+  const nPud = U.map(row => row.map(u => (u < ef ? Math.min(1.0, Math.log1p(Math.exp(Math.min(40, (ef - u) / 2.0))) * 0.14) : null)));
+
+  const xs = meta.x_disp, ys = meta.y_disp;
+  const dnInX = waveOpts && waveOpts.dnX !== undefined ? waveOpts.dnX : null;
+  const dnInAmp = waveOpts && waveOpts.dnAmp !== undefined ? waveOpts.dnAmp : 0.0;
+  const upOutX = waveOpts && waveOpts.upX !== undefined ? waveOpts.upX : null;
+  const upOutAmp = waveOpts && waveOpts.upAmp !== undefined ? waveOpts.upAmp : 0.0;
+  const jGlow = waveOpts && waveOpts.jGlow ? waveOpts.jGlow : 0.0;
+
+  const zDn = [], zUp = [];
+  for (let j = 0; j < ys.length; j++) {
+    const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
+    const rowDn = [], rowUp = [];
+    for (let i = 0; i < xs.length; i++) {
+      let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0);
+      let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0);
+      if (dnInX !== null && dnInAmp > 0.01) {
+        valDn += dnInAmp * gy * Math.exp(-0.5 * ((xs[i] - dnInX) / 18.0) ** 2);
+      }
+      if (upOutX !== null && upOutAmp > 0.01) {
+        valUp += upOutAmp * gy * Math.exp(-0.5 * ((xs[i] - upOutX) / 18.0) ** 2);
+      }
+      if (jGlow > 0.01) {
+        // Shimmering Heisenberg exchange wave bridging Dot 1 <-> Dot 2 across BM!
+        const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
+        valDn += 0.55 * jGlow * gy * ex;
+        valUp += 0.55 * jGlow * gy * ex;
+      }
+      rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
+      rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
+    }
+    zDn.push(rowDn);
+    zUp.push(rowUp);
+  }
+  return { U, zU, zEf, zPud, nPud, zDn, zUp };
+}
+
+// Compute live SET conduction electron positions streaming through x = 160 nm
+function setElectronCoords(phase, iSet) {
+  const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.15) / 1.05));
+  const xs = [], ys = [], zs = [];
+  for (let k = 0; k < SET_ELECTRONS; k++) {
+    const u = (k / SET_ELECTRONS + phase) % 1.0;
+    const y = -112.0 + 224.0 * u;
+    const lane = (k % 3 - 1) * 9.0;
+    xs.push(160.0 + lane + 3.0 * Math.sin(u * Math.PI * 2 + k));
+    ys.push(y);
+    zs.push(meta.z_2deg + 10.0 + norm * 10.0);
+  }
+  return {
+    xs, ys, zs,
+    color: norm > 0.45 ? "#34d399" : "#0f766e",
+    size: 3.5 + norm * 5.0,
+    opacity: 0.35 + norm * 0.65,
+  };
+}
+
+function startSetCurrentLoop() {
+  // Intentionally disabled as a permanent idle timer so Plotly WebGL camera
+  // orbit/zoom stays 100% responsive. SET electrons advance inside every
+  // active pulse frame and pause automatically while dragging or scrolling.
+}
+
+function initPlots(m) {
+  const st = m.state;
+  currentBase = st;
+  const f0 = buildFrameSurfaces(
+    st.scene_3d.U_xy, st.params.E_F_3d,
+    st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
+    0.0, 0.0, st.state_probs.p0, st.state_probs.pdn, st.state_probs.pup
+  );
+  currentIset = 1.15 - (1.15 - 0.18) * (1.0 - st.state_probs.p0);
+  const ec0 = setElectronCoords(0.0, currentIset);
+
+  const traces3d = [
+    // [0] Live 3D Potential U(x,y)
+    {
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zU,
+      surfacecolor: clip2d(f0.U, -48, 48),
+      colorscale: "RdBu", reversescale: true, cmin: -48, cmax: 48,
+      opacity: 0.86, name: "3D Potential U(x,y)", showscale: false,
+      contours: { z: { show: true, color: "rgba(255,255,255,0.20)", width: 1 } },
+    },
+    // [1] Live 2DEG Fermi Sea & Puddles (U < E_F)
+    {
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zPud, surfacecolor: f0.nPud,
+      colorscale: "Tealgrn", cmin: 0, cmax: 1.0, opacity: 0.68, showscale: false,
+      name: "2DEG Sea (U < E_F)",
+    },
+    // [2] Translucent Fermi plane E_F
+    {
+      type: "surface", x: m.bounds.x, y: m.bounds.y,
+      z: [[f0.zEf, f0.zEf], [f0.zEf, f0.zEf]], surfacecolor: [[0,0],[0,0]],
+      colorscale: [[0,"#22c55e"],[1,"#22c55e"]], opacity: 0.12, showscale: false,
+      name: "Fermi Plane E_F", hoverinfo: "name",
+    },
+    // [3] Spin-DOWN probability cloud |ψ↓(x,y)|² (cyan — moves IN during load/refill!)
+    {
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zDn,
+      surfacecolor: f0.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+      colorscale: [[0, "#0284c7"], [1, "#38bdf8"]], cmin: 0, cmax: 1,
+      opacity: 0.94, showscale: false,
+      name: "Electron |↓⟩ |ψ↓(x,y)|² (moves IN)",
+    },
+    // [4] Spin-UP probability cloud |ψ↑(x,y)|² (violet — moves OUT during blip/unload!)
+    {
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zUp,
+      surfacecolor: f0.zUp.map(r => r.map(v => v !== null ? 1 : null)),
+      colorscale: [[0, "#9333ea"], [1, "#e879f9"]], cmin: 0, cmax: 1,
+      opacity: 0.96, showscale: false,
+      name: "Electron |↑⟩ |ψ↑(x,y)|² (moves OUT)",
+    },
+  ];
+
+  // Live SET conduction-electron current stream (speed & brightness ~ live I_SET!)
+  idxSetFlow = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "markers",
+    x: ec0.xs, y: ec0.ys, z: ec0.zs,
+    marker: { size: ec0.size, color: ec0.color, opacity: ec0.opacity },
+    name: "SET Current I_SET (live)", hoverinfo: "name",
+  });
+
+  // Optional 3D magpylib magnetic field layer (OFF by default, scaled cleanly to grid!)
+  const bc = st.scene_3d.b_cones;
+  idxCones = traces3d.length;
+  traces3d.push({
+    type: "cone", x: bc.x, y: bc.y, z: bc.z.map(() => 6), u: bc.u, v: bc.v, w: bc.w,
+    sizemode: "scaled", sizeref: 0.45, anchor: "tail",
+    colorscale: "Plasma", showscale: false, opacity: 0.72,
+    name: "3D B-field Vectors (magpylib)", legendgroup: "bfield",
+    visible: "legendonly",
+  });
+
+  // Optional back-wall Bz(x) and Bx(x) curves (OFF by default, toggleable with B-Field button)
+  const yWall = m.x_3d.map(() => m.bounds.y[1] - 2);
+  idxBz = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "lines", x: m.x_3d, y: yWall,
+    z: st.scene_3d.Bz_1d.map(b => 25 + b * B_RIBBON_SCALE),
+    line: { color: "#38bdf8", width: 4 }, name: "B_z(x) Profile (back wall)",
+    legendgroup: "bfield", visible: "legendonly",
+  });
+  idxBx = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "lines", x: m.x_3d, y: yWall,
+    z: st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE),
+    line: { color: "#f87171", width: 3.5, dash: "dash" }, name: "B_x(x) Gradient (back wall)",
+    legendgroup: "bfield", visible: "legendonly",
+  });
+
+  // EDSR RF glowing wave ring over Dot 1 (hidden until EDSR pulse fires!)
+  const theta = Array.from({ length: 40 }, (_, k) => 2 * Math.PI * k / 39);
+  idxRfRing = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "lines",
+    x: theta.map(a => m.dot1_x + 36 * Math.cos(a)),
+    y: theta.map(a => 44 * Math.sin(a)),
+    z: theta.map(() => 40),
+    line: { color: "#d946ef", width: 7 }, opacity: 0.0,
+    name: "EDSR RF Field", showlegend: false, hoverinfo: "skip",
+  });
+
+  // 3-layer overlapping gate stack grouped cleanly by ROLE
+  const seen = new Set();
+  const lx=[], ly=[], lz=[], lt=[];
+  for (const g of m.gates) {
+    const rm = ROLE_META[g.role];
+    const first = !seen.has(g.role);
+    seen.add(g.role);
+    gateIdx[g.name] = traces3d.length;
+    traces3d.push(boxMesh(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, rm.color, rm.opacity, rm.label, first, g.role));
+    if (!g.name.startsWith("SCR_")) {
+      lx.push(0.5 * (g.x0 + g.x1));
+      ly.push(g.role === "plunger" ? -60 : 80);
+      lz.push(g.z1 + 4);
+      lt.push(g.name);
+    }
+  }
+  traces3d.push({
+    type: "scatter3d", mode: "text", x: lx, y: ly, z: lz, text: lt,
+    textfont: { size: 9, color: "#e2e8f0" }, showlegend: false, hoverinfo: "skip",
+  });
+
+  // Cobalt micromagnets hovering cleanly above Layer 3
+  m.micromagnets.forEach((mm, idx) => {
+    traces3d.push(boxMesh(
+      mm.cx - mm.lx/2, mm.cx + mm.lx/2, mm.cy - mm.ly/2, mm.cy + mm.ly/2,
+      mm.cz - mm.lz/2, mm.cz + mm.lz/2, "#b08968", 0.22,
+      "Cobalt Micromagnets", idx === 0, "magnets"
+    ));
+  });
+
+  // Physical coax wiring + bond pads connecting ALL 12 gates + SET to AWG / VSG / DC Bias / Digitizer
+  addWiringAndInstruments(traces3d, m.gates);
+
+  Plotly.newPlot("plot3d", traces3d, {
+    paper_bgcolor: "rgba(0,0,0,0)",
+    uirevision: "keep",
+    font: { color: "#cbd5e1", size: 9.5 },
+    margin: { l: 0, r: 0, t: 0, b: 0 },
+    legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
+    scene: {
+      uirevision: "keep",
+      xaxis: { title: "x (nm)", range: [-296, 260], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      yaxis: { title: "y (nm)", range: [-158, 158], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      aspectmode: "manual", aspectratio: { x: 2.25, y: 1.24, z: 0.94 },
+      camera: cams["3d"],
+    },
+  }, { responsive: true, displaylogo: false });
+
+  // Track mouse/pointer drag so live pulse frames yield to user camera orbiting!
+  const p3 = document.getElementById("plot3d");
+  p3.addEventListener("pointerdown", () => { isUserDragging = true; });
+  window.addEventListener("pointerup", () => { isUserDragging = false; });
+  window.addEventListener("pointercancel", () => { isUserDragging = false; });
+  window.addEventListener("blur", () => { isUserDragging = false; });
+  p3.addEventListener("wheel", () => { isUserDragging = true; clearTimeout(p3._wt); p3._wt = setTimeout(() => { isUserDragging = false; }, 180); }, { passive: true });
+
+  // Live pulse waveform plot
+  Plotly.newPlot("plotPulseWave", [
+    { x: [0], y: [0], name: "ΔP1 (V)", line: { color: "#38bdf8", width: 2 } },
+    { x: [0], y: [0], name: "ΔB_RES (V)", line: { color: "#f59e0b", width: 1.8 } },
+    { x: [0], y: [0], name: "EDSR RF", line: { color: "#d946ef", width: 1.6, dash: "dot" } },
+  ], {
+    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
+    xaxis: { title: "Pulse Frame" }, yaxis: { title: "ΔV (V)", range: [-0.42, 0.42] },
+  }, { responsive: true, displaylogo: false });
+
+  Plotly.newPlot("plotHist", [
+    { x: [0], y: [1], name: "P(|0⟩ empty)", line: { color: "#94a3b8", width: 1.9, dash: "dot" } },
+    { x: [0], y: [0], name: "P(|↓⟩)",       line: { color: "#38bdf8", width: 2.1 } },
+    { x: [0], y: [0], name: "P(|↑⟩)",       line: { color: "#c026d3", width: 2.2 } },
+    { x: [0], y: [0], name: "P(v+)",        line: { color: "#fb923c", width: 1.5, dash: "dash" } },
+  ], {
+    ...DARK, legend: { orientation: "h", x: 0.01, y: 1.06 },
+    xaxis: { title: "Pulse Step" }, yaxis: { title: "Population", range: [-0.04, 1.04] },
+  }, { responsive: true, displaylogo: false });
+
+  renderState(st);
+  renderExpPanel();
+  startSetCurrentLoop();
+}
+
+function renderState(st) {
+  currentBase = st;
+  const ph = st.physics, sp = st.state_probs;
+  // When a pulse animation is about to play, update header P(0)/P(dn)/P(up) live per frame!
+  if (!st.anim) {
+    document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
+    document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
+    document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
+  }
+  document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
+  document.getElementById("st_fl1").textContent = ph.f_L1_GHz.toFixed(3);
+  document.getElementById("st_fr").textContent = ph.f_rabi_MHz.toFixed(2);
+  document.getElementById("st_j").textContent = (ph.J_MHz || 0).toFixed(1);
+  document.getElementById("st_tau").textContent = ph.tau_res_us.toFixed(1);
+  if (!st.anim) {
+    document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
+    document.getElementById("ov_grad").textContent = ph.dBx_dx_mT_nm.toFixed(2);
+    const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
+    if (slB && vlB) { slB.value = st.params.B0_T; vlB.textContent = st.params.B0_T.toFixed(2); }
+  }
+  const btnM = document.getElementById("btnMagnet");
+  const ledC = document.getElementById("ledCryo");
+  if (btnM) {
+    const magOn = ph.E_Z_uEV >= 10.0;
+    btnM.innerHTML = magOn ? "B<sub>z</sub> ON · Turn OFF (0 T)" : "0. Ramp B<sub>z</sub> ON (0.35 T)";
+    btnM.style.background = magOn ? "#0c4a6e" : "#92400e";
+    btnM.style.borderColor = magOn ? "#38bdf8" : "#f59e0b";
+    btnM.style.color = magOn ? "#e0f2fe" : "#fef3c7";
+  }
+  if (ledC) ledC.className = ph.E_Z_uEV >= 10.0 ? "led on-cyan" : "led";
+
+  const sb = document.getElementById("stateBadge");
+  sb.textContent = st.stage;
+  sb.className = sp.p0 > 0.7 ? "badge empty" : "badge";
+  const eb = document.getElementById("elzBadge");
+  if (ph.E_Z_uEV < 5.0) {
+    eb.textContent = "NO B_z · DEGENERATE (E↓=E↑)";
+    eb.className = "badge warn";
+  } else {
+    eb.textContent = ph.elz_aligned ? "E↓ < E_F < E↑ ✓" : "E_F misaligned";
+    eb.className = ph.elz_aligned ? "badge ok" : "badge warn";
+  }
+
+  // Update integrated 3D magpylib cones + back-wall Bz/Bx curves
+  const bc = st.scene_3d.b_cones;
+  Plotly.restyle("plot3d", { u: [bc.u], v: [bc.v], w: [bc.w] }, [idxCones]);
+  Plotly.restyle("plot3d", {
+    z: [st.scene_3d.Bz_1d.map(b => 25 + b * B_RIBBON_SCALE),
+        st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE)]
+  }, [idxBz, idxBx]);
+
+  // Update static 3D potential + spin-resolved eigenstate clouds across BOTH Dot 1 & Dot 2
+  if (!st.anim) {
+    const tq = st.two_q || { charge: "00", p1_dn: 0, p1_up: 0, p2_dn: 0, p2_up: 0 };
+    const showD1 = tq.charge === "10" || tq.charge === "11" || sp.p0 < 0.9;
+    const showD2 = tq.charge === "01" || tq.charge === "11";
+    const d1dn = tq.charge === "11" ? tq.p1_dn : (tq.charge === "01" ? 0.0 : sp.pdn);
+    const d1up = tq.charge === "11" ? tq.p1_up : (tq.charge === "01" ? 0.0 : sp.pup);
+    const f = buildFrameSurfaces(
+      st.scene_3d.U_xy, st.params.E_F_3d,
+      st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
+      0.0, 0.0, sp.p0, showD1 ? d1dn : 0.0, showD1 ? d1up : 0.0,
+      showD2 ? { psiDot2: st.scene_3d.psi_dot2, p2dn: tq.p2_dn, p2up: tq.p2_up } : null
+    );
+    const p0Eff = tq.charge === "11" || tq.charge === "10" ? 0.0 : (tq.charge === "01" ? 1.0 : sp.p0);
+    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - p0Eff);
+    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+    updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+    Plotly.restyle("plot3d", {
+      z: [f.zU, f.zPud, [[f.zEf, f.zEf], [f.zEf, f.zEf]], f.zDn, f.zUp],
+      surfacecolor: [clip2d(f.U, -48, 48), f.nPud, [[0,0],[0,0]],
+                     f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                     f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+    }, [idxU, idxPud, idxEf, idxCloudDn, idxCloudUp]);
+  }
+
+  // Energy ladder (dashed magenta overlay makes exact degeneracy visible at B_z = 0!)
+  const lv = st.levels, cur = lv.cur;
+  const isDeg = ph.E_Z_uEV < 2.0;
+  Plotly.react("plotLvl", [
+    { x: lv.f_curve, y: lv.e_grid, fill: "tozerox", fillcolor: "rgba(34,197,94,0.18)", line: { color: "#22c55e", width: 2 }, name: "f(E)" },
+    { x: [0, 1.25], y: [0, 0], line: { color: "#22c55e", width: 1.4, dash: "dash" }, name: "E_F = 0" },
+    { x: [0.06, 1.08], y: [cur[0], cur[0]], line: { color: "#38bdf8", width: 3 }, name: isDeg ? `E↓=E↑ (${cur[0].toFixed(1)})` : `E↓ (${cur[0].toFixed(1)})` },
+    { x: [0.06, 1.08], y: [cur[1], cur[1]], line: { color: "#c026d3", width: 3, dash: isDeg ? "dash" : "solid" }, name: isDeg ? `DEGENERATE` : `E↑ (${cur[1].toFixed(1)})` },
+    { x: [0.06, 1.08], y: [cur[2], cur[2]], line: { color: "#fb923c", width: 1.6, dash: "dot" }, name: `v+ (${cur[2].toFixed(0)})` },
+  ], {
+    ...DARK, margin: { l: 46, r: 10, t: 8, b: 28 },
+    legend: { x: 0.44, y: 0.99, bgcolor: "rgba(15,23,42,0.75)", font: { size: 9 } },
+    xaxis: { title: "Occupancy f(E)", range: [-0.05, 1.25] },
+    yaxis: { title: "E − E_F (µeV)", range: [Math.min(-155, cur[0]-30), Math.max(120, cur[2]+30)] },
+  }, { responsive: true, displaylogo: false });
+  document.getElementById("lvlHead").textContent =
+    isDeg
+      ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${cur[0].toFixed(1)} µeV, E_Z=0)`
+      : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
+
+  // Pulse history: only jump straight to full history when NOT animating!
+  updateGuideUI(st);
+  const h = st.history;
+  if (!st.anim) {
+    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+    lastHistLen = h.t.length;
+    lastShot = st.shot;
+    if (activeTab === "elz") renderExpPanel();
+  } else {
+    if (st.shot) lastShot = st.shot;
+    playRealTimePulse(st, st.anim);
+  }
+}
+
+// REAL-TIME 3D PULSE ANIMATION: warps U(x,y), flashes gates, shakes EDSR RF ring,
+// flows real WKB tunneling density across B_RES, and draws BOTH the 5-level Lindblad
+// population history AND the Elzerman blip trace LIVE frame-by-frame!
+function playRealTimePulse(st, anim) {
+  clearInterval(animTimer);
+  document.getElementById("animStatus").textContent = anim.label;
+
+  const N = anim.p0.length;
+  const h = st.history;
+  const hLen = h.t.length;
+  // Determine where this pulse segment begins inside st.history
+  const prevLen = anim.kind === "full" ? 1 : Math.max(1, Math.min(lastHistLen, hLen - 1));
+
+  // Auto-enable the optional B-field layer during a magnet ramp so Zeeman + B_z(x) are immediately visible!
+  isMagnetRamping = (anim.kind === "magnet");
+  if (anim.kind === "magnet" && !bFieldVisible) {
+    toggleBField();
+  }
+
+  // Clear pulse waveform & draw progressively
+  Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
+  if (anim.kind === "full") {
+    Plotly.restyle("plotHist", { x: [[h.t[0]], [h.t[0]], [h.t[0]], [h.t[0]]], y: [[h.p0[0]], [h.pdn[0]], [h.pup[0]], [h.pvu[0]]] }, [0, 1, 2, 3]);
+  }
+
+  const baseU = st.scene_3d.U_xy;
+  const psiDot1 = st.scene_3d.psi_dot1;
+  const bridgeXY = st.scene_3d.bridge_xy;
+  const ef = st.params.E_F_3d;
+  const wfX = [], wfP1 = [], wfBr = [], wfRf = [];
+  let k = 0;
+
+  animTimer = setInterval(() => {
+    if (k >= N) {
+      clearInterval(animTimer);
+      isMagnetRamping = false;
+      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color],
+                                 opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] },
+                               [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+      Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
+      // Snap cleanly to final exact history, energy ladder & header numbers
+      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+      lastHistLen = hLen;
+      const cur = st.levels.cur;
+      Plotly.restyle("plotLvl", {
+        y: [[cur[0], cur[0]], [cur[1], cur[1]], [cur[2], cur[2]]],
+        "line.width": [2 + 6 * st.state_probs.pdn, 2 + 6 * st.state_probs.pup, 1.6],
+      }, [2, 3, 4]);
+      document.getElementById("lvlHead").textContent =
+        `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`;
+      const sp = st.state_probs;
+      document.getElementById("st_p0").textContent = sp.p0.toFixed(2);
+      document.getElementById("st_pdn").textContent = sp.pdn.toFixed(2);
+      document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
+      document.getElementById("st_ez").textContent = st.physics.E_Z_uEV.toFixed(1);
+      document.getElementById("st_fl1").textContent = st.physics.f_L1_GHz.toFixed(3);
+      document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
+      document.getElementById("ov_grad").textContent = st.physics.dBx_dx_mT_nm.toFixed(2);
+      const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
+      if (slB && vlB) { slB.value = st.params.B0_T; vlB.textContent = st.params.B0_T.toFixed(2); }
+      // Snap back-wall B_z/B_x and cones cleanly
+      const bcEnd = st.scene_3d.b_cones;
+      Plotly.restyle("plot3d", { u: [bcEnd.u], v: [bcEnd.v], w: [bcEnd.w] }, [idxCones]);
+      Plotly.restyle("plot3d", {
+        z: [st.scene_3d.Bz_1d.map(b => 25 + b * B_RIBBON_SCALE),
+            st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE)]
+      }, [idxBz, idxBx]);
+      document.getElementById("ov_p1").textContent = "+0.000";
+      document.getElementById("ov_br").textContent = "+0.000";
+      document.getElementById("ov_rf").textContent = "OFF";
+      updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+      if (wiringVisible) {
+        Plotly.restyle("plot3d", {
+          "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["RF_LINE"], wireBaseCol["SET_OUT"]],
+          "line.width": [3.2, 3.2, 4.2, 4.2],
+        }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+      }
+      return;
+    }
+
+    // Pause frame mutation briefly while user drags/zooms the 3D camera
+    if (isUserDragging) return;
+
+    const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
+    const dvP2 = anim.dv_p2 ? anim.dv_p2[k] : 0.0;
+    const dvBm = anim.dv_bm ? anim.dv_bm[k] : 0.0;
+    const frac = k / Math.max(N - 1, 1);
+    const xDot1 = meta.dot1_x;
+    const xDot2 = meta.dot2_x;
+    const xRes = -260.0;
+    const psiDot2 = st.scene_3d.psi_dot2;
+
+    // Directional spin-resolved tunneling, shuttling D1<->D2, and exchange waves!
+    let waveOpts = {
+      psiDot2,
+      p2dn: anim.p2_dn ? anim.p2_dn[k] : 0.0,
+      p2up: anim.p2_up ? anim.p2_up[k] : 0.0,
+      dvP2, dvBm, jGlow: 0.0,
+    };
+    if (anim.kind === "load") {
+      waveOpts.dnX = xRes + (xDot1 - xRes) * frac; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * frac);
+    } else if (anim.kind === "unload") {
+      const wasUp = anim.pup[0] > anim.pdn[0];
+      if (wasUp) { waveOpts.upX = xDot1 + (xRes - xDot1) * frac; waveOpts.upAmp = 0.95 * Math.sin(Math.PI * frac); }
+      else       { waveOpts.dnX = xDot1 + (xRes - xDot1) * frac; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * frac); }
+    } else if (anim.kind === "shuttle_12") {
+      waveOpts.dnX = xDot1 + (xDot2 - xDot1) * frac; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * frac);
+    } else if (anim.kind === "shuttle_21") {
+      waveOpts.dnX = xDot2 + (xDot1 - xDot2) * frac; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * frac);
+    } else if (anim.kind === "load_11") {
+      if (frac < 0.35) { const u = frac / 0.35; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
+      else if (frac < 0.68) { const u = (frac - 0.35) / 0.33; waveOpts.dnX = xDot1 + (xDot2 - xDot1) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u); }
+      else { const u = (frac - 0.68) / 0.32; waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u); }
+    } else if (anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "psb_readout") {
+      waveOpts.jGlow = Math.abs(dvBm) > 0.04 ? Math.min(1.0, Math.abs(dvBm) / 0.22) : 0.0;
+    } else if (anim.kind === "readout" && anim.label.startsWith("ELZERMAN BLIP")) {
+      if (frac < 0.5) {
+        const u = frac / 0.5;
+        waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
+      } else {
+        const u = (frac - 0.5) / 0.5;
+        waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
+      }
+    } else if (anim.kind === "full") {
+      if (k < 16) {
+        const u = k / 15;
+        waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 0.95 * Math.sin(Math.PI * u);
+      } else if (k >= 36 && anim.bridge[k] > 0.25) {
+        const rFrac = (k - 36) / 19;
+        if (rFrac < 0.5) {
+          const u = rFrac / 0.5;
+          waveOpts.upX = xDot1 + (xRes - xDot1) * u; waveOpts.upAmp = 1.0 * Math.sin(Math.PI * u);
+        } else {
+          const u = (rFrac - 0.5) / 0.5;
+          waveOpts.dnX = xRes + (xDot1 - xRes) * u; waveOpts.dnAmp = 1.0 * Math.sin(Math.PI * u);
+        }
+      }
+    }
+
+    const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], anim.pdn[k], anim.pup[k], waveOpts);
+
+    // Sync LIVE SET current (bright fast stream when Dot 1 empties = blip!)
+    if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
+      const si = Math.min(lastShot.i_nA.length - 1, Math.floor(anim.shot_frac[k] * (lastShot.i_nA.length - 1)));
+      currentIset = Math.max(0.05, lastShot.i_nA[si]);
+    } else {
+      currentIset = 1.15 - (1.15 - 0.18) * (1.0 - anim.p0[k]);
+    }
+    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+
+    // Advance live SET conduction-electron stream right inside this frame (single batched update!)
+    const speed = 0.015 + 0.065 * Math.max(0.0, Math.min(1.2, (currentIset - 0.15) / 1.05));
+    setPhase = (setPhase + speed) % 1.0;
+    const ec = setElectronCoords(setPhase, currentIset);
+
+    // Minimal typed Plotly.restyle calls (only during active pulse, paused on drag/wheel)
+    const p1Col = (rf > 0.15 && Math.abs(dvP1) > 0.02) ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
+    const brCol = dvBr > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
+    const bmCol = dvBm > 0.04 ? "#fde047" : ROLE_META.barrier.color;
+    const p2Col = (rf > 0.15 && Math.abs(dvP2) > 0.02) ? "#d946ef" : (dvP2 > 0.04 ? "#38bdf8" : (dvP2 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
+    Plotly.restyle("plot3d", {
+      z: [f.zU, f.zPud, f.zDn, f.zUp],
+      surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
+                     f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                     f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+    }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
+    Plotly.restyle("plot3d", {
+      x: [ec.xs], y: [ec.ys], z: [ec.zs],
+      "marker.color": [ec.color],
+      "marker.size": [ec.size],
+      "marker.opacity": [ec.opacity],
+    }, [idxSetFlow]);
+
+    Plotly.restyle("plot3d", {
+      color: [p1Col, brCol, bmCol, p2Col],
+      opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
+                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity,
+                dvBm > 0.04 ? 0.92 : ROLE_META.barrier.opacity,
+                (rf > 0.15 && Math.abs(dvP2) > 0.02) || Math.abs(dvP2) > 0.04 ? 0.88 : ROLE_META.plunger.opacity],
+    }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+    Plotly.restyle("plot3d", { opacity: [rf * 0.92] }, [idxRfRing]);
+
+    // Sync live 3D coax wire glow (AWG -> P1/B_RES, VSG -> Bias-Tee, SET -> Digitizer)!
+    updateInstrumentReadouts(currentIset, dvP1, dvBr, rf);
+    if (wiringVisible) {
+      const setWireCol = currentIset > 0.65 ? "#4ade80" : "#0f766e";
+      const rfWireCol = rf > 0.15 ? "#f0abfc" : wireBaseCol["RF_LINE"];
+      Plotly.restyle("plot3d", {
+        "line.color": [p1Col, brCol, rfWireCol, setWireCol],
+        "line.width": [Math.abs(dvP1) > 0.04 || rf > 0.15 ? 6.0 : 3.2,
+                       dvBr > 0.04 ? 6.0 : 3.2,
+                       rf > 0.15 ? 6.5 : 4.2,
+                       currentIset > 0.65 ? 6.5 : 4.0],
+      }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+    }
+
+    // Live growing 5-level Lindblad population history!
+    const endIdx = Math.max(2, Math.min(hLen, Math.round(prevLen + ((k + 1) / N) * (hLen - prevLen))));
+    Plotly.restyle("plotHist", {
+      x: [h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx), h.t.slice(0, endIdx)],
+      y: [h.p0.slice(0, endIdx), h.pdn.slice(0, endIdx), h.pup.slice(0, endIdx), h.pvu.slice(0, endIdx)],
+    }, [0, 1, 2, 3]);
+
+    // Live growing pulse waveform!
+    wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25);
+    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
+
+    // Live header stats matching the exact current frame!
+    document.getElementById("st_p0").textContent = h.p0[endIdx - 1].toFixed(2);
+    document.getElementById("st_pdn").textContent = h.pdn[endIdx - 1].toFixed(2);
+    document.getElementById("st_pup").textContent = h.pup[endIdx - 1].toFixed(2);
+    document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
+    document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
+    document.getElementById("ov_rf").textContent = rf > 0.1 ? `ON (${(rf*100).toFixed(0)}%)` : "OFF";
+
+    // Sync live Energy Ladder (E↓, E↑, v+) sliding across f(E) AND splitting with B_z!
+    if (anim.mu_trace) {
+      const muNow = anim.mu_trace[k];
+      const eZ = anim.ez_trace ? anim.ez_trace[k] : st.physics.E_Z_uEV;
+      const eV = st.params.E_v_uEV;
+      const eDn = muNow - 0.5 * eZ;
+      const eUp = muNow + 0.5 * eZ;
+      const eVp = muNow + eV - 0.5 * eZ;
+      const kT = Math.max(0.08617 * st.params.T_e_mK, 0.2);
+      const fDn = 1.0 / (1.0 + Math.exp(Math.max(-50, Math.min(50, eDn / kT))));
+      const fUp = 1.0 / (1.0 + Math.exp(Math.max(-50, Math.min(50, eUp / kT))));
+      const pdnNow = anim.pdn[k], pupNow = anim.pup[k];
+      Plotly.restyle("plotLvl", {
+        y: [[eDn, eDn], [eUp, eUp], [eVp, eVp]],
+        "line.width": [2 + 6 * pdnNow, 2 + 6 * pupNow, 1.6],
+      }, [2, 3, 4]);
+      document.getElementById("lvlHead").textContent =
+        eZ < 2.0
+          ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${eDn.toFixed(1)} µeV, E_Z=0)`
+          : `Energy Ladder (μ₁=${muNow.toFixed(0)} µeV, E_Z=${eZ.toFixed(1)} µeV) · f(E↓)=${fDn.toFixed(2)}, f(E↑)=${fUp.toFixed(2)}`;
+      const eb = document.getElementById("elzBadge");
+      if (eZ < 5.0) {
+        eb.textContent = "NO B_z · DEGENERATE (E↓=E↑)";
+        eb.className = "badge warn";
+      } else {
+        const aligned = (eDn < 0 && eUp > 0);
+        eb.textContent = aligned ? "E↓ < E_F < E↑ ✓" : (eUp < 0 ? "Both < E_F (LOAD/CTRL)" : "Both > E_F (EMPTY)");
+        eb.className = aligned ? "badge ok" : "badge warn";
+      }
+    }
+
+    // Live 3D B_z(x) / B_x(x) ramp + live header/slider updates during Phase 0 magnet ramp!
+    if (anim.kind === "magnet" && anim.b0_trace && meta.bz_unit_1d) {
+      const bNow = anim.b0_trace[k];
+      const mNow = anim.m_trace[k];
+      const ezNow = anim.ez_trace[k];
+      const flNow = anim.fl1_trace[k];
+      const grNow = anim.grad_trace[k];
+      Plotly.restyle("plot3d", {
+        z: [meta.bz_unit_1d.map(u => 25 + (bNow + mNow * u) * B_RIBBON_SCALE),
+            meta.bx_unit_1d.map(u => 25 + (mNow * u) * B_RIBBON_SCALE)],
+      }, [idxBz, idxBx]);
+      document.getElementById("st_ez").textContent = ezNow.toFixed(1);
+      document.getElementById("st_fl1").textContent = flNow.toFixed(3);
+      document.getElementById("ov_M").textContent = (mNow >= 0 ? "+" : "") + mNow.toFixed(2);
+      document.getElementById("ov_grad").textContent = grNow.toFixed(2);
+      const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
+      if (slB && vlB) { slB.value = bNow; vlB.textContent = bNow.toFixed(2); }
+      wfP1[wfP1.length - 1] = bNow; // display B_0(t) ramp live on waveform panel
+      Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
+    }
+
+    // Sync growing Elzerman trace live during readout!
+    if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0 && activeTab === "elz") {
+      const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
+      renderExpPanel(upto);
+    }
+    k++;
+  }, 85);
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  ["elz", "rabi", "spec", "twoq"].forEach(t =>
+    document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab)
+  );
+  renderExpPanel();
+}
+
+function renderExpPanel(elzLen=null) {
+  const note = document.getElementById("expNote");
+  if (activeTab === "twoq") {
+    const tq = currentBase && currentBase.two_q ? currentBase.two_q : { charge: "00", dd: 1, du: 0, ud: 0, uu: 0, p_valley: 0, p_s02: 0, p_s20: 0, p_leak: 0, concurrence: 0, dim: 18 };
+    const ph = currentBase && currentBase.physics ? currentBase.physics : { J_MHz: 0, f_L1_GHz: 0, f_L2_GHz: 0, E_Z_uEV: 0 };
+    const eV = currentBase && currentBase.params ? currentBase.params.E_v_uEV : 180;
+    const hotspot = ph.E_Z_uEV >= 10 && Math.abs(eV - ph.E_Z_uEV) < 15;
+    note.textContent = `${tq.dim || 18}-st · (${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · Leak=${((tq.p_leak||0)*100).toFixed(1)}% · J=${(ph.J_MHz||0).toFixed(1)} MHz${hotspot ? " · ⚠ HOTSPOT E_v≈E_Z!" : ""}`;
+    note.style.color = hotspot ? "#f87171" : "var(--green)";
+    const vals = [tq.dd, tq.du, tq.ud, tq.uu, tq.p_valley || 0, tq.p_s02 || 0, tq.p_s20 || 0];
+    Plotly.react("plotExp", [{
+      type: "bar",
+      x: ["|↓↓⟩", "|↓↑⟩", "|↑↓⟩", "|↑↑⟩", "v+ leak", "S(0,2)", "S(2,0)"],
+      y: vals,
+      marker: { color: ["#38bdf8", "#818cf8", "#a855f7", "#e879f9", "#fb923c", "#f59e0b", "#ef4444"] },
+      text: vals.map(v => v.toFixed(3)),
+      textposition: "outside",
+      textfont: { color: "#e2e8f0", size: 9 },
+    }], {
+      ...DARK, showlegend: false,
+      yaxis: { title: "Probability", range: [0, 1.15] },
+      xaxis: { title: `18-State Spin–Valley + Fermi–Hubbard Basis (Charge ${tq.charge[0]},${tq.charge[1]})` },
+    }, { responsive: true, displaylogo: false });
+    return;
+  }
+  note.style.color = "var(--green)";
+  if (activeTab === "elz") {
+    if (!lastShot) {
+      note.textContent = "Click Readout (Elzerman)";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Readout Time (µs)", range: [0, 50] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
+    const iy = elzLen ? lastShot.i_nA.slice(0, elzLen) : lastShot.i_nA;
+    note.textContent = `True=${lastShot.true_up ? "UP" : "DN"} · Det=${lastShot.detected ? "BLIP" : "FLAT"}`;
+    Plotly.react("plotExp", [
+      { x: tx, y: iy, line: { color: "#22c55e", width: 1.7 } },
+      { x: [0, 50], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
+    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 50] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+  } else if (activeTab === "rabi") {
+    if (!lastRabi) {
+      note.textContent = "Click Run Rabi";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "EDSR Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    note.textContent = `${lastRabi.progress || ""} f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`;
+    Plotly.react("plotExp", [
+      { x: lastRabi.shot_t_ns, y: lastRabi.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
+      { x: lastRabi.t_ns, y: lastRabi.p_up, name: "Lindblad (measured pts)", line: { color: "#c026d3", width: 2, dash: "dot" } },
+    ], {
+      ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
+      xaxis: { title: "EDSR Pulse Duration (ns)", range: [0, lastRabi.t_max_ns || undefined] },
+      yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
+      shapes: lastRabi.pi_time_ns ? [{ type: "line", x0: lastRabi.pi_time_ns, x1: lastRabi.pi_time_ns, y0: 0, y1: 1, line: { color: "#fbbf24", width: 1, dash: "dot" } }] : [],
+    }, { responsive: true, displaylogo: false });
+  } else {
+    if (!lastSpec) {
+      note.textContent = "Click Run Spectroscopy";
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Detuning Δf (MHz)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      return;
+    }
+    note.textContent = `${lastSpec.progress || ""} f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz`;
+    Plotly.react("plotExp", [
+      { x: lastSpec.df_MHz, y: lastSpec.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
+      { x: lastSpec.df_MHz, y: lastSpec.p_up, name: "Lindblad", fill: "tozeroy", fillcolor: "rgba(56,189,248,0.14)", line: { color: "#38bdf8", width: 2 } },
+    ], {
+      ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
+      xaxis: { title: `Detuning from f_L1 = ${lastSpec.f_L1_GHz} GHz (MHz)`, range: [-28, 28] },
+      yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
+    }, { responsive: true, displaylogo: false });
+  }
+}
+
+async function syncParams() {
+  const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, params: readParams() }) });
+  const st = await r.json();
+  if (!st.error) renderState(st);
+}
+async function sendPulse(kind) {
+  const params = readParams();
+  if (isMagnetRamping) {
+    isMagnetRamping = false;
+    const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
+    if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
+  }
+  if (kind === "readout" || kind === "full") didReadout = true;
+  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
+    activeTab = "twoq";
+    ["elz", "rabi", "spec", "twoq"].forEach(t =>
+      document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")
+    );
+  }
+  const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, kind, params }) });
+  const st = await r.json();
+  if (!st.error) { renderState(st); if (activeTab === "twoq") renderExpPanel(); }
+}
+function stopExperiment() {
+  expAbort = true;
+  expRunning = false;
+  document.getElementById("btnStopExp").style.display = "none";
+}
+
+function flash3dExpPoint(pt, phaseIdx) {
+  if (!currentBase || isUserDragging) return;
+  const st = currentBase;
+  const rfAmp = pt.rf_pulse ? pt.rf_pulse.dv_p1 : 0.14;
+  const dvP1 = rfAmp * Math.sin(phaseIdx * 1.4);
+  const dvBr = (phaseIdx % 2 === 1) ? 0.14 : 0.0;
+  const f = buildFrameSurfaces(
+    st.scene_3d.U_xy, st.params.E_F_3d,
+    st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
+    dvP1, dvBr, pt.state_probs.p0, Math.max(0, 1 - pt.state_probs.p0 - pt.p_up_ideal), pt.p_up_ideal,
+    (phaseIdx % 2 === 1) ? { upX: meta.dot1_x - 35, upAmp: 0.55 } : null
+  );
+  currentIset = 1.15 - (1.15 - 0.18) * (1.0 - pt.state_probs.p0);
+  document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+  Plotly.restyle("plot3d", {
+    z: [f.zU, f.zPud, f.zDn, f.zUp],
+    surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
+                   f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                   f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+  }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
+  Plotly.restyle("plot3d", { color: ["#d946ef"], opacity: [0.90] }, [gateIdx["P1"]]);
+  Plotly.restyle("plot3d", { color: [dvBr > 0 ? "#fde047" : ROLE_META.res_barrier.color] }, [gateIdx["B_RES"]]);
+  Plotly.restyle("plot3d", { opacity: [0.85] }, [idxRfRing]);
+  updateInstrumentReadouts(currentIset, dvP1, dvBr, 1.0);
+  if (wiringVisible) {
+    Plotly.restyle("plot3d", {
+      "line.color": ["#e879f9", dvBr > 0 ? "#fde047" : wireBaseCol["B_RES"], "#f0abfc", currentIset > 0.65 ? "#4ade80" : "#0f766e"],
+      "line.width": [6.0, dvBr > 0 ? 6.0 : 3.2, 6.5, currentIset > 0.65 ? 6.5 : 4.0],
+    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+  }
+  document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
+  document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
+  document.getElementById("ov_rf").textContent = `LIVE (${pt.rf_pulse.df_MHz >= 0 ? "+" : ""}${pt.rf_pulse.df_MHz} MHz)`;
+  document.getElementById("st_pup").textContent = pt.p_up_ideal.toFixed(2);
+  document.getElementById("st_pdn").textContent = (1 - pt.p_up_ideal).toFixed(2);
+  document.getElementById("st_p0").textContent = pt.state_probs.p0.toFixed(2);
+  const h = pt.history;
+  Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
+  lastHistLen = h.t.length;
+}
+
+function restore3dGates() {
+  Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
+  Plotly.restyle("plot3d", { color: [ROLE_META.res_barrier.color], opacity: [ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
+  Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
+  document.getElementById("ov_p1").textContent = "+0.000";
+  document.getElementById("ov_br").textContent = "+0.000";
+  document.getElementById("ov_rf").textContent = "OFF";
+  updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+  if (wiringVisible) {
+    Plotly.restyle("plot3d", {
+      "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["RF_LINE"], wireBaseCol["SET_OUT"]],
+      "line.width": [3.2, 3.2, 4.2, 4.2],
+    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+  }
+}
+
+async function runLiveSweep(mode) {
+  stopExperiment();
+  clearInterval(animTimer);
+  isMagnetRamping = false;
+  expRunning = true;
+  expAbort = false;
+  document.getElementById("btnStopExp").style.display = "inline-block";
+  switchTab(mode);
+
+  const ph0 = currentBase ? currentBase.physics : { pi_time_ns: 45, f_rabi_MHz: 11, f_L1_GHz: 11.25, f_L2_GHz: 10.72 };
+  let values = [];
+  if (mode === "rabi") {
+    const tMax = Math.min(Math.max(240, Math.round(4.0 * ph0.pi_time_ns / 10) * 10), 1200);
+    const nPts = 28;
+    values = Array.from({ length: nPts }, (_, i) => (i * tMax) / (nPts - 1));
+    lastRabi = { t_ns: [], p_up: [], shot_t_ns: [], shot_p_up: [], f_rabi_MHz: ph0.f_rabi_MHz, pi_time_ns: ph0.pi_time_ns, t_max_ns: tMax, progress: "0/" + nPts };
+  } else {
+    const nPts = 33;
+    values = Array.from({ length: nPts }, (_, i) => -28 + (56 * i) / (nPts - 1));
+    lastSpec = { df_MHz: [], p_up: [], shot_p_up: [], f_L1_GHz: ph0.f_L1_GHz, f_L2_GHz: ph0.f_L2_GHz, progress: "0/" + nPts };
+  }
+  renderExpPanel();
+
+  for (let i = 0; i < values.length; i++) {
+    if (expAbort) break;
+    const val = values[i];
+    const r = await fetch("/api/exp_point", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sim: SIM_MODE, mode, value: val, shots: 24, params: readParams() }),
+    });
+    const pt = await r.json();
+    if (pt.error || expAbort) break;
+
+    lastShot = pt.shot;
+    if (mode === "rabi") {
+      lastRabi.t_ns.push(pt.x_val);
+      lastRabi.p_up.push(pt.p_up_ideal);
+      lastRabi.shot_t_ns.push(pt.x_val);
+      lastRabi.shot_p_up.push(pt.p_up_meas);
+      lastRabi.f_rabi_MHz = pt.physics.f_rabi_MHz;
+      lastRabi.pi_time_ns = pt.physics.pi_time_ns;
+      lastRabi.progress = `[${i + 1}/${values.length}]`;
+      document.getElementById("animStatus").textContent =
+        `LIVE RABI [${i + 1}/${values.length}]: τ=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Elzerman blips (${pt.p_up_meas.toFixed(2)})`;
+    } else {
+      lastSpec.df_MHz.push(pt.x_val);
+      lastSpec.p_up.push(pt.p_up_ideal);
+      lastSpec.shot_p_up.push(pt.p_up_meas);
+      lastSpec.f_L1_GHz = pt.physics.f_L1_GHz;
+      lastSpec.f_L2_GHz = pt.physics.f_L2_GHz;
+      lastSpec.progress = `[${i + 1}/${values.length}]`;
+      document.getElementById("animStatus").textContent =
+        `LIVE SPECTROSCOPY [${i + 1}/${values.length}]: f=${pt.f_GHz.toFixed(4)} GHz (${pt.x_val >= 0 ? "+" : ""}${pt.x_val.toFixed(1)} MHz) · ${pt.hits}/${pt.shots} blips`;
+    }
+    flash3dExpPoint(pt, i);
+    renderExpPanel();
+    // Brief pause so each real pulse visibly renders in the 3D scene!
+    await new Promise(res => setTimeout(res, 140));
+  }
+
+  restore3dGates();
+  expRunning = false;
+  document.getElementById("btnStopExp").style.display = "none";
+  if (!expAbort) {
+    document.getElementById("animStatus").textContent =
+      mode === "rabi"
+        ? `Rabi complete: f_R=${lastRabi.f_rabi_MHz} MHz, π=${lastRabi.pi_time_ns} ns (from real Elzerman shots).`
+        : `Spectroscopy complete: resonance at f_L1=${lastSpec.f_L1_GHz} GHz.`;
+  }
+}
+
+function toggleMagnet() {
+  const ez = currentBase ? currentBase.physics.E_Z_uEV : 0.0;
+  sendPulse(ez >= 10.0 ? "mag_off" : "mag_on");
+}
+
+function runRabi() {
+  if (currentBase && currentBase.physics.E_Z_uEV < 5.0) {
+    document.getElementById("animStatus").textContent = "Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!";
+    return;
+  }
+  didCharacterize = true;
+  runLiveSweep("rabi");
+}
+function runSpectroscopy() {
+  if (currentBase && currentBase.physics.E_Z_uEV < 5.0) {
+    document.getElementById("animStatus").textContent = "Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!";
+    return;
+  }
+  didCharacterize = true;
+  runLiveSweep("spec");
+}
+async function runFidelity() {
+  document.getElementById("animStatus").textContent = "Running 200-shot Elzerman fidelity...";
+  const r = await fetch("/api/fidelity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sim: SIM_MODE, n_shots: 200 }) });
+  const f = await r.json();
+  document.getElementById("animStatus").textContent =
+    `Fidelity (200 shots): F↑=${(f.F_up*100).toFixed(1)}% · F↓=${(f.F_dn*100).toFixed(1)}% · Vis=${(f.visibility*100).toFixed(1)}% (τ=${f.tau_res_us} µs)`;
+}
+function setCam(k) { Plotly.relayout("plot3d", { "scene.camera": cams[k] }); }
+function toggleBField() {
+  bFieldVisible = !bFieldVisible;
+  const vis = bFieldVisible ? true : "legendonly";
+  Plotly.restyle("plot3d", { visible: vis }, [idxCones, idxBz, idxBx]);
+  const btn = document.getElementById("btnToggleB");
+  btn.textContent = bFieldVisible ? "B-Field: ON" : "B-Field: OFF";
+  btn.classList.toggle("exp", bFieldVisible);
+}
+function toggleWiring() {
+  wiringVisible = !wiringVisible;
+  Plotly.restyle("plot3d", { visible: wiringVisible }, wireAllIdx);
+  const btn = document.getElementById("btnToggleWires");
+  btn.textContent = wiringVisible ? "Pinout: ON" : "Pinout: OFF";
+  btn.classList.toggle("exp", wiringVisible);
+}
+
+async function boot() {
+  const r = await fetch(`/api/init?mode=${SIM_MODE}`);
+  meta = await r.json();
+  buildSliders(meta.state.params);
+  initPlots(meta);
+}
+boot();
+</script>
+</body>
+</html>
