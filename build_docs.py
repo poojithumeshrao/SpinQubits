@@ -54,6 +54,7 @@ def build_seo_block(mode: str) -> str:
   <meta name="keywords" content="{m['keywords']}" />
   <meta name="author" content="Poojith U Rao" />
   <meta name="robots" content="index, follow" />
+  <meta name="google-site-verification" content="lFsGB39ErpmQ3plVKRNRYoJrIiFiKcHu1QCqTmdOUm0" />
   <link rel="canonical" href="{m['url']}" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="{m['title']}" />
