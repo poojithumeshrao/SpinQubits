@@ -34,6 +34,10 @@ from device_params import (
     X_MIN, X_MAX, Y_MIN, Y_MAX, Z_MIN, Z_2DEG,
     GATE_DEFS, MICROMAGNET_SPECS, FIELDS_NPZ_PATH,
 )
+from device_params_1q import (
+    X_MIN as X_MIN_1Q, X_MAX as X_MAX_1Q,
+    GATE_DEFS_1Q, MICROMAGNET_SPECS_1Q, FIELDS_1Q_NPZ_PATH,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
@@ -242,12 +246,21 @@ U_HUBBARD_UEV = 2000.0
 
 
 class MultiLayerSpinQubitEngine:
-    def __init__(self, npz_path=ROOT_DIR / FIELDS_NPZ_PATH, single_dot=False):
+    def __init__(self, npz_path=None, single_dot=False):
         self.lock = threading.Lock()
         self.single_dot = bool(single_dot)
-        self.npz_path = Path(npz_path)
+        if self.single_dot:
+            self.x_min, self.x_max = X_MIN_1Q, X_MAX_1Q
+            self.gate_defs = GATE_DEFS_1Q
+            self.micromagnets = MICROMAGNET_SPECS_1Q
+            self.npz_path = Path(npz_path) if npz_path else (ROOT_DIR / FIELDS_1Q_NPZ_PATH)
+        else:
+            self.x_min, self.x_max = X_MIN, X_MAX
+            self.gate_defs = GATE_DEFS
+            self.micromagnets = MICROMAGNET_SPECS
+            self.npz_path = Path(npz_path) if npz_path else (ROOT_DIR / FIELDS_NPZ_PATH)
         if not self.npz_path.exists():
-            raise FileNotFoundError(f"{self.npz_path} not found. Run build_3d_fields.py first.")
+            raise FileNotFoundError(f"{self.npz_path} not found. Run build_3d_fields{'_1q' if self.single_dot else ''}.py first.")
 
         data = np.load(self.npz_path)
         self.x3d = data["x"]
@@ -267,7 +280,7 @@ class MultiLayerSpinQubitEngine:
         self.dBx_dx_unit = np.gradient(self.Bx_unit_1d, self.x3d)
 
         # Crisp 3D display grid
-        self.x_disp = np.linspace(X_MIN, X_MAX, 72)
+        self.x_disp = np.linspace(self.x_min, self.x_max, 72)
         self.y_disp = np.linspace(Y_MIN, Y_MAX, 32)
         Yd, Xd = np.meshgrid(self.y_disp, self.x_disp, indexing="ij")
         pts_xy = np.stack([Yd, Xd], axis=-1)
@@ -280,7 +293,7 @@ class MultiLayerSpinQubitEngine:
             for c in range(3)
         ], axis=-1)
 
-        self.default_v = {g[0]: g[9] for g in GATE_DEFS}
+        self.default_v = {g[0]: g[9] for g in self.gate_defs}
         i_d1 = int(np.argmin(np.abs(self.x3d - self.dot1_x0)))
         self.alpha_p1 = float(self.unit_phi_xz_raw[self.gate_names.index("P1"), self.iz_2deg, i_d1])
         self.dx_dV = self._compute_edsr_sensitivity()
@@ -290,8 +303,8 @@ class MultiLayerSpinQubitEngine:
         self.params = {
             "ACC_RES":     self.default_v["ACC_RES"],
             "B_RES":       self.default_v["B_RES"],
-            "BM":          self.default_v["BM"],
-            "P2":          self.default_v["P2"],
+            "BM":          self.default_v.get("BM", self.default_v.get("B_RIGHT", -0.42)),
+            "P2":          self.default_v.get("P2", 0.0),
             "ISO":         self.default_v["ISO"],
             "P_SET":       self.default_v["P_SET"],
             "E_F_3d":      -14.0,
@@ -511,12 +524,14 @@ class MultiLayerSpinQubitEngine:
 
     def _scene_3d(self, p):
         v = dict(self.default_v)
-        for k in ("ACC_RES", "B_RES", "BM", "P2", "ISO", "P_SET"):
-            v[k] = p[k]
+        for k in ("ACC_RES", "B_RES", "ISO", "P_SET"):
+            if k in v:
+                v[k] = p[k]
         if self.single_dot:
-            # True single-dot configuration: pinch off Dot 2 & remove extra barrier so only Dot 1 forms!
-            v["P2"] = -0.22
-            v["BR"] = -0.35
+            v["B_RIGHT"] = p["BM"]
+        else:
+            v["BM"] = p["BM"]
+            v["P2"] = p["P2"]
         phi_xy = sum(v[n] * self.unit_phi_xy[n] for n in self.gate_names)
         U_xy, n_xy = apply_tf_screening_2d(-1000.0 * phi_xy, E_F=p["E_F_3d"])
         psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2 = compute_real_dot1_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
@@ -1503,24 +1518,23 @@ class MultiLayerSpinQubitEngine:
             "z_2deg": float(Z_2DEG),
             "dot1_x": round(self.dot1_x0, 2),
             "dot2_x": round(self.dot2_x0, 2),
-            "bounds": {"x": [X_MIN, X_MAX], "y": [Y_MIN, Y_MAX], "z": [Z_MIN, 114.0]},
+            "set_x": 48.0 if self.single_dot else 160.0,
+            "bounds": {"x": [self.x_min, self.x_max], "y": [Y_MIN, Y_MAX], "z": [Z_MIN, 114.0]},
             "gates": [
-                {"name": ("B_RIGHT" if (self.single_dot and n == "BM") else n),
-                 "role": role, "layer": layer,
+                {"name": n, "role": role, "layer": layer,
                  "x0": xl, "x1": xr, "y0": ym, "y1": yp, "z0": zb, "z1": zt}
-                for n, role, layer, xl, xr, ym, yp, zb, zt, _ in GATE_DEFS
-                if not (self.single_dot and n in ("P2", "BR"))
+                for n, role, layer, xl, xr, ym, yp, zb, zt, _ in self.gate_defs
             ],
             "single_dot": self.single_dot,
             "micromagnets": [
                 {"name": n, "cx": cx, "cy": cy, "cz": cz, "lx": lx, "ly": ly, "lz": lz}
-                for n, cx, cy, cz, lx, ly, lz in MICROMAGNET_SPECS
+                for n, cx, cy, cz, lx, ly, lz in self.micromagnets
             ],
             # Unit-gate response surfaces (meV/V) so the browser warps 3D U(x,y) LIVE at 30+ FPS!
             "du_p1_xy": _r(-1000.0 * self.unit_phi_xy["P1"], 2),
             "du_bres_xy": _r(-1000.0 * self.unit_phi_xy["B_RES"], 2),
-            "du_p2_xy": _r(-1000.0 * self.unit_phi_xy["P2"], 2),
-            "du_bm_xy": _r(-1000.0 * self.unit_phi_xy["BM"], 2),
+            "du_p2_xy": _r(-1000.0 * self.unit_phi_xy["P2"], 2) if "P2" in self.unit_phi_xy else None,
+            "du_bm_xy": _r(-1000.0 * self.unit_phi_xy["BM"], 2) if "BM" in self.unit_phi_xy else None,
             # Unit Co micromagnet 1D profiles (T per M_mag) for live B_z ramp animation
             "bz_unit_1d": _r(self.Bz_unit_1d, 4),
             "bx_unit_1d": _r(self.Bx_unit_1d, 4),

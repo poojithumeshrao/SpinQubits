@@ -762,21 +762,21 @@ function addWiringAndInstruments(traces3d, gates) {
   wireAllIdx = [];
   const pushW = (tr) => { wireAllIdx.push(traces3d.length); traces3d.push(tr); return traces3d.length - 1; };
 
-  // Minimal perimeter port stubs for ALL 12 gates in GATE_DEFS (stay under z <= 40 nm)
+  // Minimal perimeter port stubs for ALL 10 compact single-dot gates (x in [-260, 120] nm)
   const routes = {
-    // Front edge (AWG-1 fast pulse ports + GND, single-dot 10 gates)
-    P1:      { side: "front", px: -165, py: -85,  end: [-165, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
-    B_RES:   { side: "front", px: -220, py: -110, end: [-220, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
-    B_RIGHT: { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → B_RIGHT" },
-    SCR_S:   { side: "front", px:  -32, py: -125, end: [ -32, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
+    // Front edge (AWG-1 fast pulse ports + GND)
+    P1:      { side: "front", px: -152, py: -85,  end: [-152, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
+    B_RES:   { side: "front", px: -206, py: -110, end: [-206, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
+    B_RIGHT: { side: "front", px:  -98, py: -110, end: [ -98, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → B_RIGHT" },
+    SCR_S:   { side: "front", px:  -20, py: -125, end: [ -20, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
 
     // Back edge (DC Bias Rack ports)
-    ACC_RES: { side: "back",  px: -261, py:  125, end: [-261,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
-    SCR_N:   { side: "back",  px: -130, py:  125, end: [-130,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
-    ISO:     { side: "back",  px:   48, py:  110, end: [  48,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
-    BL_SET:  { side: "back",  px:  105, py:  110, end: [ 105,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
-    P_SET:   { side: "back",  px:  160, py:   85, end: [ 160,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
-    BR_SET:  { side: "back",  px:  215, py:  110, end: [ 215,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR_SET" },
+    ACC_RES: { side: "back",  px: -244, py:  125, end: [-244,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
+    SCR_N:   { side: "back",  px: -120, py:  125, end: [-120,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
+    ISO:     { side: "back",  px:  -50, py:  110, end: [ -50,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
+    BL_SET:  { side: "back",  px:   -2, py:  110, end: [  -2,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
+    P_SET:   { side: "back",  px:   48, py:   85, end: [  48,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
+    BR_SET:  { side: "back",  px:   98, py:  110, end: [  98,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR_SET" },
   };
 
   const byName = Object.fromEntries(gates.map(g => [g.name, g]));
@@ -807,23 +807,23 @@ function addWiringAndInstruments(traces3d, gates) {
   wireBaseCol["RF_LINE"] = "#d946ef";
   wireIdx["RF_LINE"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [-184, -165], y: [-148, -134], z: [41, 39],
+    x: [-172, -152], y: [-148, -134], z: [41, 39],
     line: { color: "#d946ef", width: 4.0, dash: "dot" },
     name: "VSG EDSR RF → Bias-T (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
-  padX.push(-184); padY.push(-148); padZ.push(41); padC.push("#d946ef");
-  tagX.push(-188); tagY.push(-152); tagZ.push(43); tagT.push("RF");
+  padX.push(-172); padY.push(-148); padZ.push(41); padC.push("#d946ef");
+  tagX.push(-176); tagY.push(-152); tagZ.push(43); tagT.push("RF");
 
   // Short SET output pin toward external TIA + Digitizer
   wireBaseCol["SET_OUT"] = "#10b981";
   wireIdx["SET_OUT"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [160, 244], y: [-102, -102], z: [meta.z_2deg + 14, 18],
+    x: [48, 124], y: [-102, -102], z: [meta.z_2deg + 14, 18],
     line: { color: "#10b981", width: 4.0 },
     name: "SET Drain → External TIA + Digitizer (I_SET)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
-  padX.push(244); padY.push(-102); padZ.push(18); padC.push("#34d399");
-  tagX.push(248); tagY.push(-102); tagZ.push(21); tagT.push("I_SET");
+  padX.push(124); padY.push(-102); padZ.push(18); padC.push("#34d399");
+  tagX.push(128); tagY.push(-102); tagZ.push(21); tagT.push("I_SET");
 
   // Compact pin dots + channel tags at chip perimeter
   pushW({
@@ -906,15 +906,16 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   return { U, zU, zEf, zPud, nPud, zDn, zUp };
 }
 
-// Compute live SET conduction electron positions streaming through x = 160 nm
+// Compute live SET conduction electron positions streaming through SET center (48 nm)
 function setElectronCoords(phase, iSet) {
+  const sx = meta && meta.set_x !== undefined ? meta.set_x : 48.0;
   const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.15) / 1.05));
   const xs = [], ys = [], zs = [];
   for (let k = 0; k < SET_ELECTRONS; k++) {
     const u = (k / SET_ELECTRONS + phase) % 1.0;
     const y = -112.0 + 224.0 * u;
     const lane = (k % 3 - 1) * 9.0;
-    xs.push(160.0 + lane + 3.0 * Math.sin(u * Math.PI * 2 + k));
+    xs.push(sx + lane + 3.0 * Math.sin(u * Math.PI * 2 + k));
     ys.push(y);
     zs.push(meta.z_2deg + 10.0 + norm * 10.0);
   }
@@ -1053,16 +1054,16 @@ function initPlots(m) {
     textfont: { size: 9, color: "#e2e8f0" }, showlegend: false, hoverinfo: "skip",
   });
 
-  // Cobalt micromagnets hovering cleanly above Layer 3
+  // Single cobalt micromagnet hovering above Layer 3 (compact 1Q device)
   m.micromagnets.forEach((mm, idx) => {
     traces3d.push(boxMesh(
       mm.cx - mm.lx/2, mm.cx + mm.lx/2, mm.cy - mm.ly/2, mm.cy + mm.ly/2,
-      mm.cz - mm.lz/2, mm.cz + mm.lz/2, "#b08968", 0.22,
-      "Cobalt Micromagnets", idx === 0, "magnets"
+      mm.cz - mm.lz/2, mm.cz + mm.lz/2, "#b08968", 0.24,
+      "Cobalt Micromagnet (Single)", idx === 0, "magnets"
     ));
   });
 
-  // Physical coax wiring + bond pads connecting ALL 12 gates + SET to AWG / VSG / DC Bias / Digitizer
+  // Compact perimeter pinouts for the 10-gate single-dot + SET device
   addWiringAndInstruments(traces3d, m.gates);
 
   Plotly.newPlot("plot3d", traces3d, {
@@ -1073,10 +1074,10 @@ function initPlots(m) {
     legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
     scene: {
       uirevision: "keep",
-      xaxis: { title: "x (nm)", range: [-296, 260], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      xaxis: { title: "x (nm)", range: [-276, 138], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       yaxis: { title: "y (nm)", range: [-158, 158], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      aspectmode: "manual", aspectratio: { x: 2.25, y: 1.24, z: 0.94 },
+      aspectmode: "manual", aspectratio: { x: 1.85, y: 1.28, z: 0.96 },
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
@@ -1305,7 +1306,7 @@ function playRealTimePulse(st, anim) {
     const frac = k / Math.max(N - 1, 1);
     const xDot1 = meta.dot1_x;
     const xDot2 = meta.dot2_x;
-    const xRes = -260.0;
+    const xRes = -244.0;
     const psiDot2 = st.scene_3d.psi_dot2;
 
     // Directional spin-resolved tunneling, shuttling D1<->D2, and exchange waves!
