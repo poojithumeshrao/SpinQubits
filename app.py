@@ -52,8 +52,8 @@ def fermi_dirac(energy_ueV, temp_mK):
 
 
 def reservoir_tunnel_rate_us(v_bres):
-    """Exponential WKB tunnel rate Gamma_res(V_B_RES) in 1/us."""
-    return float(0.125 * np.exp(18.0 * (v_bres - (-0.22))))
+    """Exponential WKB tunnel rate Gamma_res(V_B_RES) in 1/us (sweet spot at -0.58 V -> 8 us)."""
+    return float(0.125 * np.exp(18.0 * (v_bres - (-0.58))))
 
 
 def apply_tf_screening_2d(U_bare, E_F=-16.0, kT=1.5, gamma=0.35, alpha_scr=12.0):
@@ -203,7 +203,7 @@ class MultiLayerSpinQubitEngine:
             "P2":          self.default_v["P2"],
             "ISO":         self.default_v["ISO"],
             "P_SET":       self.default_v["P_SET"],
-            "E_F_3d":      -16.0,
+            "E_F_3d":      -14.0,
             "mu_read_uEV": 0.0,
             "T_e_mK":      60.0,
             "B0_T":        0.35,

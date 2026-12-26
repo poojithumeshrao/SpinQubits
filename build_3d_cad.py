@@ -14,14 +14,11 @@ def make_box(x0, x1, y0, y1, z0, z1, color_hex, label):
     return s
 
 solids = []
-
-# 1. Semiconductor heterostructure stack (Z-up)
 solids.append(make_box(X_MIN, X_MAX, -140, 140, -85, -50, "#475569", "SiGe_Substrate"))
 solids.append(make_box(X_MIN, X_MAX, -140, 140, -50, -40, "#00b4d8", "Si_Quantum_Well_2DEG"))
 solids.append(make_box(X_MIN, X_MAX, -140, 140, -40, -10, "#64748b", "SiGe_Spacer"))
 solids.append(make_box(X_MIN, X_MAX, -140, 140, -10,   0, "#cbd5e1", "Al2O3_Gate_Dielectric"))
 
-# 2. Multi-layer overlapping aluminum gates (4 nm inter-layer oxide gaps, 4 nm lateral clearance on L1)
 role_colors = {
     "screening":   "#475569",
     "reservoir":   "#06b6d4",
@@ -33,27 +30,25 @@ role_colors = {
 gate_defs = [
     ("SCR_N",   "screening",   -224.0, 232.0,   58.0,  125.0,  0.0, 10.0),
     ("SCR_S",   "screening",   -224.0, 232.0, -125.0,  -58.0,  0.0, 10.0),
-    ("ACC_RES", "reservoir",   -280.0, -228.0, -125.0, 125.0,  0.0, 10.0),
+    ("ACC_RES", "reservoir",   -280.0, -242.0, -125.0, 125.0,  0.0, 10.0),
     ("B_RES",   "res_barrier", -234.0, -206.0, -110.0, 110.0, 14.0, 24.0),
     ("BM",      "barrier",     -124.0,  -96.0, -110.0, 110.0, 14.0, 24.0),
     ("BR",      "barrier",      -14.0,   14.0, -110.0, 110.0, 14.0, 24.0),
     ("ISO",     "isolation",     33.0,   63.0, -110.0, 110.0, 14.0, 24.0),
     ("BL_SET",  "barrier",       91.0,  119.0, -110.0, 110.0, 14.0, 24.0),
     ("BR_SET",  "barrier",      201.0,  229.0, -110.0, 110.0, 14.0, 24.0),
-    ("P1",      "plunger",     -210.0, -118.0,  -85.0,  85.0, 28.0, 38.0),
-    ("P2",      "plunger",     -100.0,  -10.0,  -85.0,  85.0, 28.0, 38.0),
-    ("P_SET",   "plunger",      115.0,  205.0,  -85.0,  85.0, 28.0, 38.0),
+    ("P1",      "plunger",     -196.0, -134.0,  -85.0,  85.0, 28.0, 38.0),
+    ("P2",      "plunger",      -86.0,  -24.0,  -85.0,  85.0, 28.0, 38.0),
+    ("P_SET",   "plunger",      128.0,  192.0,  -85.0,  85.0, 28.0, 38.0),
 ]
 for name, role, x0, x1, y0, y1, z0, z1 in gate_defs:
     solids.append(make_box(x0, x1, y0, y1, z0, z1, role_colors[role], f"Gate_{name}"))
 
-# Inter-layer Al2O3 spacer rails linking Layer 1 -> Layer 2 -> Layer 3
 solids.append(make_box(-224, 229,  100,  110, 10, 14, "#94a3b8", "Oxide_L1_L2_N"))
 solids.append(make_box(-224, 229, -110, -100, 10, 14, "#94a3b8", "Oxide_L1_L2_S"))
-solids.append(make_box(-210, 205,   70,   84, 24, 28, "#94a3b8", "Oxide_L2_L3_N"))
-solids.append(make_box(-210, 205,  -84,  -70, 24, 28, "#94a3b8", "Oxide_L2_L3_S"))
+solids.append(make_box(-196, 192,   70,   84, 24, 28, "#94a3b8", "Oxide_L2_L3_N"))
+solids.append(make_box(-196, 192,  -84,  -70, 24, 28, "#94a3b8", "Oxide_L2_L3_S"))
 
-# 3. Cobalt micromagnets hovering cleanly above Layer 3
 mm_specs = [
     ("Co_Left",  -160.0, 62.0, 260.0, 54.0, 109.0),
     ("Co_Right",    5.0, 52.0, 260.0, 54.0,  94.0),
