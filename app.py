@@ -1050,18 +1050,26 @@ class MultiLayerSpinQubitEngine:
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
                 mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.18)
-                if shot["detected"]:
+                if post_probs[0] > 0.70:
+                    # Honest empty-dot readout: I_SET starts HIGH (1.15 nA) and reservoir fills |↓⟩ — NO fake |↑⟩ blip!
+                    p0_a, pdn_a, pup_a = r["p0"], r["pdn"], r["pup"]
+                    br = 0.85 * np.sin(np.pi * t_f)
+                    lbl = "EMPTY DOT AT READOUT: I_SET starts HIGH (1.15 nA), reservoir fills |↓⟩ (no |↑⟩ blip)"
+                elif shot["detected"] and shot["true_up"]:
+                    pup0 = post_probs[2] + post_probs[4]
                     p0_a = np.sin(np.pi * t_f) ** 1.2
                     pdn_a = np.linspace(0.0, 1.0, N) * (1.0 - p0_a)
-                    pup_a = (1.0 - t_f) * (1.0 - p0_a)
+                    pup_a = pup0 * (1.0 - t_f) * (1.0 - p0_a)
                     br = 0.9 * np.sin(np.pi * t_f)
                     lbl = "ELZERMAN BLIP! P1 lifted to E↓<E_F<E↑ → |↑⟩ tunnels OUT, |↓⟩ refills"
                 else:
-                    p0_a = np.full(N, post_probs[0])
-                    pdn_a = np.full(N, post_probs[1] + post_probs[3])
-                    pup_a = np.full(N, post_probs[2] + post_probs[4])
+                    p0_a, pdn_a, pup_a = r["p0"], r["pdn"], r["pup"]
                     br = 0.12 * env
-                    lbl = "ELZERMAN FLAT: |↓⟩ stays trapped below E_F"
+                    lbl = (
+                        "ELZERMAN FALSE BLIP (thermal spike) — true state was |↓⟩"
+                        if shot["detected"] else
+                        "ELZERMAN FLAT: |↓⟩ stays trapped below E_F"
+                    )
                 anim = self._pack_frames(
                     N, p0_a, pdn_a, pup_a,
                     dv_p1=-0.22 * env, dv_bres=+0.12 * env, bridge=br, edsr_rf=np.zeros(N),
