@@ -1748,7 +1748,8 @@ async function runLiveSweep(mode) {
       body: JSON.stringify({ sim: SIM_MODE, mode, value: val, shots: 24, params: readParams() }),
     });
     const pt = await r.json();
-    if (pt.error || expAbort) break;
+    if (pt.error) { document.getElementById("animStatus").textContent = "Sweep error: " + pt.error; break; }
+    if (expAbort) break;
 
     lastShot = pt.shot;
     if (mode === "rabi") {
