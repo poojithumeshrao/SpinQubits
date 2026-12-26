@@ -354,7 +354,7 @@ let activeTab = "elz";
 let lastShot = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
 let animTimer = null, debounceTimer = null;
-let setPhase = 0.0, currentIset = 0.18, isUserDragging = false;
+let setPhase = 0.0, currentIset = 0.18, isUserDragging = false, isMagnetRamping = false;
 let expRunning = false, expAbort = false;
 let lastHistLen = 1;
 const SET_ELECTRONS = 14;
@@ -438,6 +438,7 @@ function buildSliders(params) {
     const val = document.createElement("span"); val.className = "val"; val.id = `val_${s.id}`;
     val.textContent = Number(params[s.id]).toFixed(s.fmt);
     inp.addEventListener("input", () => {
+      if (s.id === "B0_T") isMagnetRamping = false;
       val.textContent = Number(inp.value).toFixed(s.fmt);
       if (s.gate) pulseWireFlash(s.gate);
       clearTimeout(debounceTimer);
@@ -547,6 +548,10 @@ function addWiringAndInstruments(traces3d, gates) {
 function readParams() {
   const p = {};
   for (const s of SLIDERS) p[s.id] = Number(document.getElementById(`sl_${s.id}`).value);
+  // Prevent mid-ramp animated slider values from clobbering the server's target B0_T!
+  if (isMagnetRamping && currentBase && currentBase.params) {
+    p.B0_T = currentBase.params.B0_T;
+  }
   return p;
 }
 
@@ -913,6 +918,7 @@ function playRealTimePulse(st, anim) {
   const prevLen = anim.kind === "full" ? 1 : Math.max(1, Math.min(lastHistLen, hLen - 1));
 
   // Auto-enable the optional B-field layer during a magnet ramp so Zeeman + B_z(x) are immediately visible!
+  isMagnetRamping = (anim.kind === "magnet");
   if (anim.kind === "magnet" && !bFieldVisible) {
     toggleBField();
   }
@@ -933,6 +939,7 @@ function playRealTimePulse(st, anim) {
   animTimer = setInterval(() => {
     if (k >= N) {
       clearInterval(animTimer);
+      isMagnetRamping = false;
       Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity] }, [gateIdx["P1"]]);
       Plotly.restyle("plot3d", { color: [ROLE_META.res_barrier.color], opacity: [ROLE_META.res_barrier.opacity] }, [gateIdx["B_RES"]]);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
@@ -1215,7 +1222,13 @@ async function syncParams() {
   if (!st.error) renderState(st);
 }
 async function sendPulse(kind) {
-  const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, params: readParams() }) });
+  const params = readParams();
+  if (isMagnetRamping) {
+    isMagnetRamping = false;
+    const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
+    if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
+  }
+  const r = await fetch("/api/pulse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, params }) });
   const st = await r.json();
   if (!st.error) renderState(st);
 }
@@ -1285,6 +1298,7 @@ function restore3dGates() {
 async function runLiveSweep(mode) {
   stopExperiment();
   clearInterval(animTimer);
+  isMagnetRamping = false;
   expRunning = true;
   expAbort = false;
   document.getElementById("btnStopExp").style.display = "inline-block";

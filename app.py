@@ -577,10 +577,38 @@ class MultiLayerSpinQubitEngine:
                 fl1_arr = ez_arr / H_UEV_GHZ
                 gr_arr = m_arr * gr_u1 * 1e3
 
-                probs = self._rho_probs()
-                p0_a = np.full(N, probs[0])
-                pdn_a = np.full(N, probs[1] + probs[3])
-                pup_a = np.full(N, probs[2] + probs[4])
+                # Real slow-ramp Lindblad evolution (only evolves occupied dot into |down> when B_z turns ON;
+                # keeps an empty dot empty so Step 0 -> Load remains clean!)
+                probs_in = self._rho_probs()
+                if kind == "mag_on" and probs_in[0] < 0.85:
+                    # Quasi-static ramp: electron exchanges with reservoir at mu_1 = 0 across opening E_Z
+                    rho_cur = self.rho
+                    p0_list, pdn_list, pup_list, pvu_list = [probs_in[0]], [probs_in[1] + probs_in[3]], [probs_in[2] + probs_in[4]], [probs_in[3] + probs_in[4]]
+                    phys_mid = self.extract_physics(p)
+                    for step in range(1, N):
+                        phys_k = dict(phys_mid)
+                        phys_k["E_Z_lo"] = float(ez_arr[step])
+                        phys_k["E_Z_up"] = float(ez_arr[step])
+                        res_k = self._evolve(rho_cur, 2.0, 4, 0.0, phys_k, p, edsr=False)
+                        rho_cur = res_k["rho_end"]
+                        p0_list.append(float(res_k["p0"][-1]))
+                        pdn_list.append(float(res_k["pdn"][-1]))
+                        pup_list.append(float(res_k["pup"][-1]))
+                        pvu_list.append(float(res_k["pvu"][-1]))
+                    self.rho = rho_cur
+                    p0_a, pdn_a, pup_a = np.array(p0_list), np.array(pdn_list), np.array(pup_list)
+                    self._append_hist(p0_a, pdn_a, pup_a, np.array(pvu_list))
+                    self.stage_label = "THERMALIZED |↓⟩ (B_z ON)"
+                    lbl = f"MAGNET RAMP ON (slow): B0 {b_start:+.2f} → {b_target:+.2f} T · E↓ drops < E_F → dot relaxes to |↓⟩!"
+                else:
+                    p0_a = np.full(N, probs_in[0])
+                    pdn_a = np.full(N, probs_in[1] + probs_in[3])
+                    pup_a = np.full(N, probs_in[2] + probs_in[4])
+                    if kind == "mag_on":
+                        self.stage_label = "EMPTY |0⟩ (B_z ON)"
+                    elif probs_in[0] < 0.85:
+                        # Dot stays occupied when turning field off; spin levels merge to degeneracy
+                        self.stage_label = "NO B_z (DEGENERATE MIX)"
                 anim = {
                     "kind": "magnet",
                     "label": lbl,
