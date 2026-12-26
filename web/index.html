@@ -16,7 +16,7 @@
     body {
       background: var(--bg); color: var(--text);
       font-family: Inter, system-ui, -apple-system, sans-serif; font-size: 12px;
-      height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; overflow: hidden;
+      height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto auto; overflow: hidden;
     }
     header {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -82,6 +82,20 @@
     .right-col { display: grid; grid-template-rows: 1.15fr 0.85fr; gap: 7px; min-height: 0; }
     .bottom-row { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 1.25fr; gap: 7px; min-height: 0; }
 
+    .bus-strip {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto;
+      padding: 3px 10px; background: #080f1e; border-top: 1px solid #1e293b;
+      font-size: 9.2px; color: var(--muted); white-space: nowrap;
+    }
+    .bus-label { font-size: 8.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #64748b; }
+    .bus-sep { color: #334155; }
+    .bus-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 6px; border-radius: 4px; border: 1px solid #1e293b; background: #0f172a;
+      color: #cbd5e1; font-variant-numeric: tabular-nums; transition: border-color 0.12s, box-shadow 0.12s, color 0.12s;
+    }
+    .bus-pill .dot { width: 5.5px; height: 5.5px; border-radius: 50%; flex-shrink: 0; }
+    .bus-pill.lit { border-color: #fde047; color: #fef9c3; box-shadow: 0 0 8px rgba(253,224,71,0.35); }
     footer {
       background: #060b16; border-top: 1px solid var(--border);
       padding: 6px 8px; display: grid; grid-template-columns: 1.05fr 0.98fr 1.08fr 0.96fr; gap: 7px;
@@ -174,7 +188,7 @@
       <div class="card-head">
         <span>3D Overlapping Gates · Potential U(x,y) · Real Schrödinger |ψ|² &amp; WKB Tunneling · Integrated 3D B(x,y)</span>
         <div style="display:flex;gap:4px">
-          <button id="btnToggleWires" class="exp" onclick="toggleWiring()">Wiring: ON</button>
+          <button id="btnToggleWires" class="exp" onclick="toggleWiring()">Pinout: ON</button>
           <button id="btnToggleB" onclick="toggleBField()">B-Field: OFF</button>
           <button onclick="setCam('3d')">3D View</button>
           <button onclick="setCam('xz')">Side (x–z)</button>
@@ -221,6 +235,23 @@
       </section>
     </div>
   </main>
+
+  <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D Si/SiGe pinout ports and the external instrument rack">
+    <span class="bus-label">Signal Bus</span>
+    <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1</span>
+    <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B_RES</span>
+    <span class="bus-pill" id="bus_BM"><span class="dot" style="background:#ef4444"></span>CH3 → BM</span>
+    <span class="bus-pill" id="bus_P2"><span class="dot" style="background:#60a5fa"></span>CH4 → P2</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_RF_LINE"><span class="dot" style="background:#d946ef"></span>VSG RF → Bias-T → P1</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC_RES</span>
+    <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
+    <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P_SET</span>
+    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BR/BL/BR_SET/SCR</span>
+    <span class="bus-sep">│</span>
+    <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I_SET)</span>
+  </div>
 
   <footer>
     <section class="inst inst-awg">
@@ -302,9 +333,9 @@ const ROLE_META = {
 };
 
 const cams = {
-  "3d": { eye: { x: -1.06, y: -1.52, z: 0.80 }, up: { x: 0, y: 0, z: 1 } },
-  "xz": { eye: { x:  0.00, y: -2.30, z: 0.16 }, up: { x: 0, y: 0, z: 1 } },
-  "xy": { eye: { x:  0.00, y: -0.01, z: 2.30 }, up: { x: 0, y: 1, z: 0 } },
+  "3d": { eye: { x: -0.96, y: -1.22, z: 0.68 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.08, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
+  "xy": { eye: { x:  0.00, y: -0.01, z: 2.05 }, up: { x: 0, y: 1, z: 0 } },
 };
 let bFieldVisible = false;
 let wiringVisible = true;
@@ -355,9 +386,19 @@ function updateInstrumentReadouts(iSet, dvP1=0.0, dvBr=0.0, rf=0.0) {
   if (ledVsg) ledVsg.className = rf > 0.1 ? "led on-purple" : "led";
   const ledDig = document.getElementById("ledDig");
   if (ledDig) ledDig.className = iSet > 0.65 ? "led on-green" : "led on-cyan";
+  setBusLit("P1", Math.abs(dvP1) > 0.04);
+  setBusLit("B_RES", Math.abs(dvBr) > 0.04);
+  setBusLit("RF_LINE", rf > 0.15);
+  setBusLit("SET_OUT", iSet > 0.65);
+}
+
+function setBusLit(name, active) {
+  const el = name ? document.getElementById("bus_" + name) : null;
+  if (el) el.classList.toggle("lit", !!active);
 }
 
 function highlightWire(name, active=true) {
+  setBusLit(name, active);
   if (!name || wireIdx[name] === undefined || !wiringVisible) return;
   const tid = wireIdx[name];
   const col = active ? "#fef08a" : wireBaseCol[name];
@@ -366,10 +407,12 @@ function highlightWire(name, active=true) {
 }
 
 function pulseWireFlash(name) {
-  if (!name || wireIdx[name] === undefined || !wiringVisible) return;
+  if (!name) return;
   highlightWire(name, true);
   clearTimeout(wireGlowTimer);
   wireGlowTimer = setTimeout(() => {
+    document.querySelectorAll(".bus-pill.lit").forEach(el => el.classList.remove("lit"));
+    if (!wiringVisible) return;
     const keys = Object.keys(wireIdx);
     Plotly.restyle("plot3d", {
       "line.color": keys.map(k => wireBaseCol[k]),
@@ -411,118 +454,92 @@ function buildSliders(params) {
   }
 }
 
-// Route physical 3D coax/bond-wire lines from ALL 12 gates + SET drain + VSG RF
-// to exterior AWG-1, VSG (MW), DC Bias Rack, and TIA + Digitizer blocks.
-// All runs stay below z <= 42 nm under the micromagnets (z = 54..109 nm).
+// Clean abstracted chip pinout: short perimeter port stubs & channel pins only.
+// External instruments (AWG-1, VSG, DC Bias Rack, TIA + Digitizer) live cleanly
+// OUTSIDE the 3D scene in the Signal Bus + Instrument Rack below!
 function addWiringAndInstruments(traces3d, gates) {
   wireIdx = {};
   wireBaseCol = {};
   wireAllIdx = [];
   const pushW = (tr) => { wireAllIdx.push(traces3d.length); traces3d.push(tr); return traces3d.length - 1; };
 
-  // Exterior lab instrument chassis blocks (cleanly outside chip bounds)
-  const instBoxes = [
-    { x0: -268, x1: -22,  y0: -214, y1: -182, z0: 20, z1: 54, col: "#f59e0b", lbl: "AWG-1<br>(CH1–CH4)", lx: -145, ly: -198, lz: 60 },
-    { x0: -366, x1: -316, y0: -162, y1: -62,  z0: 26, z1: 60, col: "#c026d3", lbl: "VSG<br>EDSR MW",   lx: -341, ly: -112, lz: 67 },
-    { x0: -278, x1:  232, y0:  168, y1:  196, z0: 22, z1: 48, col: "#06b6d4", lbl: "DC Bias Rack (ACC · SCR · BR · ISO · SET)", lx: -23, ly: 182, lz: 55 },
-    { x0:  278, x1:  342, y0: -118, y1:  22,  z0: 14, z1: 52, col: "#10b981", lbl: "TIA +<br>Digitizer", lx: 310, ly: -48, lz: 59 },
-  ];
-  instBoxes.forEach((b, i) => {
-    pushW(boxMesh(b.x0, b.x1, b.y0, b.y1, b.z0, b.z1, b.col, 0.34, "Coax Wiring & Instruments", i === 0, "wiring"));
-  });
-  pushW({
-    type: "scatter3d", mode: "text",
-    x: instBoxes.map(b => b.lx), y: instBoxes.map(b => b.ly), z: instBoxes.map(b => b.lz),
-    text: instBoxes.map(b => b.lbl),
-    textfont: { size: 9.2, color: "#f8fafc" },
-    legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
-  });
-
-  // Bias-Tee diamond node where VSG RF merges into AWG CH1 -> P1!
-  pushW({
-    type: "scatter3d", mode: "markers+text",
-    x: [-165], y: [-156], z: [42],
-    text: ["Bias-T"], textposition: "top center",
-    textfont: { size: 8, color: "#e879f9" },
-    marker: { size: 6.5, symbol: "diamond", color: "#d946ef", line: { color: "#fdf4ff", width: 1 } },
-    name: "Bias-Tee (P1 + RF)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
-  });
-
-  // Exact routing specification for ALL 12 gates in GATE_DEFS
+  // Minimal perimeter port stubs for ALL 12 gates in GATE_DEFS (stay under z <= 40 nm)
   const routes = {
-    // AWG-1 Fast Pulses (front-left)
-    P1:      { side: "front", px: -165, py: -85,  port: [-165, -182, 42], col: "#38bdf8", ch: "AWG CH1 → P1" },
-    B_RES:   { side: "front", px: -220, py: -110, port: [-220, -182, 34], col: "#f59e0b", ch: "AWG CH2 → B_RES" },
-    BM:      { side: "front", px: -110, py: -110, port: [-110, -182, 34], col: "#ef4444", ch: "AWG CH3 → BM" },
-    P2:      { side: "front", px:  -55, py:  -85, port: [ -55, -182, 42], col: "#60a5fa", ch: "AWG CH4 → P2" },
-    SCR_S:   { side: "front", px:  -32, py: -125, port: [ -32, -182, 26], col: "#64748b", ch: "AWG GND → SCR_S" },
+    // Front edge (AWG-1 fast pulse ports + GND)
+    P1:      { side: "front", px: -165, py: -85,  end: [-165, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
+    B_RES:   { side: "front", px: -220, py: -110, end: [-220, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
+    BM:      { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → BM" },
+    P2:      { side: "front", px:  -55, py:  -85, end: [ -55, -142, 39], col: "#60a5fa", tag: "CH4", ch: "AWG CH4 → P2" },
+    SCR_S:   { side: "front", px:  -32, py: -125, end: [ -32, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
 
-    // DC Bias Rack (back busbar)
-    ACC_RES: { side: "back",  px: -261, py:  125, port: [-261,  168, 30], col: "#06b6d4", ch: "DC1 → ACC_RES" },
-    SCR_N:   { side: "back",  px: -130, py:  125, port: [-130,  168, 30], col: "#64748b", ch: "DC GND → SCR_N" },
-    BR:      { side: "back",  px:    0, py:  110, port: [   0,  168, 34], col: "#f87171", ch: "DC → BR" },
-    ISO:     { side: "back",  px:   48, py:  110, port: [  48,  168, 34], col: "#b91c1c", ch: "DC2 → ISO" },
-    BL_SET:  { side: "back",  px:  105, py:  110, port: [ 105,  168, 34], col: "#f87171", ch: "DC → BL_SET" },
-    P_SET:   { side: "back",  px:  160, py:   85, port: [ 160,  168, 40], col: "#3b82f6", ch: "DC3 → P_SET" },
-    BR_SET:  { side: "back",  px:  215, py:  110, port: [ 215,  168, 34], col: "#f87171", ch: "DC → BR_SET" },
+    // Back edge (DC Bias Rack ports)
+    ACC_RES: { side: "back",  px: -261, py:  125, end: [-261,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
+    SCR_N:   { side: "back",  px: -130, py:  125, end: [-130,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
+    BR:      { side: "back",  px:    0, py:  110, end: [   0,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR" },
+    ISO:     { side: "back",  px:   48, py:  110, end: [  48,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
+    BL_SET:  { side: "back",  px:  105, py:  110, end: [ 105,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
+    P_SET:   { side: "back",  px:  160, py:   85, end: [ 160,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
+    BR_SET:  { side: "back",  px:  215, py:  110, end: [ 215,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR_SET" },
   };
 
   const byName = Object.fromEntries(gates.map(g => [g.name, g]));
-  const padX = [], padY = [], padZ = [], padC = [];
+  const padX = [], padY = [], padZ = [], padC = [], tagX = [], tagY = [], tagZ = [], tagT = [];
+  let firstLeg = true;
 
   for (const [name, rt] of Object.entries(routes)) {
     const g = byName[name];
     if (!g) continue;
     const zPad = g.z1 + 1.0;
-    const yEdge = rt.side === "front" ? -142 : 142;
-    const xs = [rt.px, rt.px, rt.px, rt.port[0]];
-    const ys = [rt.py, rt.py, yEdge, rt.port[1]];
-    const zs = [zPad,  Math.max(zPad + 3, 28), Math.max(zPad + 3, rt.port[2] - 2), rt.port[2]];
-    // Keep P1 routed cleanly right through the Bias-Tee node at y = -156
-    if (name === "P1") {
-      xs.splice(3, 0, -165); ys.splice(3, 0, -156); zs.splice(3, 0, 42);
-    }
     wireBaseCol[name] = rt.col;
     wireIdx[name] = pushW({
       type: "scatter3d", mode: "lines",
-      x: xs, y: ys, z: zs,
+      x: [rt.px, rt.end[0]], y: [rt.py, rt.end[1]], z: [zPad, rt.end[2]],
       line: { color: rt.col, width: 3.2 },
-      name: rt.ch, legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+      name: firstLeg ? "Gate Pinout Ports" : rt.ch,
+      legendgroup: "wiring", showlegend: firstLeg, hoverinfo: "name",
     });
-    padX.push(rt.px); padY.push(rt.py); padZ.push(zPad); padC.push(rt.col);
-    padX.push(rt.port[0]); padY.push(rt.port[1]); padZ.push(rt.port[2]); padC.push(rt.col);
+    firstLeg = false;
+    padX.push(rt.end[0]); padY.push(rt.end[1]); padZ.push(rt.end[2]); padC.push(rt.col);
+    tagX.push(rt.end[0]);
+    tagY.push(rt.end[1] + (rt.side === "front" ? -8 : 8));
+    tagZ.push(rt.end[2]);
+    tagT.push(rt.tag);
   }
 
-  // VSG Microwave RF coax -> Bias-Tee -> P1
+  // Short RF coupling stub beside P1 (Bias-Tee abstraction)
   wireBaseCol["RF_LINE"] = "#d946ef";
   wireIdx["RF_LINE"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [-316, -280, -280, -165],
-    y: [-112, -112, -156, -156],
-    z: [46,    46,   42,   42],
-    line: { color: "#d946ef", width: 4.2, dash: "dash" },
-    name: "VSG EDSR RF → Bias-Tee (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+    x: [-184, -165], y: [-148, -134], z: [41, 39],
+    line: { color: "#d946ef", width: 4.0, dash: "dot" },
+    name: "VSG EDSR RF → Bias-T (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
+  padX.push(-184); padY.push(-148); padZ.push(41); padC.push("#d946ef");
+  tagX.push(-188); tagY.push(-152); tagZ.push(43); tagT.push("RF");
 
-  // SET Drain Ohmic -> TIA + Digitizer readout coax (live current brightness!)
+  // Short SET output pin toward external TIA + Digitizer
   wireBaseCol["SET_OUT"] = "#10b981";
   wireIdx["SET_OUT"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [160, 160, 246, 278],
-    y: [-102, -108, -108, -56],
-    z: [meta.z_2deg + 14, 24, 28, 34],
-    line: { color: "#10b981", width: 4.2 },
-    name: "SET Drain I_SET → TIA + Digitizer", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+    x: [160, 244], y: [-102, -102], z: [meta.z_2deg + 14, 18],
+    line: { color: "#10b981", width: 4.0 },
+    name: "SET Drain → External TIA + Digitizer (I_SET)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
+  padX.push(244); padY.push(-102); padZ.push(18); padC.push("#34d399");
+  tagX.push(248); tagY.push(-102); tagZ.push(21); tagT.push("I_SET");
 
-  // Gold/colored bond pads & instrument port connectors
-  padX.push(-316, 160, 278); padY.push(-112, -102, -56); padZ.push(46, meta.z_2deg + 14, 34);
-  padC.push("#d946ef", "#34d399", "#34d399");
+  // Compact pin dots + channel tags at chip perimeter
   pushW({
     type: "scatter3d", mode: "markers",
     x: padX, y: padY, z: padZ,
-    marker: { size: 4.2, color: padC, line: { color: "#0f172a", width: 0.6 } },
-    name: "Bond Pads & Ports", legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
+    marker: { size: 4.0, color: padC, symbol: "diamond", line: { color: "#0f172a", width: 0.6 } },
+    name: "Pinout Ports", legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
+  });
+  pushW({
+    type: "scatter3d", mode: "text",
+    x: tagX, y: tagY, z: tagZ, text: tagT,
+    textfont: { size: 8.2, color: "#cbd5e1" },
+    legendgroup: "wiring", showlegend: false, hoverinfo: "skip",
   });
 }
 function readParams() {
@@ -738,10 +755,10 @@ function initPlots(m) {
     legend: { x: 0.005, y: 0.995, bgcolor: "rgba(7,13,25,0.68)", font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
     scene: {
       uirevision: "keep",
-      xaxis: { title: "x (nm)", range: [-374, 350], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      yaxis: { title: "y (nm)", range: [-226, 208], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      xaxis: { title: "x (nm)", range: [-296, 260], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      yaxis: { title: "y (nm)", range: [-158, 158], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      aspectmode: "manual", aspectratio: { x: 2.35, y: 1.38, z: 0.88 },
+      aspectmode: "manual", aspectratio: { x: 2.25, y: 1.24, z: 0.94 },
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
@@ -1286,7 +1303,7 @@ function toggleWiring() {
   wiringVisible = !wiringVisible;
   Plotly.restyle("plot3d", { visible: wiringVisible }, wireAllIdx);
   const btn = document.getElementById("btnToggleWires");
-  btn.textContent = wiringVisible ? "Wiring: ON" : "Wiring: OFF";
+  btn.textContent = wiringVisible ? "Pinout: ON" : "Pinout: OFF";
   btn.classList.toggle("exp", wiringVisible);
 }
 
