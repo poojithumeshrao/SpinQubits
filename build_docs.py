@@ -25,6 +25,24 @@ SEO_META = {
             "Elzerman single-shot readout."
         ),
     },
+    "st0": {
+        "url": f"{BASE_URL}/st0.html",
+        "title": "1-Qubit Singlet–Triplet (S–T0) Spin Qubit Simulation — DQD & PSB Readout",
+        "description": (
+            "Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. "
+            "Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, "
+            "the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current."
+        ),
+        "keywords": (
+            "singlet triplet qubit, S-T0 qubit simulation, double quantum dot, Pauli spin blockade, PSB readout, "
+            "exchange oscillation, Si/SiGe quantum dot, spin qubit simulator"
+        ),
+        "app_name": "Spin Qubit 3D Studio (1Q S–T0 DQD)",
+        "noscript": (
+            "Interactive 1-qubit Singlet–Triplet (S–T0) double quantum dot simulation with S and T energy levels, "
+            "ΔB_z and exchange J(ε) rotations, S–T− avoided crossing leakage, and Pauli spin blockade (PSB) readout."
+        ),
+    },
     "2q": {
         "url": f"{BASE_URL}/2q.html",
         "title": "2-Qubit Spin Qubit Simulation — Double Quantum Dot, CZ, Bell State & PSB",
@@ -97,6 +115,7 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
 
     # Update nav links and add STATIC badge
     txt = txt.replace('href="/1q"', 'href="./index.html"')
+    txt = txt.replace('href="/st0"', 'href="./st0.html"')
     txt = txt.replace('href="/2q"', 'href="./2q.html"')
     txt = txt.replace(
         "</h1>",
@@ -161,6 +180,7 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
         "  initPlots(meta);\n"
         "}"
     )
+    engine_cls = "ST0QubitEngine" if mode == "st0" else "SpinQubitEngine"
     new_boot = (
         "async function boot() {\n"
         '  const statusEl = document.getElementById("animStatus");\n'
@@ -168,7 +188,7 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
         f'  const r = await fetch("./{json_file}");\n'
         f'  if (!r.ok) throw new Error("Failed to load {json_file}: HTTP " + r.status);\n'
         "  const fieldData = await r.json();\n"
-        "  simEngine = new SpinQubitEngine(fieldData);\n"
+        f"  simEngine = new {engine_cls}(fieldData);\n"
         "  meta = simEngine.getInitPayload();\n"
         "  buildSliders(meta.state.params);\n"
         "  initPlots(meta);\n"
@@ -184,4 +204,5 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
 
 if __name__ == "__main__":
     build_static("web/1q.html", "docs/index.html", "fields_1q.json", "1q")
+    build_static("web/st0.html", "docs/st0.html", "fields_2q.json", "st0")
     build_static("web/2q.html", "docs/2q.html", "fields_2q.json", "2q")

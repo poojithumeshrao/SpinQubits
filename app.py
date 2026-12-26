@@ -1567,9 +1567,12 @@ class MultiLayerSpinQubitEngine:
         }
 
 
-def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpinQubitEngine):
+def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpinQubitEngine, engine_st0=None):
     def _pick(mode):
-        return engine_2q if str(mode) == "2q" else engine_1q
+        m = str(mode)
+        if m == "st0" and engine_st0 is not None:
+            return engine_st0
+        return engine_2q if m == "2q" else engine_1q
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -1603,6 +1606,8 @@ def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpin
                 self._send_html("1q.html")
             elif path in ("/2q", "/2q.html"):
                 self._send_html("2q.html")
+            elif path in ("/st0", "/st0.html"):
+                self._send_html("st0.html")
             elif path == "/plotly.min.js":
                 data = PLOTLY_JS_PATH.read_bytes()
                 self.send_response(200)
@@ -1612,7 +1617,7 @@ def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpin
                 self.end_headers()
                 self.wfile.write(data)
             elif path == "/api/init":
-                mode = "2q" if "mode=2q" in qs else "1q"
+                mode = "st0" if "mode=st0" in qs else ("2q" if "mode=2q" in qs else "1q")
                 self._send_json(_pick(mode).get_init_payload())
             else:
                 self.send_response(404)
@@ -1655,11 +1660,13 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
 
+    from st0_engine import SingletTripletEngine
     engine_1q = MultiLayerSpinQubitEngine(single_dot=True)
     engine_2q = MultiLayerSpinQubitEngine(single_dot=False)
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine_1q, engine_2q))
+    engine_st0 = SingletTripletEngine()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine_1q, engine_2q, engine_st0))
     url = f"http://{args.host}:{args.port}"
-    print(f"Spin Qubit Studio running at {url}/ (1Q Single Dot)  &  {url}/2q (2Q Double Dot)  (Ctrl+C to stop)")
+    print(f"Spin Qubit Studio running at {url}/ (1Q)  |  {url}/st0 (1Q S–T0 DQD)  |  {url}/2q (2Q DQD)  (Ctrl+C to stop)")
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
