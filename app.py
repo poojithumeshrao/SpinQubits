@@ -195,7 +195,8 @@ class MultiLayerSpinQubitEngine:
         self.alpha_p1 = float(self.unit_phi_xz_raw[self.gate_names.index("P1"), self.iz_2deg, i_d1])
         self.dx_dV = self._compute_edsr_sensitivity()
 
-        self.M_mag = 1.0
+        # Start in Phase 0: Magnet OFF (B0 = 0 T, unmagnetized Co -> E_down == E_up degenerate!)
+        self.M_mag = 0.0
         self.params = {
             "ACC_RES":     self.default_v["ACC_RES"],
             "B_RES":       self.default_v["B_RES"],
@@ -206,7 +207,7 @@ class MultiLayerSpinQubitEngine:
             "E_F_3d":      -14.0,
             "mu_read_uEV": 0.0,
             "T_e_mK":      60.0,
-            "B0_T":        0.35,
+            "B0_T":        0.00,
             "E_v_uEV":     180.0,
             "T1_us":       100.0,
             "T2_star_us":  2.0,
@@ -217,10 +218,10 @@ class MultiLayerSpinQubitEngine:
             "df_MHz":      0.0,
         }
 
-        # Persistent live state: STARTS EMPTY (|0>, no electron in Dot 1)
+        # Persistent live state: STARTS EMPTY (|0>, no electron) with B_z = 0 (no Zeeman splitting yet)
         self.rho = _proj(0)
-        self.stage_label = "EMPTY |0⟩"
-        self.last_mu = 70.0
+        self.stage_label = "NO B_z (DEGENERATE)"
+        self.last_mu = 0.0
         self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
         self.t_cursor = 0.0
         self.last_shot = None
@@ -280,7 +281,7 @@ class MultiLayerSpinQubitEngine:
             "f_L2_GHz": g2_lo * MU_B_UEV_T * Btot2 / H_UEV_GHZ,
             "df_valley_GHz": (E_Z_up - E_Z_lo) / H_UEV_GHZ,
             "f_rabi_MHz": f_rabi_MHz,
-            "pi_time_ns": 500.0 / max(f_rabi_MHz, 1e-6),
+            "pi_time_ns": (500.0 / f_rabi_MHz) if f_rabi_MHz > 1e-3 else 0.0,
             "gamma_res_us": gamma_res,
             "tau_res_us": 1.0 / max(gamma_res, 1e-9),
             "alpha_p1": self.alpha_p1,
@@ -465,7 +466,8 @@ class MultiLayerSpinQubitEngine:
                 "pi_time_ns": round(phys["pi_time_ns"], 1),
                 "tau_res_us": round(phys["tau_res_us"], 2),
                 "alpha_p1": round(phys["alpha_p1"], 3),
-                "elz_aligned": bool(e_cur[0] < 0.0 < e_cur[1]),
+                "elz_aligned": bool(phys["E_Z_lo"] >= 5.0 and e_cur[0] < 0.0 < e_cur[1]),
+                "zeeman_ready": bool(phys["E_Z_lo"] >= 10.0),
                 "f_dn": round(f_cur[0], 3), "f_up": round(f_cur[1], 3),
             },
             "levels": {
@@ -528,11 +530,73 @@ class MultiLayerSpinQubitEngine:
 
             if kind == "empty":
                 self.rho = _proj(0)
-                self.stage_label = "EMPTY |0⟩"
-                self.last_mu = 70.0
+                self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else "EMPTY |0⟩"
+                self.last_mu = 0.0 if phys["E_Z_lo"] < 5.0 else 70.0
                 self.t_cursor = 0.0
                 self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
                 self.last_shot = None
+
+            elif kind in ("mag_on", "mag_off"):
+                # Smoothly ramp external B0 and magnetize/demagnetize cobalt micromagnets
+                b_start = float(p["B0_T"])
+                m_start = float(self.M_mag)
+                if kind == "mag_on":
+                    b_target = 0.35 if abs(b_start) < 0.10 else b_start
+                    m_target = 1.0 if b_target >= 0 else -1.0
+                    lbl = f"MAGNET RAMP ON: B0 {b_start:+.2f} → {b_target:+.2f} T · Co magnetizes → Zeeman splitting E↓ < E_F < E↑ opens!"
+                    self.stage_label = "EMPTY |0⟩ (B_z ON)"
+                else:
+                    b_target = 0.0
+                    m_target = 0.0
+                    lbl = f"MAGNET OFF: B0 {b_start:+.2f} → 0.00 T · Co demagnetizes → E↓ & E↑ collapse to degeneracy!"
+                    self.stage_label = "NO B_z (DEGENERATE)"
+
+                self.params["B0_T"] = b_target
+                self.M_mag = m_target
+                self.last_mu = 0.0
+                p = dict(self.params)
+
+                N = 36
+                s = np.linspace(0.0, 1.0, N)
+                smooth = 0.5 * (1.0 - np.cos(np.pi * s))
+                b_arr = b_start + (b_target - b_start) * smooth
+                if kind == "mag_on":
+                    # Realistic Co micromagnet turn-on around |B0| ~ 0.12..0.22 T
+                    m_arr = m_start + (m_target - m_start) * (0.5 * (1.0 + np.tanh((np.abs(b_arr) - 0.17) / 0.035)))
+                    m_arr[-1] = m_target
+                else:
+                    m_arr = m_start + (0.0 - m_start) * smooth
+                    m_arr[-1] = 0.0
+
+                # Compute exact frame-by-frame Zeeman splitting, f_L1, and dBx/dx
+                g1_lo = 1.998 + 0.008 * np.tanh((self.dot1_x0 + 110.0) / 35.0) - 0.015
+                bz_u1 = float(np.interp(self.dot1_x0, self.x3d, self.Bz_unit_1d))
+                bx_u1 = float(np.interp(self.dot1_x0, self.x3d, self.Bx_unit_1d))
+                gr_u1 = float(np.interp(self.dot1_x0, self.x3d, self.dBx_dx_unit))
+                ez_arr = g1_lo * MU_B_UEV_T * np.hypot(b_arr + m_arr * bz_u1, m_arr * bx_u1)
+                fl1_arr = ez_arr / H_UEV_GHZ
+                gr_arr = m_arr * gr_u1 * 1e3
+
+                probs = self._rho_probs()
+                p0_a = np.full(N, probs[0])
+                pdn_a = np.full(N, probs[1] + probs[3])
+                pup_a = np.full(N, probs[2] + probs[4])
+                anim = {
+                    "kind": "magnet",
+                    "label": lbl,
+                    "p0": _r(p0_a, 3), "pdn": _r(pdn_a, 3), "pup": _r(pup_a, 3),
+                    "dv_p1": _r(np.zeros(N), 3),
+                    "dv_bres": _r(np.zeros(N), 3),
+                    "bridge": _r(np.zeros(N), 3),
+                    "edsr_rf": _r(np.zeros(N), 3),
+                    "mu_trace": _r(np.zeros(N), 1),
+                    "b0_trace": _r(b_arr, 3),
+                    "m_trace": _r(m_arr, 3),
+                    "ez_trace": _r(ez_arr, 2),
+                    "fl1_trace": _r(fl1_arr, 3),
+                    "grad_trace": _r(gr_arr, 2),
+                    "shot_frac": None,
+                }
 
             elif kind == "load_sel":
                 mu_prev = self.last_mu
@@ -693,6 +757,9 @@ class MultiLayerSpinQubitEngine:
                     "shot_frac": _r(np.concatenate([np.zeros(n1 + n2), t3]), 3),
                 }
 
+            # Honest warning prefix when pulsing at degenerate B_z ≈ 0
+            if anim is not None and kind not in ("mag_on", "mag_off") and phys["E_Z_lo"] < 5.0:
+                anim["label"] = "[NO B_z: E↓=E↑ degenerate!] " + anim["label"]
             return self._build_snapshot(p, anim=anim, shot=shot)
 
     def run_exp_point(self, mode, value, shots=24, updates=None):
@@ -864,6 +931,9 @@ class MultiLayerSpinQubitEngine:
             # Unit-gate response surfaces (meV/V) so the browser warps 3D U(x,y) LIVE at 30+ FPS!
             "du_p1_xy": _r(-1000.0 * self.unit_phi_xy["P1"], 2),
             "du_bres_xy": _r(-1000.0 * self.unit_phi_xy["B_RES"], 2),
+            # Unit Co micromagnet 1D profiles (T per M_mag) for live B_z ramp animation
+            "bz_unit_1d": _r(self.Bz_unit_1d, 4),
+            "bx_unit_1d": _r(self.Bx_unit_1d, 4),
             "state": snap,
         }
 
