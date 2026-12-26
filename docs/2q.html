@@ -1421,8 +1421,8 @@ function renderState(st) {
     { x: [0.06, 1.08], y: [cur[1], cur[1]], line: { color: "#c026d3", width: 3, dash: isDeg ? "dash" : "solid" }, name: isDeg ? `DEGENERATE` : `E↑ (${cur[1].toFixed(1)})` },
     { x: [0.06, 1.08], y: [cur[2], cur[2]], line: { color: "#fb923c", width: 1.6, dash: "dot" }, name: `v+ (${cur[2].toFixed(0)})` },
   ], {
-    ...DARK, margin: { l: 46, r: 10, t: 8, b: 28 },
-    legend: { x: 0.44, y: 0.99, bgcolor: "rgba(15,23,42,0.75)", font: { size: 9 } },
+    ...DARK, margin: { l: 46, r: 8, t: 8, b: 26 },
+    legend: { x: 1.02, xanchor: "left", y: 0.98, yanchor: "top", bgcolor: "rgba(7,13,25,0.72)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.2 }, tracegroupgap: 1 },
     xaxis: { title: "Occupancy f(E)", range: [-0.05, 1.25] },
     yaxis: { title: "E − E_F (µeV)", range: [Math.min(-155, cur[0]-30), Math.max(120, cur[2]+30)] },
   }, { responsive: true, displaylogo: false });
