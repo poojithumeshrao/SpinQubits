@@ -145,8 +145,9 @@
         <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
         <div>ΔV<sub>B_RES</sub>: <b id="ov_br">+0.000</b> V</div>
         <div>EDSR RF: <b id="ov_rf" style="color:var(--purple)">OFF</b></div>
+        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">0.18</b> nA</div>
         <div>M<sub>Co</sub>: <b id="ov_M">+1.00</b></div>
-        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.59</b> mT/nm</div>
+        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.65</b> mT/nm</div>
       </div>
     </section>
 
@@ -236,15 +237,17 @@ const cams = {
 let bFieldVisible = false;
 
 let meta = null;
-let idxU = 0, idxPud = 1, idxEf = 2, idxCloud = 3, idxCones = -1, idxBz = -1, idxBx = -1;
-let idxRfRing = -1;
+let idxU = 0, idxPud = 1, idxEf = 2, idxCloudDn = 3, idxCloudUp = 4;
+let idxSetFlow = -1, idxCones = -1, idxBz = -1, idxBx = -1, idxRfRing = -1;
 let gateIdx = {};
 let activeTab = "elz";
 let lastShot = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
-let animTimer = null, debounceTimer = null;
+let animTimer = null, debounceTimer = null, setFlowTimer = null;
+let setPhase = 0.0, currentIset = 0.18;
 let expRunning = false, expAbort = false;
 let lastHistLen = 1;
+const SET_ELECTRONS = 14;
 
 function uToZ(U, z2) {
   return U.map(r => r.map(v => z2 + ENERGY_SCALE * Math.max(-60, Math.min(55, v))));
@@ -285,29 +288,81 @@ function readParams() {
   return p;
 }
 
-// Compute real-time warped U(x,y), 2DEG puddles, and exact quantum cloud |psi(x,y)|^2 + WKB bridge
-function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pup, bridgeAmp) {
+// Compute real-time warped U(x,y), 2DEG sea, AND two separate spin-resolved
+// quantum probability surfaces:
+//   - |psi_down(x,y)|^2 (electric cyan) — flows IN from reservoir during LOAD/refill
+//   - |psi_up(x,y)|^2   (vivid violet)  — flows OUT to reservoir during Elzerman BLIP/UNLOAD
+function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn, pup, waveOpts=null) {
   const z2 = meta.z_2deg;
-  const occ = Math.max(0.0, 1.0 - p0);
-  const spinFrac = occ > 0.01 ? Math.max(0.0, Math.min(1.0, pup / occ)) : 0.0;
-
   const U = baseU.map((row, j) => row.map((u, i) => u + dvP1 * meta.du_p1_xy[j][i] + dvBres * meta.du_bres_xy[j][i]));
   const zU = uToZ(U, z2);
   const zEf = z2 + ENERGY_SCALE * Math.max(-60, Math.min(55, ef));
   const zPud = U.map(row => row.map(u => (u < ef ? zEf - 0.5 : null)));
   const nPud = U.map(row => row.map(u => (u < ef ? Math.min(1.0, Math.log1p(Math.exp(Math.min(40, (ef - u) / 2.0))) * 0.14) : null)));
 
-  // Real Schrödinger ground-state density * occupancy + real WKB evanescent bridge during pulses!
-  const zCloud = U.map((row, j) => row.map((_, i) => {
-    const val = occ * psiDot1[j][i] + bridgeAmp * 0.65 * bridgeXY[j][i];
-    return val > 0.03 ? (zU[j][i] + 1.2 + val * 26.0) : null;
-  }));
-  // Surfacecolor encodes spin polarization (0 = cyan |down>, 1 = violet |up>) modulated by density!
-  const cCloud = U.map((row, j) => row.map((_, i) => {
-    const val = occ * psiDot1[j][i] + bridgeAmp * 0.65 * bridgeXY[j][i];
-    return val > 0.03 ? spinFrac : null;
-  }));
-  return { U, zU, zEf, zPud, nPud, zCloud, cCloud };
+  const xs = meta.x_disp, ys = meta.y_disp;
+  const dnInX = waveOpts && waveOpts.dnX !== undefined ? waveOpts.dnX : null;
+  const dnInAmp = waveOpts && waveOpts.dnAmp !== undefined ? waveOpts.dnAmp : 0.0;
+  const upOutX = waveOpts && waveOpts.upX !== undefined ? waveOpts.upX : null;
+  const upOutAmp = waveOpts && waveOpts.upAmp !== undefined ? waveOpts.upAmp : 0.0;
+
+  const zDn = [], zUp = [];
+  for (let j = 0; j < ys.length; j++) {
+    const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
+    const rowDn = [], rowUp = [];
+    for (let i = 0; i < xs.length; i++) {
+      let valDn = pdn * psiDot1[j][i];
+      let valUp = pup * psiDot1[j][i];
+      if (dnInX !== null && dnInAmp > 0.01) {
+        valDn += dnInAmp * gy * Math.exp(-0.5 * ((xs[i] - dnInX) / 18.0) ** 2);
+      }
+      if (upOutX !== null && upOutAmp > 0.01) {
+        valUp += upOutAmp * gy * Math.exp(-0.5 * ((xs[i] - upOutX) / 18.0) ** 2);
+      }
+      rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
+      rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
+    }
+    zDn.push(rowDn);
+    zUp.push(rowUp);
+  }
+  return { U, zU, zEf, zPud, nPud, zDn, zUp };
+}
+
+// Compute live SET conduction electron positions streaming through x = 160 nm
+function setElectronCoords(phase, iSet) {
+  const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.15) / 1.05));
+  const xs = [], ys = [], zs = [];
+  for (let k = 0; k < SET_ELECTRONS; k++) {
+    const u = (k / SET_ELECTRONS + phase) % 1.0;
+    const y = -112.0 + 224.0 * u;
+    const lane = (k % 3 - 1) * 9.0;
+    xs.push(160.0 + lane + 3.0 * Math.sin(u * Math.PI * 2 + k));
+    ys.push(y);
+    zs.push(meta.z_2deg + 10.0 + norm * 10.0);
+  }
+  return {
+    xs, ys, zs,
+    color: norm > 0.45 ? "#34d399" : "#0f766e",
+    size: 3.5 + norm * 5.0,
+    opacity: 0.35 + norm * 0.65,
+  };
+}
+
+function startSetCurrentLoop() {
+  clearInterval(setFlowTimer);
+  setFlowTimer = setInterval(() => {
+    if (idxSetFlow < 0 || !meta) return;
+    // Speed scales directly with live SET current (slow trickle at 0.18 nA, blazing stream at 1.15 nA!)
+    const speed = 0.004 + 0.032 * Math.max(0.0, Math.min(1.2, (currentIset - 0.15) / 1.05));
+    setPhase = (setPhase + speed) % 1.0;
+    const ec = setElectronCoords(setPhase, currentIset);
+    Plotly.restyle("plot3d", {
+      x: [ec.xs], y: [ec.ys], z: [ec.zs],
+      "marker.color": [ec.color],
+      "marker.size": [ec.size],
+      "marker.opacity": [ec.opacity],
+    }, [idxSetFlow]);
+  }, 65);
 }
 
 function initPlots(m) {
@@ -316,11 +371,10 @@ function initPlots(m) {
   const f0 = buildFrameSurfaces(
     st.scene_3d.U_xy, st.params.E_F_3d,
     st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
-    0.0, 0.0, st.state_probs.p0, st.state_probs.pup, 0.0
+    0.0, 0.0, st.state_probs.p0, st.state_probs.pdn, st.state_probs.pup
   );
-
-  // Spin-colored probability cloud scale: 0 = cyan |down>, 1 = vivid violet |up>
-  const spinScale = [[0, "#0ea5e9"], [0.35, "#38bdf8"], [0.65, "#818cf8"], [1.0, "#c026d3"]];
+  currentIset = 1.15 - (1.15 - 0.18) * (1.0 - st.state_probs.p0);
+  const ec0 = setElectronCoords(0.0, currentIset);
 
   const traces3d = [
     // [0] Live 3D Potential U(x,y)
@@ -344,13 +398,32 @@ function initPlots(m) {
       colorscale: [[0,"#22c55e"],[1,"#22c55e"]], opacity: 0.12, showscale: false,
       name: "Fermi Plane E_F", hoverinfo: "name",
     },
-    // [3] REAL Schrödinger |ψ(x,y)|² + WKB tunneling probability cloud (color = spin!)
+    // [3] Spin-DOWN probability cloud |ψ↓(x,y)|² (cyan — moves IN during load/refill!)
     {
-      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zCloud, surfacecolor: f0.cCloud,
-      colorscale: spinScale, cmin: 0.0, cmax: 1.0, opacity: 0.94, showscale: false,
-      name: "Quantum Cloud |ψ(x,y)|² (cyan=↓, violet=↑)",
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zDn,
+      surfacecolor: f0.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+      colorscale: [[0, "#0284c7"], [1, "#38bdf8"]], cmin: 0, cmax: 1,
+      opacity: 0.94, showscale: false,
+      name: "Electron |↓⟩ |ψ↓(x,y)|² (moves IN)",
+    },
+    // [4] Spin-UP probability cloud |ψ↑(x,y)|² (violet — moves OUT during blip/unload!)
+    {
+      type: "surface", x: m.x_disp, y: m.y_disp, z: f0.zUp,
+      surfacecolor: f0.zUp.map(r => r.map(v => v !== null ? 1 : null)),
+      colorscale: [[0, "#9333ea"], [1, "#e879f9"]], cmin: 0, cmax: 1,
+      opacity: 0.96, showscale: false,
+      name: "Electron |↑⟩ |ψ↑(x,y)|² (moves OUT)",
     },
   ];
+
+  // Live SET conduction-electron current stream (speed & brightness ~ live I_SET!)
+  idxSetFlow = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "markers",
+    x: ec0.xs, y: ec0.ys, z: ec0.zs,
+    marker: { size: ec0.size, color: ec0.color, opacity: ec0.opacity },
+    name: "SET Current I_SET (live)", hoverinfo: "name",
+  });
 
   // Optional 3D magpylib magnetic field layer (OFF by default, scaled cleanly to grid!)
   const bc = st.scene_3d.b_cones;
@@ -458,6 +531,7 @@ function initPlots(m) {
 
   renderState(st);
   renderExpPanel();
+  startSetCurrentLoop();
 }
 
 function renderState(st) {
@@ -489,17 +563,21 @@ function renderState(st) {
         st.scene_3d.Bx_1d.map(b => 25 + b * B_RIBBON_SCALE)]
   }, [idxBz, idxBx]);
 
-  // Update static 3D potential + real eigenstate cloud if no animation plays
+  // Update static 3D potential + spin-resolved eigenstate clouds if no animation plays
   if (!st.anim) {
     const f = buildFrameSurfaces(
       st.scene_3d.U_xy, st.params.E_F_3d,
       st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
-      0.0, 0.0, sp.p0, sp.pup, 0.0
+      0.0, 0.0, sp.p0, sp.pdn, sp.pup
     );
+    currentIset = 1.15 - (1.15 - 0.18) * (1.0 - sp.p0);
+    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
     Plotly.restyle("plot3d", {
-      z: [f.zU, f.zPud, [[f.zEf, f.zEf], [f.zEf, f.zEf]], f.zCloud],
-      surfacecolor: [clip2d(f.U, -48, 48), f.nPud, [[0,0],[0,0]], f.cCloud],
-    }, [idxU, idxPud, idxEf, idxCloud]);
+      z: [f.zU, f.zPud, [[f.zEf, f.zEf], [f.zEf, f.zEf]], f.zDn, f.zUp],
+      surfacecolor: [clip2d(f.U, -48, 48), f.nPud, [[0,0],[0,0]],
+                     f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                     f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+    }, [idxU, idxPud, idxEf, idxCloudDn, idxCloudUp]);
   }
 
   // Energy ladder
@@ -585,13 +663,63 @@ function playRealTimePulse(st, anim) {
     }
 
     const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
-    const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], anim.pup[k], anim.bridge[k]);
+    const frac = k / Math.max(N - 1, 1);
+    const xDot1 = meta.dot1_x;
+    const xRes = -260.0;
 
-    // Real-time warped 3D potential + 2DEG puddles + real Schrödinger cloud
+    // Directional spin-resolved tunneling wavepackets across B_RES!
+    let waveOpts = null;
+    if (anim.kind === "load") {
+      waveOpts = { dnX: xRes + (xDot1 - xRes) * frac, dnAmp: 0.95 * Math.sin(Math.PI * frac) };
+    } else if (anim.kind === "unload") {
+      const wasUp = anim.pup[0] > anim.pdn[0];
+      waveOpts = wasUp
+        ? { upX: xDot1 + (xRes - xDot1) * frac, upAmp: 0.95 * Math.sin(Math.PI * frac) }
+        : { dnX: xDot1 + (xRes - xDot1) * frac, dnAmp: 0.95 * Math.sin(Math.PI * frac) };
+    } else if (anim.kind === "readout" && anim.label.startsWith("ELZERMAN BLIP")) {
+      // First half: VIOLET |up> glides OUT across B_RES to reservoir!
+      // Second half: fresh CYAN |down> glides IN from reservoir back into Dot 1!
+      if (frac < 0.5) {
+        const u = frac / 0.5;
+        waveOpts = { upX: xDot1 + (xRes - xDot1) * u, upAmp: 1.0 * Math.sin(Math.PI * u) };
+      } else {
+        const u = (frac - 0.5) / 0.5;
+        waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 1.0 * Math.sin(Math.PI * u) };
+      }
+    } else if (anim.kind === "full") {
+      if (k < 16) {
+        const u = k / 15;
+        waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 0.95 * Math.sin(Math.PI * u) };
+      } else if (k >= 36 && anim.bridge[k] > 0.25) {
+        const rFrac = (k - 36) / 19;
+        if (rFrac < 0.5) {
+          const u = rFrac / 0.5;
+          waveOpts = { upX: xDot1 + (xRes - xDot1) * u, upAmp: 1.0 * Math.sin(Math.PI * u) };
+        } else {
+          const u = (rFrac - 0.5) / 0.5;
+          waveOpts = { dnX: xRes + (xDot1 - xRes) * u, dnAmp: 1.0 * Math.sin(Math.PI * u) };
+        }
+      }
+    }
+
+    const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], anim.pdn[k], anim.pup[k], waveOpts);
+
+    // Sync LIVE SET current (bright fast stream when Dot 1 empties = blip!)
+    if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
+      const si = Math.min(lastShot.i_nA.length - 1, Math.floor(anim.shot_frac[k] * (lastShot.i_nA.length - 1)));
+      currentIset = Math.max(0.05, lastShot.i_nA[si]);
+    } else {
+      currentIset = 1.15 - (1.15 - 0.18) * (1.0 - anim.p0[k]);
+    }
+    document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
+
+    // Real-time warped 3D potential + 2DEG puddles + separate cyan |↓⟩ & violet |↑⟩ clouds!
     Plotly.restyle("plot3d", {
-      z: [f.zU, f.zPud, f.zCloud],
-      surfacecolor: [clip2d(f.U, -48, 48), f.nPud, f.cCloud],
-    }, [idxU, idxPud, idxCloud]);
+      z: [f.zU, f.zPud, f.zDn, f.zUp],
+      surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
+                     f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                     f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+    }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
 
     // Live gate voltage flashes + EDSR glowing RF ring
     const p1Col = rf > 0.15 ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
@@ -735,12 +863,17 @@ function flash3dExpPoint(pt, phaseIdx) {
   const f = buildFrameSurfaces(
     st.scene_3d.U_xy, st.params.E_F_3d,
     st.scene_3d.psi_dot1, st.scene_3d.bridge_xy,
-    dvP1, dvBr, pt.state_probs.p0, pt.p_up_ideal, (phaseIdx % 2 === 1) ? 0.55 : 0.0
+    dvP1, dvBr, pt.state_probs.p0, Math.max(0, 1 - pt.state_probs.p0 - pt.p_up_ideal), pt.p_up_ideal,
+    (phaseIdx % 2 === 1) ? { upX: meta.dot1_x - 35, upAmp: 0.55 } : null
   );
+  currentIset = 1.15 - (1.15 - 0.18) * (1.0 - pt.state_probs.p0);
+  document.getElementById("ov_iset").textContent = currentIset.toFixed(2);
   Plotly.restyle("plot3d", {
-    z: [f.zU, f.zPud, f.zCloud],
-    surfacecolor: [clip2d(f.U, -48, 48), f.nPud, f.cCloud],
-  }, [idxU, idxPud, idxCloud]);
+    z: [f.zU, f.zPud, f.zDn, f.zUp],
+    surfacecolor: [clip2d(f.U, -48, 48), f.nPud,
+                   f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
+                   f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
+  }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
   Plotly.restyle("plot3d", { color: ["#d946ef"], opacity: [0.90] }, [gateIdx["P1"]]);
   Plotly.restyle("plot3d", { color: [dvBr > 0 ? "#fde047" : ROLE_META.res_barrier.color] }, [gateIdx["B_RES"]]);
   Plotly.restyle("plot3d", { opacity: [0.85] }, [idxRfRing]);
