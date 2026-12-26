@@ -1018,22 +1018,22 @@ class MultiLayerSpinQubitEngine:
                     anim["charge"] = self.charge_state
                 else:
                     p_empty_now = self._rho_probs()[0]
+                    if p_empty_now > 0.80:
+                        self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else ("EMPTY |0⟩" if self.single_dot else "EMPTY (0,0)")
+                        snap = self._build_snapshot(p, anim=None, shot=None)
+                        snap["notice"] = "Dot 1 is EMPTY — click Load Pulse (|↓⟩) first before firing EDSR!"
+                        return snap
                     r = self._evolve(self.rho, t_us, 40, mu, phys, p, edsr=True)
                     self.rho, self.last_mu = r["rho_end"], mu
                     self.stage_label = f"EDSR Q1 ({dur_ns:.0f} ns)"
                     self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                     mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.2) + 8.0 * np.sin(2.0 * np.pi * 6.0 * t_f) * env
-                    lbl_edsr = (
-                        f"[DOT EMPTY: click Load Pulse (|↓⟩) first!] EDSR Q1 ({dur_ns:.0f} ns)"
-                        if p_empty_now > 0.80 else
-                        f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P1 shakes Dot 1 in dBx/dx → P(|↑⟩)={float(r['pup'][-1]):.2f}!"
-                    )
                     anim = self._pack_frames(
                         N, r["p0"], r["pdn"], r["pup"],
                         dv_p1=rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env,
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
-                        label=lbl_edsr,
+                        label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P1 shakes Dot 1 in dBx/dx → P(|↑⟩)={float(r['pup'][-1]):.2f}!",
                         kind="edsr"
                     )
 
@@ -1041,6 +1041,13 @@ class MultiLayerSpinQubitEngine:
                 mu_prev = self.last_mu
                 mu = p["mu_read_uEV"]
                 post_probs = self._rho_probs()
+                if post_probs[0] > 0.70:
+                    # Do NOT conjure a random spin or fake Elzerman blip on an empty dot!
+                    self.last_shot = None
+                    self.stage_label = "NO B_z (DEGENERATE)" if phys["E_Z_lo"] < 5.0 else ("EMPTY |0⟩" if self.single_dot else "EMPTY (0,0)")
+                    snap = self._build_snapshot(p, anim=None, shot=None)
+                    snap["notice"] = "Dot 1 is EMPTY (I_SET = 1.15 nA flat) — click Load Pulse (|↓⟩) first before Readout!"
+                    return snap
                 shot = self._mc_shot(post_probs, phys, p, t_ro_us=50.0, dt_us=0.5)
                 self.last_shot = shot
                 r = self._evolve(self.rho, 50.0, 40, mu, phys, p, edsr=False)
@@ -1050,12 +1057,7 @@ class MultiLayerSpinQubitEngine:
                 t_f = np.linspace(0, 1, N)
                 env = np.sin(np.pi * t_f) ** 0.6
                 mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.18)
-                if post_probs[0] > 0.70:
-                    # Honest empty-dot readout: I_SET starts HIGH (1.15 nA) and reservoir fills |↓⟩ — NO fake |↑⟩ blip!
-                    p0_a, pdn_a, pup_a = r["p0"], r["pdn"], r["pup"]
-                    br = 0.85 * np.sin(np.pi * t_f)
-                    lbl = "EMPTY DOT AT READOUT: I_SET starts HIGH (1.15 nA), reservoir fills |↓⟩ (no |↑⟩ blip)"
-                elif shot["detected"] and shot["true_up"]:
+                if shot["detected"] and shot["true_up"]:
                     pup0 = post_probs[2] + post_probs[4]
                     p0_a = np.sin(np.pi * t_f) ** 1.2
                     pdn_a = np.linspace(0.0, 1.0, N) * (1.0 - p0_a)

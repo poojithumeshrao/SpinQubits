@@ -1203,7 +1203,9 @@ function renderState(st) {
     document.getElementById("ov_grad").textContent = ph.dBx_dx_mT_nm.toFixed(2);
     const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
     if (slB && vlB) { slB.value = st.params.B0_T; vlB.textContent = st.params.B0_T.toFixed(2); }
-    if (st.stage.startsWith("EMPTY") || st.stage.startsWith("NO B_z")) {
+    if (st.notice) {
+      document.getElementById("animStatus").textContent = st.notice;
+    } else if (st.stage.startsWith("EMPTY") || st.stage.startsWith("NO B_z")) {
       document.getElementById("animStatus").textContent =
         Math.abs(st.params.B0_T) < 0.10
           ? "B_z = 0.00 T (E↓ = E↑ degenerate). Click '0. Ramp B_z ON (0.35 T)' first!"
@@ -1609,7 +1611,9 @@ function renderExpPanel(elzLen=null) {
     }
     const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
     const iy = elzLen ? lastShot.i_nA.slice(0, elzLen) : lastShot.i_nA;
-    note.textContent = `True=${lastShot.true_up ? "UP" : "DN"} · Det=${lastShot.detected ? "BLIP" : "FLAT"}`;
+    note.textContent = lastShot.detected
+      ? (lastShot.true_up ? "True=UP · Det=BLIP" : "True=DN · Det=THERMAL SPIKE")
+      : `True=${lastShot.true_up ? "UP" : "DN"} · Det=FLAT`;
     Plotly.react("plotExp", [
       { x: tx, y: iy, line: { color: "#22c55e", width: 1.7 } },
       { x: [0, 50], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
