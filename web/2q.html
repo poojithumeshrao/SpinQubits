@@ -1493,7 +1493,7 @@ function playRealTimePulse(st, anim) {
   const bridgeXY = st.scene_3d.bridge_xy;
   const ef = st.params.E_F_3d;
   const wfX = [], wfP1 = [], wfBr = [], wfRf = [], wfIset = [];
-  let fluxDnMem = 0.0, fluxUpMem = 0.0;
+  let fluxDnMem = 0.0, fluxUpMem = 0.0, elzInitialized = false;
   let k = 0;
 
   animTimer = setInterval(() => {
@@ -1721,16 +1721,32 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
     }
 
-    // Sync growing Elzerman trace live during readout without thrashing layout!
-    if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0 && activeTab === "elz") {
-      const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
-      if (k === 0 || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
-        renderExpPanel(upto);
-      } else {
-        Plotly.restyle("plotExp", {
-          x: [lastShot.t_us.slice(0, upto)],
-          y: [lastShot.i_nA.slice(0, upto)],
-        }, [0]);
+    // Sync growing Elzerman trace live during readout (and live I_SET on non-readout ops)!
+    if (activeTab === "elz") {
+      if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
+        const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
+        if (!elzInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
+          elzInitialized = true;
+          renderExpPanel(upto);
+        } else {
+          Plotly.restyle("plotExp", {
+            x: [lastShot.t_us.slice(0, upto)],
+            y: [lastShot.i_nA.slice(0, upto)],
+          }, [0]);
+        }
+      } else if (!anim.shot_frac) {
+        const tx = wfX.map(i => +(i * 60 / Math.max(N - 1, 1)).toFixed(2));
+        if (!elzInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
+          elzInitialized = true;
+          document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`;
+          Plotly.react("plotExp", [
+            { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
+            { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
+          ], { ...DARK, showlegend: false, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+        } else {
+          document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`;
+          Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
+        }
       }
     }
     k++;
@@ -1773,8 +1789,19 @@ function renderExpPanel(elzLen=null) {
   note.style.color = "var(--green)";
   if (activeTab === "elz") {
     if (!lastShot) {
-      note.textContent = "Click Readout (Elzerman)";
-      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      // Always show live baseline I_SET current from real Dot 1 charge state (never blank!)
+      const h = currentBase && currentBase.history ? currentBase.history : { t: [0], p0: [1] };
+      const hi = historyIset(h.p0);
+      const tx = h.t.length > 1
+        ? h.t.map((v, i) => +((i * 60) / Math.max(h.t.length - 1, 1)).toFixed(2))
+        : [0, 60];
+      const iy = hi.length > 1 ? hi : [hi[0], hi[0]];
+      const iNow = iy[iy.length - 1];
+      note.textContent = iNow > 0.55 ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY · flowing)` : `Live I_SET=${iNow.toFixed(2)} nA (OCCUPIED · blocked)`;
+      Plotly.react("plotExp", [
+        { x: tx, y: iy, line: { color: "#22c55e", width: 1.9, shape: "hv" } },
+        { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
+      ], { ...DARK, showlegend: false, xaxis: { title: "Readout / Live Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
       return;
     }
     const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
