@@ -7,7 +7,7 @@ Real physics upgrades:
     numerically on the 3D Laplace Dot 1 potential well (no fake dot markers!).
   - Real WKB evanescent tunneling bridge across B_RES for reservoir load/unload/blip.
   - Sends live P1 & B_RES unit potential slices to the browser so every pulse
-    (LOAD, DEEP LOAD, UNLOAD, EDSR shake, READOUT lift) deforms the 3D potential
+    (LOAD, UNLOAD, EDSR shake, READOUT lift) deforms the 3D potential
     surface, gates, probability cloud, and Elzerman trace in REAL TIME.
   - Integrates exact 3D magpylib magnetic field cones + live Bz(x)/Bx(x) curves
     directly into the hero 3D viewport.
@@ -947,23 +947,6 @@ class MultiLayerSpinQubitEngine:
                     dv_p1=+0.18 * env, dv_bres=+0.22 * env, bridge=0.95 * env, edsr_rf=np.zeros(N),
                     mu_trace=mu_tr,
                     label="LOAD PULSE: B_RES opens, P1 dips → real WKB wave fills Dot 1 with |↓⟩", kind="load"
-                )
-
-            elif kind == "load_deep":
-                mu_prev = self.last_mu
-                mu = -max(70.0, 1.4 * phys["E_Z_lo"])
-                r = self._evolve(self.rho, 30.0, 36, mu, phys, p, edsr=False)
-                self.rho, self.last_mu, self.stage_label = r["rho_end"], mu, "DEEP LOAD (mix)"
-                self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
-                N = 32
-                t_f = np.linspace(0, 1, N)
-                env = np.sin(np.pi * t_f)
-                mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.25)
-                anim = self._pack_frames(
-                    N, r["p0"], r["pdn"], r["pup"],
-                    dv_p1=+0.34 * env, dv_bres=+0.26 * env, bridge=1.0 * env, edsr_rf=np.zeros(N),
-                    mu_trace=mu_tr,
-                    label="DEEP LOAD: both E↓, E↑ < E_F → unpolarized |↓⟩/|↑⟩ mix enters Dot 1", kind="load"
                 )
 
             elif kind == "unload":

@@ -234,7 +234,6 @@
     <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#92400e;border-color:#f59e0b;color:#fef3c7">0. Ramp B<sub>z</sub> ON (0.35 T)</button>
     <div class="sep"></div>
     <button class="load"   onclick="sendPulse('load_sel')">Load Pulse (|↓⟩)</button>
-    <button class="load"   onclick="sendPulse('load_deep')">Deep Load (mix)</button>
     <button class="unload" onclick="sendPulse('unload')">Unload → Reservoir</button>
     <button class="edsr"   onclick="sendPulse('edsr')">EDSR Pulse</button>
     <button class="ro"     onclick="sendPulse('readout')">Readout (Elzerman)</button>
@@ -668,7 +667,7 @@ const GUIDE_STEPS = [
   {
     short: "4. Load |↓⟩",
     title: "Step 4 · Spin-Selective Initialization (Load |↓⟩)",
-    text: "With <b>E↓ &lt; E_F &lt; E↑</b>, pulsing <b>B_RES</b> open lets a cold reservoir electron tunnel into <b>|↓⟩</b> while <b>|↑⟩</b> stays blocked above E_F (~98% pure |↓⟩ at 60 mK). <span class='goal'>Goal: P(|↓⟩) ≥ 0.85. Compare with 'Deep Load (mix)'!</span>",
+    text: "With <b>E↓ &lt; E_F &lt; E↑</b>, pulsing <b>B_RES</b> open lets a cold reservoir electron tunnel into <b>|↓⟩</b> while <b>|↑⟩</b> stays blocked above E_F (~98% pure |↓⟩ at 60 mK). <span class='goal'>Goal: P(|↓⟩) ≥ 0.85.</span>",
     focus: ["B_RES", "T_e_mK"],
     btn: "Run Load Pulse (|↓⟩)",
     done: (st) => st && st.state_probs.pdn >= 0.85,
