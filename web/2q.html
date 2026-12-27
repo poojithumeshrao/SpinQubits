@@ -38,7 +38,31 @@
     }
     .badge.ok { background: #062b1f; color: var(--green); border-color: #047857; }
     .badge.warn { background: #331c06; color: var(--amber); border-color: #b45309; }
+    .badge.err { background: #350d15; color: #fda4af; border-color: #e11d48; }
     .badge.empty { background: #1e293b; color: var(--muted); border-color: #475569; }
+    .status-bar {
+      display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+      padding: 5px 12px; border-bottom: 1px solid var(--border);
+      border-left: 4px solid #0284c7; background: #091326;
+      font-size: 11px; line-height: 1.3; transition: background 0.18s, border-color 0.18s;
+    }
+    .status-bar.info { border-left-color: #38bdf8; background: #091326; }
+    .status-bar.ok   { border-left-color: #10b981; background: #062018; }
+    .status-bar.warn { border-left-color: #f59e0b; background: #261705; }
+    .status-bar.err  { border-left-color: #f43f5e; background: #290b12; }
+    .status-bar.flash { animation: sbPulse 0.45s ease-out; }
+    @keyframes sbPulse {
+      0% { filter: brightness(1.55); }
+      100% { filter: brightness(1); }
+    }
+    .sb-badges { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .sb-sep { width: 1px; height: 16px; background: #26354d; flex-shrink: 0; }
+    .sb-msg { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .sb-icon { font-size: 12px; flex-shrink: 0; }
+    .sb-txt { font-size: 11px; font-weight: 500; color: #e2e8f0; }
+    .status-bar.ok .sb-txt   { color: #a7f3d0; }
+    .status-bar.warn .sb-txt { color: #fde68a; }
+    .status-bar.err .sb-txt  { color: #fecdd3; font-weight: 600; }
     .stats { display: flex; gap: 10px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
     .stats b { color: var(--text); font-weight: 600; }
 
@@ -291,14 +315,24 @@
         <a href="/st0">1Q S–T₀ DQD</a>
         <a href="/2q" class="active">2Q Double Dot</a>
       </nav>
-      <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
-      <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
     </div>
     <div class="hdr-controls">
-      <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
       <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     </div>
   </header>
+
+  <div id="statusBar" class="status-bar warn" role="status" aria-live="polite">
+    <div class="sb-badges">
+      <span class="badge empty" id="stateBadge">EMPTY |0⟩</span>
+      <span class="badge ok" id="elzBadge">E↓ &lt; E<sub>F</sub> &lt; E↑ ✓</span>
+      <span class="badge err" id="alertChip" style="display:none"></span>
+    </div>
+    <span class="sb-sep"></span>
+    <div class="sb-msg">
+      <span class="sb-icon" id="sbIcon">⚠</span>
+      <span class="sb-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
+    </div>
+  </div>
 
   <main>
     <div class="left-col">
@@ -1129,6 +1163,34 @@ function initPlots(m) {
   startSetCurrentLoop();
 }
 
+function setStatus(msg, tone) {
+  const bar = document.getElementById("statusBar");
+  const icon = document.getElementById("sbIcon");
+  const txt = document.getElementById("animStatus");
+  if (!txt) return;
+  const s = String(msg || "");
+  let t = tone;
+  if (!t) {
+    if (/\[EMPTY|error|failed|HOTSPOT/i.test(s)) t = "err";
+    else if (/required|Turn on|Turn ON|DEGENERATE|degenerate|misaligned/i.test(s)) t = "warn";
+    else if (/LOADED|DETECTED|INIT|CALIBRATED|complete|✓/i.test(s)) t = "ok";
+    else t = "info";
+  }
+  const icons = { info: "ℹ", ok: "✓", warn: "⚠", err: "⛔" };
+  txt.textContent = s;
+  if (icon) icon.textContent = icons[t] || "ℹ";
+  if (bar) {
+    bar.className = `status-bar ${t}`;
+    void bar.offsetWidth;
+    bar.classList.add("flash");
+  }
+}
+function setAlertChip(msg, cls = "err") {
+  const chip = document.getElementById("alertChip");
+  if (!chip) return;
+  if (msg) { chip.textContent = msg; chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
+  else { chip.style.display = "none"; }
+}
 function renderState(st) {
   currentBase = st;
   const ph = st.physics, sp = st.state_probs;
@@ -1154,7 +1216,7 @@ function renderState(st) {
     const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
     if (slB && vlB) { slB.value = st.params.B0_T; vlB.textContent = st.params.B0_T.toFixed(2); }
     if (st.notice) {
-      document.getElementById("animStatus").textContent = st.notice;
+      setStatus(st.notice);
     }
   }
   const btnM = document.getElementById("btnMagnet");
@@ -1268,7 +1330,7 @@ function renderState(st) {
 // population history AND the Elzerman blip trace LIVE frame-by-frame!
 function playRealTimePulse(st, anim) {
   clearInterval(animTimer);
-  document.getElementById("animStatus").textContent = anim.label;
+  setStatus(anim.label);
 
   const N = anim.p0.length;
   const h = st.history;
@@ -1578,6 +1640,7 @@ function renderExpPanel(elzLen=null) {
     const ph = currentBase && currentBase.physics ? currentBase.physics : { J_MHz: 0, f_L1_GHz: 0, f_L2_GHz: 0, E_Z_uEV: 0 };
     const eV = currentBase && currentBase.params ? currentBase.params.E_v_uEV : 180;
     const hotspot = ph.E_Z_uEV >= 10 && Math.abs(eV - ph.E_Z_uEV) < 15;
+    setAlertChip(hotspot ? "⚠ HOTSPOT E_v≈E_Z" : "", "err");
     note.textContent = `${tq.dim || 18}-st · (${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · Leak=${((tq.p_leak||0)*100).toFixed(1)}% · J=${(ph.J_MHz||0).toFixed(1)} MHz${hotspot ? " · ⚠ HOTSPOT E_v≈E_Z!" : ""}`;
     note.style.color = hotspot ? "#f87171" : "var(--green)";
     const vals = [tq.dd, tq.du, tq.ud, tq.uu, tq.p_valley || 0, tq.p_s02 || 0, tq.p_s20 || 0];
@@ -1779,7 +1842,7 @@ async function runLiveSweep(mode) {
       body: JSON.stringify({ sim: SIM_MODE, mode, value: val, shots: 24, params: readParams() }),
     });
     const pt = await r.json();
-    if (pt.error) { document.getElementById("animStatus").textContent = "Sweep error: " + pt.error; break; }
+    if (pt.error) { setStatus("Sweep error: " + pt.error, "err"); break; }
     if (expAbort) break;
 
     lastShot = pt.shot;
@@ -1791,8 +1854,9 @@ async function runLiveSweep(mode) {
       lastRabi.f_rabi_MHz = pt.physics.f_rabi_MHz;
       lastRabi.pi_time_ns = pt.physics.pi_time_ns;
       lastRabi.progress = `[${i + 1}/${values.length}]`;
-      document.getElementById("animStatus").textContent =
-        `LIVE RABI [${i + 1}/${values.length}]: τ=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Elzerman blips (${pt.p_up_meas.toFixed(2)})`;
+      setStatus(
+        `LIVE RABI [${i + 1}/${values.length}]: τ=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Elzerman blips (${pt.p_up_meas.toFixed(2)})`, "info"
+      );
     } else {
       lastSpec.df_MHz.push(pt.x_val);
       lastSpec.p_up.push(pt.p_up_ideal);
@@ -1800,8 +1864,9 @@ async function runLiveSweep(mode) {
       lastSpec.f_L1_GHz = pt.physics.f_L1_GHz;
       lastSpec.f_L2_GHz = pt.physics.f_L2_GHz;
       lastSpec.progress = `[${i + 1}/${values.length}]`;
-      document.getElementById("animStatus").textContent =
-        `LIVE SPECTROSCOPY [${i + 1}/${values.length}]: f=${pt.f_GHz.toFixed(4)} GHz (${pt.x_val >= 0 ? "+" : ""}${pt.x_val.toFixed(1)} MHz) · ${pt.hits}/${pt.shots} blips`;
+      setStatus(
+        `LIVE SPECTROSCOPY [${i + 1}/${values.length}]: f=${pt.f_GHz.toFixed(4)} GHz (${pt.x_val >= 0 ? "+" : ""}${pt.x_val.toFixed(1)} MHz) · ${pt.hits}/${pt.shots} blips`, "info"
+      );
     }
     flash3dExpPoint(pt, i);
     renderExpPanel();
@@ -1813,10 +1878,11 @@ async function runLiveSweep(mode) {
   expRunning = false;
   document.getElementById("btnStopExp").style.display = "none";
   if (!expAbort) {
-    document.getElementById("animStatus").textContent =
+    setStatus(
       mode === "rabi"
         ? `Rabi complete: f_R=${lastRabi.f_rabi_MHz} MHz, π=${lastRabi.pi_time_ns} ns (from real Elzerman shots).`
-        : `Spectroscopy complete: resonance at f_L1=${lastSpec.f_L1_GHz} GHz.`;
+        : `Spectroscopy complete: resonance at f_L1=${lastSpec.f_L1_GHz} GHz.`, "ok"
+    );
   }
 }
 
@@ -1827,7 +1893,7 @@ function toggleMagnet() {
 
 function runRabi() {
   if (currentBase && currentBase.physics.E_Z_uEV < 5.0) {
-    document.getElementById("animStatus").textContent = "Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!";
+    setStatus("Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!", "warn");
     return;
   }
   didCharacterize = true;
@@ -1835,7 +1901,7 @@ function runRabi() {
 }
 function runSpectroscopy() {
   if (currentBase && currentBase.physics.E_Z_uEV < 5.0) {
-    document.getElementById("animStatus").textContent = "Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!";
+    setStatus("Step 0 required: Turn on B_z first so Zeeman splitting E_Z > 0 opens!", "warn");
     return;
   }
   didCharacterize = true;
