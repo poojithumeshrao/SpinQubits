@@ -68,9 +68,8 @@
     }
 
     setState(rx, ry, rz, opts = {}) {
-      const x = Number.isFinite(rx) ? rx : 0;
-      const y = Number.isFinite(ry) ? ry : 0;
-      const z = Number.isFinite(rz) ? rz : 0;
+      if (!Number.isFinite(rx) || !Number.isFinite(ry) || !Number.isFinite(rz)) return;
+      const x = rx, y = ry, z = rz;
       // Clamp tiny numerical drift slightly past unit sphere
       const r = Math.hypot(x, y, z);
       const scale = r > 1.001 ? 1.0 / r : 1.0;

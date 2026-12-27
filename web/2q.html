@@ -1303,27 +1303,26 @@ function renderState(st) {
       ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${cur[0].toFixed(1)} µeV, E_Z=0)`
       : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
 
-  // Pulse history: only jump straight to full history when NOT animating!
-  if (blochQ1 && blochQ2) {
-    const tq = st.two_q || {};
-    const c = tq.charge || "00";
-    const ent = (tq.concurrence || 0) >= 0.35;
-    if (c === "11" || c === "01" || c === "10") {
-      blochQ1.setState(tq.q1_rx || 0, tq.q1_ry || 0, tq.q1_rz !== undefined ? tq.q1_rz : (sp.pdn - sp.pup), {
-        tag: c === "01" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "01",
-      });
-      blochQ2.setState(tq.q2_rx || 0, tq.q2_ry || 0, tq.q2_rz || 0, {
-        tag: c === "10" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "10",
-      });
-    } else {
-      blochQ1.setState(sp.rx || 0, sp.ry || 0, sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup), {
-        tag: sp.p0 > 0.92 ? "empty" : "", clearTrail: sp.p0 > 0.92,
-      });
-      blochQ2.setState(0, 0, 0, { tag: "empty", clearTrail: true });
-    }
-  }
   const h = st.history;
   if (!st.anim) {
+    if (blochQ1 && blochQ2) {
+      const tq = st.two_q || {};
+      const c = tq.charge || "00";
+      const ent = (tq.concurrence || 0) >= 0.35;
+      if (c === "11" || c === "01" || c === "10") {
+        blochQ1.setState(tq.q1_rx || 0, tq.q1_ry || 0, tq.q1_rz !== undefined ? tq.q1_rz : (sp.pdn - sp.pup), {
+          tag: c === "01" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "01", pushTrail: false,
+        });
+        blochQ2.setState(tq.q2_rx || 0, tq.q2_ry || 0, tq.q2_rz || 0, {
+          tag: c === "10" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "10", pushTrail: false,
+        });
+      } else {
+        blochQ1.setState(sp.rx || 0, sp.ry || 0, sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup), {
+          tag: sp.p0 > 0.92 ? "empty" : "", clearTrail: sp.p0 > 0.92, pushTrail: false,
+        });
+        blochQ2.setState(0, 0, 0, { tag: "empty", clearTrail: true, pushTrail: false });
+      }
+    }
     Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
@@ -1393,6 +1392,23 @@ function playRealTimePulse(st, anim) {
       document.getElementById("st_pdn").textContent = endPdn.toFixed(2);
       document.getElementById("st_pup").textContent = endPup.toFixed(2);
       document.getElementById("st_ez").textContent = st.physics.E_Z_uEV.toFixed(1);
+      if (blochQ1 && blochQ2) {
+        const sp = st.state_probs, tq = st.two_q || {};
+        const c = tq.charge || "00", ent = (tq.concurrence || 0) >= 0.35;
+        if (c === "11" || c === "01" || c === "10") {
+          blochQ1.setState(tq.q1_rx || 0, tq.q1_ry || 0, tq.q1_rz !== undefined ? tq.q1_rz : (sp.pdn - sp.pup), {
+            tag: c === "01" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "01", pushTrail: false,
+          });
+          blochQ2.setState(tq.q2_rx || 0, tq.q2_ry || 0, tq.q2_rz || 0, {
+            tag: c === "10" ? "empty" : (ent ? "ent" : ""), clearTrail: c === "10", pushTrail: false,
+          });
+        } else {
+          blochQ1.setState(sp.rx || 0, sp.ry || 0, sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup), {
+            tag: endP0 > 0.92 ? "empty" : "", clearTrail: endP0 > 0.92, pushTrail: false,
+          });
+          blochQ2.setState(0, 0, 0, { tag: "empty", clearTrail: true, pushTrail: false });
+        }
+      }
       document.getElementById("st_fl1").textContent = st.physics.f_L1_GHz.toFixed(3);
       document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
       document.getElementById("ov_grad").textContent = st.physics.dBx_dx_mT_nm.toFixed(2);
@@ -1532,14 +1548,17 @@ function playRealTimePulse(st, anim) {
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
 
     if (blochQ1 && blochQ2) {
-      if (anim.q1_rx) {
-        blochQ1.setState(anim.q1_rx[k], anim.q1_ry[k], anim.q1_rz[k]);
-        blochQ2.setState(anim.q2_rx[k], anim.q2_ry[k], anim.q2_rz[k]);
+      if (anim.q1_rx && anim.q1_ry && anim.q1_rz) {
+        const isRot = anim.kind === "edsr_q1" || anim.kind === "edsr_q2" || anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "z_gate";
+        blochQ1.setState(anim.q1_rx[k], anim.q1_ry[k], anim.q1_rz[k], { clearTrail: isRot && k === 0, pushTrail: isRot });
+        blochQ2.setState(anim.q2_rx[k], anim.q2_ry[k], anim.q2_rz[k], { clearTrail: isRot && k === 0, pushTrail: isRot });
       } else {
-        const bx = anim.rx ? anim.rx[k] : 0, by = anim.ry ? anim.ry[k] : 0;
-        const bz = anim.rz ? anim.rz[k] : (anim.pdn[k] - anim.pup[k]);
-        blochQ1.setState(bx, by, bz, { tag: anim.p0[k] > 0.92 ? "empty" : "" });
-        if (anim.p2_dn) blochQ2.setState(0, 0, anim.p2_dn[k] - anim.p2_up[k]);
+        const hasB = !!(anim.rx && anim.ry && anim.rz);
+        const isRot = hasB && (anim.kind === "edsr" || anim.kind === "z_gate" || anim.kind === "full");
+        const bx = hasB ? anim.rx[k] : 0, by = hasB ? anim.ry[k] : 0;
+        const bz = hasB ? anim.rz[k] : (anim.pdn[k] - anim.pup[k]);
+        blochQ1.setState(bx, by, bz, { clearTrail: (isRot && k === 0) || anim.p0[k] > 0.92, pushTrail: isRot, tag: anim.p0[k] > 0.92 ? "empty" : "" });
+        if (anim.p2_dn) blochQ2.setState(0, 0, anim.p2_dn[k] - anim.p2_up[k], { pushTrail: false });
       }
     }
     // Live header stats matching the exact current animation/solver frame!

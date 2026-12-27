@@ -1251,17 +1251,16 @@ function renderState(st) {
       ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${cur[0].toFixed(1)} µeV, E_Z=0)`
       : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
 
-  // Pulse history: only jump straight to full history when NOT animating!
-  if (blochSphere) {
-    blochSphere.setState(
-      sp.rx !== undefined ? sp.rx : 0,
-      sp.ry !== undefined ? sp.ry : 0,
-      sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup),
-      { clearTrail: sp.p0 > 0.92, tag: sp.p0 > 0.92 ? "empty" : "" }
-    );
-  }
   const h = st.history;
   if (!st.anim) {
+    if (blochSphere) {
+      blochSphere.setState(
+        sp.rx !== undefined ? sp.rx : 0,
+        sp.ry !== undefined ? sp.ry : 0,
+        sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup),
+        { clearTrail: sp.p0 > 0.92, pushTrail: false, tag: sp.p0 > 0.92 ? "empty" : "" }
+      );
+    }
     Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
@@ -1328,6 +1327,15 @@ function playRealTimePulse(st, anim) {
       document.getElementById("lvlHead").textContent =
         `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`;
       document.getElementById("st_p0").textContent = endP0.toFixed(2);
+      if (blochSphere) {
+        const sp = st.state_probs;
+        blochSphere.setState(
+          sp.rx !== undefined ? sp.rx : 0,
+          sp.ry !== undefined ? sp.ry : 0,
+          sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup),
+          { clearTrail: endP0 > 0.92, pushTrail: false, tag: endP0 > 0.92 ? "empty" : "" }
+        );
+      }
       document.getElementById("st_pdn").textContent = endPdn.toFixed(2);
       document.getElementById("st_pup").textContent = endPup.toFixed(2);
       document.getElementById("st_ez").textContent = st.physics.E_Z_uEV.toFixed(1);
@@ -1460,10 +1468,16 @@ function playRealTimePulse(st, anim) {
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
 
     if (blochSphere) {
-      const bx = anim.rx ? anim.rx[k] : 0;
-      const by = anim.ry ? anim.ry[k] : 0;
-      const bz = anim.rz ? anim.rz[k] : (anim.pdn[k] - anim.pup[k]);
-      blochSphere.setState(bx, by, bz, { tag: anim.p0[k] > 0.92 ? "empty" : "" });
+      const hasBloch = !!(anim.rx && anim.ry && anim.rz);
+      const isRot = hasBloch && (anim.kind === "edsr" || anim.kind === "z_gate" || anim.kind === "full");
+      const bx = hasBloch ? anim.rx[k] : 0;
+      const by = hasBloch ? anim.ry[k] : 0;
+      const bz = hasBloch ? anim.rz[k] : (anim.pdn[k] - anim.pup[k]);
+      blochSphere.setState(bx, by, bz, {
+        clearTrail: (isRot && k === 0) || anim.p0[k] > 0.92,
+        pushTrail: isRot,
+        tag: anim.p0[k] > 0.92 ? "empty" : "",
+      });
     }
     // Live header stats matching the exact current animation/solver frame!
     document.getElementById("st_p0").textContent = anim.p0[k].toFixed(2);

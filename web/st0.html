@@ -1024,11 +1024,6 @@ function renderState(st) {
   if (!st.anim) {
     clearInterval(animTimer);
     isMagnetRamping = false;
-    if (anim.rx && anim.ry && anim.rz && blochSphere) {
-      blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
-        tag: st.charge_state === "00" ? "empty" : "",
-      });
-    }
     const chgEl = document.getElementById("st_chg");
     if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
     document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
@@ -1093,15 +1088,16 @@ function renderState(st) {
   }
 
   renderEnergyDiagram(st.levels, ph);
-  if (blochSphere) {
-    blochSphere.setState(sp.rx || 0, sp.ry || 0, sp.rz || 0, {
-      clearTrail: st.charge_state === "00",
-      tag: st.charge_state === "00" ? "empty" : "",
-    });
-  }
 
   const h = st.history;
   if (!st.anim) {
+    if (blochSphere) {
+      blochSphere.setState(sp.rx || 0, sp.ry || 0, sp.rz || 0, {
+        clearTrail: st.charge_state === "00",
+        pushTrail: false,
+        tag: st.charge_state === "00" ? "empty" : "",
+      });
+    }
     Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp] }, [0,1,2,3,4]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
@@ -1137,12 +1133,14 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp] }, [0,1,2,3,4]);
       lastHistLen = hLen;
       const sp = st.state_probs, ph = st.physics;
-      if (anim.rx && anim.ry && anim.rz && blochSphere) {
-      blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
-        tag: st.charge_state === "00" ? "empty" : "",
-      });
-    }
-    const chgEl = document.getElementById("st_chg");
+      if (blochSphere) {
+        blochSphere.setState(sp.rx || 0, sp.ry || 0, sp.rz || 0, {
+          clearTrail: st.charge_state === "00",
+          pushTrail: false,
+          tag: st.charge_state === "00" ? "empty" : "",
+        });
+      }
+      const chgEl = document.getElementById("st_chg");
       if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
       document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
       document.getElementById("st_ps02").textContent = sp.ps02.toFixed(2);
@@ -1204,7 +1202,10 @@ function playRealTimePulse(st, anim) {
     }, [0,1,2,3,4]);
 
     if (anim.rx && anim.ry && anim.rz && blochSphere) {
+      const isRot = anim.kind === "dbz_pulse" || anim.kind === "j_pulse" || anim.kind === "st_minus";
       blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
+        clearTrail: isRot && k === 0,
+        pushTrail: isRot,
         tag: st.charge_state === "00" ? "empty" : "",
       });
     }
