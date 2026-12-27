@@ -831,6 +831,18 @@
         conc = concurrence4x4(r4R, r4I) * pLog;
       }
       const p1Up = ud + uu, p2Up = du + uu;
+      // Reduced 1-qubit Bloch vectors from 6x6 density matrix: |↓↓>=0, |↓↑>=1, |↑↓>=2, |↑↑>=3
+      // sx1 = 2 Re(r02 + r13), sy1 = -2 Im(r02 + r13), rz1 = (dd+du) - (ud+uu)
+      // sx2 = 2 Re(r01 + r23), sy2 = -2 Im(r01 + r23), rz2 = (dd+ud) - (du+uu)
+      let q1rx = 2 * (this.r6R[0 * 6 + 2] + this.r6R[1 * 6 + 3]);
+      let q1ry = -2 * (this.r6I[0 * 6 + 2] + this.r6I[1 * 6 + 3]);
+      let q1rz = (dd + du) - (ud + uu);
+      let q2rx = 2 * (this.r6R[0 * 6 + 1] + this.r6R[2 * 6 + 3]);
+      let q2ry = -2 * (this.r6I[0 * 6 + 1] + this.r6I[2 * 6 + 3]);
+      let q2rz = (dd + ud) - (du + uu);
+      if (this.chargeState === "00") { q1rx = q1ry = q1rz = q2rx = q2ry = q2rz = 0; }
+      else if (this.chargeState === "10") { q2rx = q2ry = q2rz = 0; }
+      else if (this.chargeState === "01") { q1rx = q1ry = q1rz = 0; }
       return {
         dim: 18, charge: this.chargeState,
         dd: roundVal(dd, 4), du: roundVal(du, 4), ud: roundVal(ud, 4), uu: roundVal(uu, 4),
@@ -839,6 +851,8 @@
         p_leak: roundVal(this.pValley2q * (1 - s02 - s20) + s02 + s20, 4),
         p1_up: roundVal(p1Up, 4), p1_dn: roundVal(Math.max(0, 1 - p1Up - s02 - s20), 4),
         p2_up: roundVal(p2Up, 4), p2_dn: roundVal(Math.max(0, 1 - p2Up - s02 - s20), 4),
+        q1_rx: roundVal(q1rx, 4), q1_ry: roundVal(q1ry, 4), q1_rz: roundVal(q1rz, 4),
+        q2_rx: roundVal(q2rx, 4), q2_ry: roundVal(q2ry, 4), q2_rz: roundVal(q2rz, 4),
         concurrence: roundVal(conc, 4),
       };
     }
@@ -963,6 +977,9 @@
         state_probs: {
           p0: roundVal(probs[0], 4), pdn: roundVal(probs[1] + probs[3], 4),
           pup: roundVal(probs[2] + probs[4], 4), pvu: roundVal(probs[3] + probs[4], 4),
+          rx: roundVal(2 * (this.rhoR[1 * 5 + 2] + this.rhoR[3 * 5 + 4]), 4),
+          ry: roundVal(-2 * (this.rhoI[1 * 5 + 2] + this.rhoI[3 * 5 + 4]), 4),
+          rz: roundVal((probs[1] + probs[3]) - (probs[2] + probs[4]), 4),
         },
         physics: {
           Bz1_T: roundVal(phys.Bz1, 4), Bx1_T: roundVal(phys.Bx1, 4),

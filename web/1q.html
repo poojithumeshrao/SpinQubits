@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>1-Qubit Single-Dot Studio · Si/SiGe Spin Qubit</title>
   <script src="/plotly.min.js"></script>
+  <script src="/bloch.js"></script>
   <style>
     :root {
       --bg: #070d19; --panel: #0f172a; --border: #1e293b;
@@ -64,15 +65,31 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 184px 2.35fr 1fr;
+      grid-template-columns: 208px 2.35fr 1fr;
       grid-template-rows: 1fr;
       gap: 5px; padding: 5px; min-height: 0;
     }
-    .seq-rail {
+    .left-col {
       grid-column: 1; grid-row: 1;
+      display: flex; flex-direction: column; gap: 5px; min-height: 0; min-width: 0;
+    }
+    .seq-rail {
+      flex: 1; min-height: 0;
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
       padding: 8px 9px; display: flex; flex-direction: column; gap: 6px;
-      overflow-y: auto; min-height: 0;
+      overflow-y: auto;
+    }
+    .bloch-card {
+      flex-shrink: 0; height: 222px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .bloch-card canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+    .bloch-readout {
+      padding: 3px 6px 5px; font-size: 9px; color: #94a3b8;
+      text-align: center; font-variant-numeric: tabular-nums;
+      border-top: 1px solid #1e293b; background: #0a1120; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
     }
     .seq-head {
       font-size: 9.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
@@ -237,43 +254,6 @@
     .slider-row input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
     .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
     .slider-row.active-ch { background: rgba(56,189,248,0.08); border-radius: 4px; }
-    .slider-row.guide-focus {
-      background: rgba(56,189,248,0.14); border-radius: 4px;
-      outline: 1px solid rgba(56,189,248,0.65); box-shadow: 0 0 8px rgba(56,189,248,0.22);
-    }
-
-    /* Guided Educational Lab Strip */
-    .guide-bar {
-      flex-shrink: 0;
-      background: linear-gradient(90deg, #0b1629 0%, #0f1d35 60%, #0b1629 100%);
-      border-bottom: 1px solid #1e3a5f;
-      padding: 5px 12px; display: flex; flex-direction: column; gap: 4px;
-    }
-    .guide-bar.hidden { display: none; }
-    .guide-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .guide-steps { display: flex; align-items: center; gap: 4px; }
-    .g-pill {
-      padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
-      border: 1px solid #334155; background: #0f172a; color: var(--muted); cursor: pointer;
-    }
-    .g-pill.cur { border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
-    .g-pill.done { border-color: #059669; background: #062b1f; color: #6ee7b7; }
-    .guide-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .guide-text { font-size: 10.6px; color: #e2e8f0; line-height: 1.3; flex: 1; min-width: 260px; }
-    .guide-text b { color: #38bdf8; }
-    .guide-text .goal { color: #fde68a; }
-    .guide-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-    .guide-actions button { padding: 2px 8px; font-size: 10px; }
-    .guide-actions button.do-step { background: #0284c7; border-color: #38bdf8; color: #f0f9ff; }
-    .setting-info {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      padding: 3px 8px; border-radius: 5px; background: #070f1f; border: 1px solid #1e293b;
-      font-size: 10px; color: #cbd5e1;
-    }
-    .setting-info .si-tag { font-weight: 700; color: #fde047; white-space: nowrap; }
-    .setting-info .si-desc { color: #cbd5e1; }
-    .setting-info .si-range { color: #94a3b8; font-size: 9.5px; }
-    .setting-info .si-live { margin-left: auto; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -290,32 +270,12 @@
     </div>
     <div class="hdr-controls">
       <span class="status-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Click "Ramp B_z ON" on the left rail to start!</span>
-      <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
       <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     </div>
   </header>
 
-  <section class="guide-bar" id="guideBar">
-    <div class="guide-top">
-      <div class="guide-steps" id="guidePills"></div>
-      <div class="guide-actions" style="margin-left:auto">
-        <button onclick="stepNav(-1)">← Prev</button>
-        <button class="do-step" id="btnDoStep" onclick="doCurrentStep()">Do This Step</button>
-        <button onclick="stepNav(1)">Next →</button>
-      </div>
-    </div>
-    <div class="guide-main">
-      <div class="guide-text" id="guideText"></div>
-    </div>
-    <div class="setting-info" id="settingInfo">
-      <span class="si-tag" id="siTag">TIP</span>
-      <span class="si-desc" id="siDesc">Hover or drag any slider in the instrument rack below to see what it physically controls, what happens if it is too low/high, and its live calculated effect.</span>
-      <span class="si-range" id="siRange"></span>
-      <span class="si-live" id="siLive"></span>
-    </div>
-  </section>
-
   <main>
+    <div class="left-col">
     <!-- LEFT VERTICAL SEQUENCE RAIL (run top → bottom) -->
     <aside class="seq-rail" aria-label="1Q Experiment Sequence">
       <div class="seq-head"><span>1Q Run Sequence</span><span style="color:var(--cyan);font-size:8.5px">TOP → DOWN</span></div>
@@ -354,6 +314,12 @@
         <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">■ Stop Sweep</button>
       </div>
     </aside>
+    <section class="bloch-card" aria-label="Live Spin Bloch Sphere">
+      <div class="card-head"><span>Live Bloch Sphere</span><span style="font-size:8.5px;color:#64748b">drag</span></div>
+      <canvas id="blochCanvas"></canvas>
+      <div class="bloch-readout" id="blochReadout">(0.00, 0.00, 0.00) |r|=0.00 · empty</div>
+    </section>
+    </div>
 
     <!-- HERO HUGE 3D FIGURE with INTEGRATED 3D MAGNETIC FIELD -->
     <section class="card hero">
@@ -535,7 +501,7 @@ let wireBaseCol = {};  // gate/line name -> default coax color
 let wireAllIdx = [];   // all wiring + instrument box trace indices for quick toggle
 let wireGlowTimer = null;
 let activeTab = "elz";
-let guideVisible = true, currentStep = 0, activeSettingId = null;
+let blochSphere = null;
 let didReadout = false, didCharacterize = false;
 let lastShot = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
@@ -609,229 +575,6 @@ function pulseWireFlash(name) {
   }, 520);
 }
 
-// Educational explanations for ALL 16 instrument sliders (hover/drag any knob!)
-const SETTING_INFO = {
-  mu_read_uEV: {
-    name: "CH1 · P1 RO (µeV) — Dot 1 Readout Level",
-    desc: "Sets where Dot 1's electrochemical potential μ₁ sits relative to the reservoir Fermi level E_F during Elzerman readout.",
-    range: "Too negative: both E↓, E↑ stay below E_F (no |↑⟩ tunnels out). Too positive: both jump above E_F (even |↓⟩ empties).",
-    live: (p, st) => `Now: μ₁=${p.mu_read_uEV.toFixed(0)} µeV → f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)} ${st.physics.elz_aligned ? "(Elzerman window ✓)" : "(adjust toward 0)"}`,
-  },
-  B_RES: {
-    name: "CH2 · B_RES (V) — Reservoir Tunnel Barrier",
-    desc: "Controls the WKB tunnel wall between the 2DEG reservoir and Dot 1: Γ_res grows exponentially as B_RES gets less negative.",
-    range: "Too negative (−0.80 V): dot freezes (τ > 400 µs). Too positive (−0.30 V): leaks in < 0.05 µs (too fast for SET blip!).",
-    live: (p, st) => `Now: ${p.B_RES.toFixed(2)} V → τ_res = ${st.physics.tau_res_us.toFixed(1)} µs ${st.physics.tau_res_us >= 2 && st.physics.tau_res_us <= 25 ? "(SET sweet spot ✓)" : "(target ~8 µs)"}`,
-  },
-  BM: {
-    name: "CH3 · B_RIGHT (V) — Right Dot Barrier",
-    desc: "Controls the confining potential wall on the right side of the single quantum dot (opposite B_RES).",
-    range: "More negative: tighter single-dot confinement. Less negative: lowers the right wall.",
-    live: (p) => `Now: ${p.BM.toFixed(2)} V (${p.BM < -0.5 ? "tight wall" : p.BM < -0.25 ? "balanced confinement ✓" : "shallow right wall"})`,
-  },
-  P2: {
-    name: "CH4 · P2 (V) — Dot 2 Plunger",
-    desc: "Deepens/raises the neighboring Dot 2 potential well in the 3D Laplace landscape and couples weakly to Dot 1.",
-    range: "Higher +V: deeper Dot 2 puddle below E_F. Lower V: empties Dot 2.",
-    live: (p) => `Now: ${p.P2.toFixed(2)} V (controls Dot 2 occupancy & detuning)`,
-  },
-  V_mw_mV: {
-    name: "VSG RF · EDSR (mV) — Microwave Drive Amplitude",
-    desc: "Shakes Dot 1 back and forth inside the cobalt micromagnet's transverse gradient dB_x/dx to create an effective AC B_x(t) driving spin flips.",
-    range: "0 mV: no rotation (f_Rabi = 0). Higher mV: faster Rabi frequency & shorter π-pulse.",
-    live: (p, st) => `Now: ${p.V_mw_mV.toFixed(0)} mV → f_Rabi = ${st.physics.f_rabi_MHz.toFixed(2)} MHz, π = ${st.physics.pi_time_ns > 0 ? st.physics.pi_time_ns.toFixed(1) + " ns" : "—"}`,
-  },
-  edsr_dur_ns: {
-    name: "VSG PW · Pulse (ns) — EDSR Burst Duration",
-    desc: "Sets how long the microwave pulse runs. The Bloch vector rotates by θ = 2π · f_Rabi · τ around the x-axis.",
-    range: "τ = π-time flips |↓⟩ → |↑⟩; τ = 2π returns to |↓⟩; τ = π/2 makes an equal superposition.",
-    live: (p, st) => st.physics.pi_time_ns > 0 ? `Now: ${p.edsr_dur_ns.toFixed(0)} ns ≈ ${(p.edsr_dur_ns / st.physics.pi_time_ns).toFixed(2)}π rotation` : `Now: ${p.edsr_dur_ns.toFixed(0)} ns (turn B_z ON first)`,
-  },
-  df_MHz: {
-    name: "VSG LO · Δf (MHz) — Drive Detuning (f_MW − f_L1)",
-    desc: "Measures how far the microwave frequency sits from the qubit's exact Larmor resonance f_L1 = gμ_B B_tot / h.",
-    range: "Δf = 0 MHz: full 100% spin flip on resonance. Large |Δf|: effective tilt suppresses flip amplitude (Lorentzian/sinc peak).",
-    live: (p, st) => `Now: Δf = ${p.df_MHz >= 0 ? "+" : ""}${p.df_MHz.toFixed(1)} MHz (${Math.abs(p.df_MHz) < 1.0 ? "on resonance ✓" : "off-resonant"}) · f_L1=${st.physics.f_L1_GHz.toFixed(3)} GHz`,
-  },
-  E_v_uEV: {
-    name: "VAL · E_v (µeV) — Si/SiGe Valley Splitting",
-    desc: "Energy gap to the excited valley state v+ caused by the strained-Si quantum well interface step.",
-    range: "Small E_v (< 60 µeV): thermal leakage/valley-mixing hurts fidelity. Large E_v (> 150 µeV): clean isolated spin qubit.",
-    live: (p, st) => `Now: E_v = ${p.E_v_uEV.toFixed(0)} µeV (${p.E_v_uEV >= 120 ? "clean isolation ✓" : "low — watch P(v+)!"}) · P(v+)=${st.state_probs.pvu.toFixed(3)}`,
-  },
-  ACC_RES: {
-    name: "DC1 · ACC_RES (V) — Reservoir Accumulation Gate",
-    desc: "Pulls the Si conduction band below E_F on the left side to accumulate the 2DEG electron reservoir feeding Dot 1.",
-    range: "Too low (0 V): weak/pinched reservoir. Positive (+0.14 V): dense 2DEG sea right up to B_RES.",
-    live: (p) => `Now: ${p.ACC_RES.toFixed(2)} V (2DEG reservoir accumulation)`,
-  },
-  ISO: {
-    name: "DC2 · ISO (V) — Isolation Gate",
-    desc: "Raises a tall electrostatic wall between the double dot (qubits) and the SET charge sensor so electrons cannot leak between them.",
-    range: "More negative: stronger capacitive-only sensing (no leakage). Too positive: unwanted DQD↔SET tunneling.",
-    live: (p) => `Now: ${p.ISO.toFixed(2)} V (DQD ↔ SET isolation wall)`,
-  },
-  P_SET: {
-    name: "DC3 · P_SET (V) — SET Sensor Plunger",
-    desc: "Tunes the Single-Electron Transistor island into Coulomb blockade flank so its current I_SET jumps sharply when Dot 1 empties.",
-    range: "Higher +V: deeper SET island puddle inside the right-hand 2DEG well.",
-    live: (p) => `Now: ${p.P_SET.toFixed(2)} V · live I_SET = ${currentIset.toFixed(2)} nA`,
-  },
-  E_F_3d: {
-    name: "2D · 3D E_F (meV) — Global Fermi Sea Level",
-    desc: "Raises/lowers the green Fermi plane E_F across the entire 3D potential U(x,y) to visualize where electrons form 2DEG puddles (U < E_F).",
-    range: "Too low (−30 meV): chip depletes (no 2DEG). Too high (+5 meV): barriers flood over.",
-    live: (p) => `Now: E_F = ${p.E_F_3d.toFixed(0)} meV (controls 2DEG sea & puddles)`,
-  },
-  B0_T: {
-    name: "Cryostat · B0 (T) — External Magnetic Field",
-    desc: "Splits spin-down and spin-up by Zeeman energy E_Z = gμ_B B_tot and magnetizes the cobalt micromagnets past ±0.18 T (with hysteresis!).",
-    range: "0 T: E↓ = E↑ degenerate (no spin readout/EDSR!). 0.35 T: clean E_Z ≈ 46.8 µeV, f_L1 ≈ 11.3 GHz.",
-    live: (p, st) => `Now: B0=${p.B0_T.toFixed(2)} T, M_Co=${st.M_mag.toFixed(2)} → E_Z=${st.physics.E_Z_uEV.toFixed(1)} µeV, f_L1=${st.physics.f_L1_GHz.toFixed(3)} GHz`,
-  },
-  T_e_mK: {
-    name: "Cryostat · T_e (mK) — Electron Temperature",
-    desc: "Broadens the reservoir Fermi-Dirac edge f(E) by thermal energy k_B T_e = 0.086 · T_e (µeV).",
-    range: "Cold (20–60 mK): razor-sharp step → ~99% pure |↓⟩ init & Elzerman readout. Hot (>150 mK): thermal washout.",
-    live: (p, st) => {
-      const kT = 0.08617 * p.T_e_mK;
-      const ratio = kT > 0 ? st.physics.E_Z_uEV / kT : 0;
-      return `Now: ${p.T_e_mK.toFixed(0)} mK → k_B T_e=${kT.toFixed(1)} µeV, E_Z/k_B T_e=${ratio.toFixed(1)} ${ratio >= 5 ? "(sharp ✓)" : "(too hot or B_z=0)"}`;
-    },
-  },
-  T1_us: {
-    name: "Cryostat · T1 (µs) — Spin Relaxation Time",
-    desc: "Time scale for an excited |↑⟩ electron to relax to |↓⟩ by emitting a phonon into the Si lattice.",
-    range: "Short T1 (< 15 µs): |↑⟩ decays before Elzerman readout catches the blip. Long T1 (> 80 µs): high readout fidelity.",
-    live: (p, st) => `Now: T1=${p.T1_us.toFixed(0)} µs vs τ_res=${st.physics.tau_res_us.toFixed(1)} µs (${p.T1_us > 5 * st.physics.tau_res_us ? "T1 ≫ τ_res ✓" : "risk of early decay"})`,
-  },
-  T2_star_us: {
-    name: "Cryostat · T2* (µs) — Spin Dephasing Time",
-    desc: "Time scale over which nuclear/charge noise scrambles the quantum phase between |↓⟩ and |↑⟩ during EDSR control.",
-    range: "Longer T2*: sharper spectroscopy linewidth and cleaner sustained Rabi oscillations.",
-    live: (p) => `Now: T2*=${p.T2_star_us.toFixed(1)} µs (dephasing linewidth ≈ ${(1/(Math.PI*Math.max(p.T2_star_us,0.05))).toFixed(2)} MHz)`,
-  },
-};
-
-// 7-Step Interactive Educational Walkthrough
-const GUIDE_STEPS = [
-  {
-    short: "1. Device",
-    title: "Step 1 · Form the 2DEG & Single Dot",
-    text: "Check the 3D electrostatic landscape: <b>ACC_RES</b> pulls the left reservoir below E_F, <b>B_RIGHT/ISO</b> confine the single dot away from the SET, and <b>P_SET</b> tunes the charge sensor. <span class='goal'>Hover or move any slider to see its 3D pinout light up.</span>",
-    focus: ["ACC_RES", "E_F_3d", "BM", "ISO", "P_SET"],
-    btn: "Next: Turn ON B_z →",
-    done: (st) => st && st.params.ACC_RES >= 0.05,
-    action: () => stepNav(1),
-  },
-  {
-    short: "2. B_z / Zeeman",
-    title: "Step 2 · Ramp Magnetic Field (Zeeman Splitting)",
-    text: "At <b>B0 = 0 T</b>, spin-down and spin-up are <b>degenerate</b> (E↓ = E↑ — impossible to read or flip selectively!). Ramp <b>B0 → 0.35 T</b> to magnetize the cobalt micromagnets (<b>M_Co → +1</b>, gradient dB_x/dx) and open the Zeeman gap E_Z = gμ_B B_tot ≈ 46.8 µeV. <span class='goal'>Watch the Energy Ladder split live!</span>",
-    focus: ["B0_T"],
-    btn: "Ramp B_z ON (0.35 T)",
-    done: (st) => st && st.physics.E_Z_uEV >= 10.0,
-    action: () => sendPulse("mag_on"),
-  },
-  {
-    short: "3. Barrier & Temp",
-    title: "Step 3 · Tune Tunnel Barrier (B_RES) & Temperature (T_e)",
-    text: "For Elzerman readout & clean |↓⟩ init, <b>B_RES</b> sets tunnel time <b>τ_res</b> (sweet spot: 2–25 µs so the SET catches the blip) and <b>T_e</b> must be cold enough that <b>E_Z ≫ k_B T_e</b>. <span class='goal'>Try adjusting B_RES or T_e, or click Apply Sweet Spot.</span>",
-    focus: ["B_RES", "T_e_mK"],
-    btn: "Apply Sweet Spot",
-    done: (st) => st && st.physics.tau_res_us >= 2.0 && st.physics.tau_res_us <= 25.0 && st.physics.E_Z_uEV >= 5 * 0.08617 * st.params.T_e_mK,
-    action: async () => {
-      document.getElementById("sl_B_RES").value = -0.58; document.getElementById("val_B_RES").textContent = "-0.58";
-      document.getElementById("sl_T_e_mK").value = 60; document.getElementById("val_T_e_mK").textContent = "60";
-      await syncParams();
-    },
-  },
-  {
-    short: "4. Load |↓⟩",
-    title: "Step 4 · Spin-Selective Initialization (Load |↓⟩)",
-    text: "With <b>E↓ &lt; E_F &lt; E↑</b>, pulsing <b>B_RES</b> open lets a cold reservoir electron tunnel into <b>|↓⟩</b> while <b>|↑⟩</b> stays blocked above E_F (~98% pure |↓⟩ at 60 mK). <span class='goal'>Goal: P(|↓⟩) ≥ 0.85.</span>",
-    focus: ["B_RES", "T_e_mK"],
-    btn: "Run Load Pulse (|↓⟩)",
-    done: (st) => st && st.state_probs.pdn >= 0.85,
-    action: () => sendPulse("load_sel"),
-  },
-  {
-    short: "5. EDSR Flip",
-    title: "Step 5 · Coherent Spin Rotation (EDSR)",
-    text: "Microwave voltage <b>EDSR (mV)</b> on <b>P1</b> shakes Dot 1 across the micromagnet gradient <b>dB_x/dx</b> at resonance (<b>Δf = 0</b>). Tune <b>Pulse (ns)</b> to the π-time to rotate |↓⟩ → |↑⟩! <span class='goal'>Goal: flip to P(|↑⟩) ≥ 0.50.</span>",
-    focus: ["V_mw_mV", "edsr_dur_ns", "df_MHz", "E_v_uEV"],
-    btn: "Fire EDSR Pulse",
-    done: (st) => st && st.state_probs.pup >= 0.50,
-    action: () => sendPulse("edsr"),
-  },
-  {
-    short: "6. Readout",
-    title: "Step 6 · Elzerman Single-Shot Readout",
-    text: "Set <b>μ₁ RO ≈ 0 µeV</b> so <b>E↓ &lt; E_F &lt; E↑</b>. If the electron is <b>|↑⟩</b> (violet), it tunnels OUT → Dot 1 empties → <b>I_SET spikes (BLIP!)</b> → a fresh <b>|↓⟩</b> (cyan) refills. If |↓⟩, it stays trapped (flat trace). <span class='goal'>Watch the 3D wavepacket &amp; SET digitizer live!</span>",
-    focus: ["mu_read_uEV", "B_RES", "T1_us"],
-    btn: "Run Elzerman Readout",
-    done: (st) => st && st.physics.elz_aligned && didReadout,
-    action: () => { didReadout = true; sendPulse("readout"); },
-  },
-  {
-    short: "7. Characterize",
-    title: "Step 7 · Characterize Qubit (Rabi & Spectroscopy)",
-    text: "Now combine <b>Load → EDSR → Elzerman</b> across dozens of real shots to measure <b>f_Rabi</b> (varying pulse width) and Larmor resonance <b>f_L1</b> (sweeping Δf)! <span class='goal'>Ready for two qubits? Click '2Q Double Dot' at the top!</span>",
-    focus: ["T2_star_us", "V_mw_mV", "df_MHz"],
-    btn: "Run Live Rabi",
-    done: () => didCharacterize,
-    action: () => { didCharacterize = true; runRabi(); },
-  },
-];
-
-function showSettingInfo(id) {
-  activeSettingId = id;
-  const info = SETTING_INFO[id];
-  if (!info || !currentBase) return;
-  document.getElementById("siTag").textContent = info.name;
-  document.getElementById("siDesc").textContent = info.desc;
-  document.getElementById("siRange").textContent = info.range;
-  document.getElementById("siLive").textContent = info.live(currentBase.params, currentBase);
-}
-
-function updateGuideUI(st) {
-  const pillsEl = document.getElementById("guidePills");
-  if (!pillsEl) return;
-  pillsEl.innerHTML = "";
-  GUIDE_STEPS.forEach((gs, i) => {
-    const b = document.createElement("button");
-    const isDone = gs.done(st);
-    b.className = "g-pill" + (i === currentStep ? " cur" : "") + (isDone ? " done" : "");
-    b.textContent = (isDone ? "✓ " : "") + gs.short;
-    b.onclick = () => { currentStep = i; updateGuideUI(currentBase); };
-    pillsEl.appendChild(b);
-  });
-  const cur = GUIDE_STEPS[currentStep];
-  document.getElementById("guideText").innerHTML = `<b>${cur.title}:</b> ${cur.text}`;
-  document.getElementById("btnDoStep").textContent = cur.btn;
-  // Highlight the relevant instrument knobs for the current educational step!
-  document.querySelectorAll(".slider-row.guide-focus").forEach(el => el.classList.remove("guide-focus"));
-  cur.focus.forEach(id => {
-    const row = document.getElementById("row_" + id);
-    if (row) row.classList.add("guide-focus");
-  });
-  if (activeSettingId) showSettingInfo(activeSettingId);
-}
-
-function stepNav(delta) {
-  currentStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, currentStep + delta));
-  updateGuideUI(currentBase);
-}
-function doCurrentStep() {
-  const cur = GUIDE_STEPS[currentStep];
-  if (cur && cur.action) cur.action();
-}
-function toggleGuide() {
-  guideVisible = !guideVisible;
-  document.getElementById("guideBar").classList.toggle("hidden", !guideVisible);
-  document.getElementById("btnToggleGuide").textContent = guideVisible ? "Guided Lab: ON" : "Guided Lab: OFF";
-  window.dispatchEvent(new Event("resize"));
-}
 
 let instOpen = false;
 function toggleInstruments(forceState=null) {
@@ -890,15 +633,12 @@ function buildSliders(params) {
     inp.addEventListener("input", () => {
       if (s.id === "B0_T") isMagnetRamping = false;
       val.textContent = Number(inp.value).toFixed(s.fmt);
-      showSettingInfo(s.id);
       if (s.gate) pulseWireFlash(s.gate);
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(syncParams, 110);
     });
-    inp.addEventListener("focus", () => showSettingInfo(s.id));
     row.addEventListener("mouseenter", () => {
       row.classList.add("active-ch");
-      showSettingInfo(s.id);
       if (s.gate) highlightWire(s.gate, true);
     });
     row.addEventListener("mouseleave", () => {
@@ -1296,6 +1036,10 @@ function initPlots(m) {
     yaxis: { title: "Population", range: [-0.04, 1.04] },
   }, { responsive: true, displaylogo: false });
 
+  blochSphere = new LiveBlochSphere("blochCanvas", {
+    zp: "|↓⟩", zm: "|↑⟩", xp: "|+⟩", xm: "|−⟩", yp: "+i", ym: "−i",
+    readoutEl: "blochReadout",
+  });
   renderState(st);
   renderExpPanel();
   startSetCurrentLoop();
@@ -1408,7 +1152,14 @@ function renderState(st) {
       : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
 
   // Pulse history: only jump straight to full history when NOT animating!
-  updateGuideUI(st);
+  if (blochSphere) {
+    blochSphere.setState(
+      sp.rx !== undefined ? sp.rx : 0,
+      sp.ry !== undefined ? sp.ry : 0,
+      sp.rz !== undefined ? sp.rz : (sp.pdn - sp.pup),
+      { clearTrail: sp.p0 > 0.92, tag: sp.p0 > 0.92 ? "empty" : "" }
+    );
+  }
   const h = st.history;
   if (!st.anim) {
     Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
@@ -1608,6 +1359,12 @@ function playRealTimePulse(st, anim) {
     wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25); wfIset.push(+currentIset.toFixed(3));
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
 
+    if (blochSphere) {
+      const bx = anim.rx ? anim.rx[k] : 0;
+      const by = anim.ry ? anim.ry[k] : 0;
+      const bz = anim.rz ? anim.rz[k] : (anim.pdn[k] - anim.pup[k]);
+      blochSphere.setState(bx, by, bz, { tag: anim.p0[k] > 0.92 ? "empty" : "" });
+    }
     // Live header stats matching the exact current animation/solver frame!
     document.getElementById("st_p0").textContent = anim.p0[k].toFixed(2);
     document.getElementById("st_pdn").textContent = anim.pdn[k].toFixed(2);

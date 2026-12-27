@@ -346,7 +346,7 @@ class SingletTripletEngine:
 
         L_dense = qt.liouvillian(H, c_ops).full()
         v0 = qt.operator_to_vector(rho0).full().ravel()
-        e_mats = [op.full().ravel() for op in (P_S11, P_T0, P_TM, P_TP, P_S02)]
+        e_mats = [qt.operator_to_vector(op).full().ravel() for op in (P_S11, P_T0, P_TM, P_TP, P_S02, OP_SIGMA_X_ST, OP_SIGMA_Y_ST, OP_SIGMA_Z_ST)]
         dt = t_us / max(n_pts - 1, 1)
         P_step = expm(L_dense * dt)
         vecs = np.empty((n_pts, v0.size), dtype=np.complex128)
@@ -363,6 +363,9 @@ class SingletTripletEngine:
             "ptm": exp_vals[2],
             "ptp": exp_vals[3],
             "ps02": exp_vals[4],
+            "rx": exp_vals[5],
+            "ry": exp_vals[6],
+            "rz": exp_vals[7],
         }
 
     def _mc_psb_shot(self, probs_in, phys, p, t_ro_us=25.0, dt_us=0.25, noise_std=0.032):
@@ -604,7 +607,8 @@ class SingletTripletEngine:
         }
 
     def _pack_st_frames(self, n_frames, ps11_a, ps02_a, pt0_a, ptm_a, ptp_a, eps_a, dv_bm_a, label, kind,
-                        shot_upto=None, dv_bres_a=None, bridge_a=None, d1_s_a=None, d2_s_a=None, iset_a=None):
+                        shot_upto=None, dv_bres_a=None, bridge_a=None, d1_s_a=None, d2_s_a=None, iset_a=None,
+                        rx_a=None, ry_a=None, rz_a=None):
         s = np.linspace(0.0, 1.0, n_frames)
         idx_src = np.linspace(0.0, 1.0, len(ps11_a))
         ps11 = np.interp(s, idx_src, ps11_a)
@@ -619,6 +623,9 @@ class SingletTripletEngine:
         bridge = np.interp(s, np.linspace(0.0, 1.0, len(bridge_a)), bridge_a) if bridge_a is not None else np.zeros(n_frames)
         d1_s = np.interp(s, np.linspace(0.0, 1.0, len(d1_s_a)), d1_s_a) if d1_s_a is not None else ps11
         d2_s = np.interp(s, np.linspace(0.0, 1.0, len(d2_s_a)), d2_s_a) if d2_s_a is not None else (ps11 + 1.85 * ps02)
+        rx = np.interp(s, np.linspace(0.0, 1.0, len(rx_a)), rx_a) if rx_a is not None else np.zeros(n_frames)
+        ry = np.interp(s, np.linspace(0.0, 1.0, len(ry_a)), ry_a) if ry_a is not None else np.zeros(n_frames)
+        rz = np.interp(s, np.linspace(0.0, 1.0, len(rz_a)), rz_a) if rz_a is not None else (ps11 - pt0)
         if iset_a is not None:
             iset_f = np.interp(s, np.linspace(0.0, 1.0, len(iset_a)), iset_a)
         else:
@@ -635,6 +642,9 @@ class SingletTripletEngine:
             "ptm": _r(ptm, 3),
             "ptp": _r(ptp, 3),
             "pt": _r(pt, 3),
+            "rx": _r(rx, 3),
+            "ry": _r(ry, 3),
+            "rz": _r(rz, 3),
             "d1_s": _r(d1_s, 3),
             "d2_s": _r(d2_s, 3),
             "bridge": _r(bridge, 3),
@@ -876,7 +886,7 @@ class SingletTripletEngine:
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     np.full(N, eps_ctrl), np.zeros(N),
                     f"ΔB_z ROTATION (X-axis, {t_ns:.0f} ns @ f_ΔBz={phys['f_dbz_MHz']:.1f} MHz): P(S)={p_s_end:.2f}, P(T0)={p_t0_end:.2f}",
-                    "dbz_pulse",
+                    "dbz_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
             elif kind == "j_pulse":
@@ -899,7 +909,7 @@ class SingletTripletEngine:
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     eps_tr, 0.16 * env,
                     f"EXCHANGE J(ε) Z-ROT ({t_ns:.0f} ns @ ε={eps_j:.0f} µeV): J={phys['J_MHz']:.1f} MHz rotates phase on S–T0 equator!",
-                    "j_pulse",
+                    "j_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
             elif kind == "st_minus":
@@ -920,7 +930,7 @@ class SingletTripletEngine:
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     eps_tr, 0.08 * np.sin(np.pi * np.linspace(0, 1, N)),
                     f"S–T− CROSSING (ε={eps_stm:+.1f} µeV, J≈E_Z={phys['E_Z_uEV']:.1f} µeV): ΔB_x mixes |S⟩ ↔ |T−⟩ (P(T−)={ptm_end:.2f})!",
-                    "st_minus",
+                    "st_minus", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
             elif kind == "psb_readout":
@@ -1013,10 +1023,14 @@ class SingletTripletEngine:
                 d1_all = np.concatenate([d1_0, ps11_1, s2["ps11"], ps11_3])
                 d2_all = np.concatenate([d2_0, ps11_1 + 1.85 * ps02_1, s2["ps11"] + 1.85 * s2["ps02"], ps11_3 + 1.85 * ps02_3])
                 iset_all = np.concatenate([iset0, set_current_dqd(ps02_1, add_noise=False), set_current_dqd(s2["ps02"], add_noise=False), set_current_dqd(ps02_3, add_noise=False)])
+                rx_all = np.concatenate([z0, np.zeros(n1), s2["rx"], np.zeros(n3)])
+                ry_all = np.concatenate([z0, np.zeros(n1), s2["ry"], np.zeros(n3)])
+                rz_all = np.concatenate([z0, ps11_1, s2["rz"], ps11_3 - pt_3])
                 anim = self._pack_st_frames(
                     len(ps11_all), ps11_all, ps02_all, pt0_all, ptm_all, ptp_all, eps_all, bm_all,
                     f"FULL S–T0 SEQ: Load 2e⁻→|S(0,2)⟩ → Sep |S(1,1)⟩ → ΔB_z({t_pi:.0f} ns) → PSB ({shot['detected_label']}, true {shot['true_state']})",
                     "full", shot_upto=sf_all, dv_bres_a=br_all, bridge_a=bridge_all, d1_s_a=d1_all, d2_s_a=d2_all, iset_a=iset_all,
+                    rx_a=rx_all, ry_a=ry_all, rz_a=rz_all,
                 )
 
             if anim is not None and kind not in ("mag_on", "mag_off") and phys["E_Z_uEV"] < 5.0:

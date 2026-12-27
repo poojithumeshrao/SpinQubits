@@ -35,6 +35,7 @@
   </script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
   <script src="./engine.js"></script>
+  <script src="./bloch.js"></script>
   <style>
     :root {
       --bg: #070d19; --panel: #0f172a; --border: #1e293b;
@@ -84,15 +85,31 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 184px 2.35fr 1fr;
+      grid-template-columns: 208px 2.35fr 1fr;
       grid-template-rows: 1fr;
       gap: 5px; padding: 5px; min-height: 0;
     }
-    .seq-rail {
+    .left-col {
       grid-column: 1; grid-row: 1;
+      display: flex; flex-direction: column; gap: 5px; min-height: 0; min-width: 0;
+    }
+    .seq-rail {
+      flex: 1; min-height: 0;
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
       padding: 8px 9px; display: flex; flex-direction: column; gap: 5px;
-      overflow-y: auto; min-height: 0;
+      overflow-y: auto;
+    }
+    .bloch-card {
+      flex-shrink: 0; height: 222px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .bloch-card canvas { flex: 1; min-height: 0; width: 100%; display: block; }
+    .bloch-readout {
+      padding: 3px 6px 5px; font-size: 9px; color: #94a3b8;
+      text-align: center; font-variant-numeric: tabular-nums;
+      border-top: 1px solid #1e293b; background: #0a1120; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
     }
     .seq-head {
       font-size: 9.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
@@ -259,42 +276,6 @@
     .slider-row input[type=range] { width: 100%; accent-color: var(--blue); cursor: pointer; }
     .slider-row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
     .slider-row.active-ch { background: rgba(56,189,248,0.08); border-radius: 4px; }
-    .slider-row.guide-focus {
-      background: rgba(56,189,248,0.14); border-radius: 4px;
-      outline: 1px solid rgba(56,189,248,0.65); box-shadow: 0 0 8px rgba(56,189,248,0.22);
-    }
-
-    .guide-bar {
-      flex-shrink: 0;
-      background: linear-gradient(90deg, #0b1629 0%, #0f1d35 60%, #0b1629 100%);
-      border-bottom: 1px solid #1e3a5f;
-      padding: 5px 12px; display: flex; flex-direction: column; gap: 4px;
-    }
-    .guide-bar.hidden { display: none; }
-    .guide-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .guide-steps { display: flex; align-items: center; gap: 4px; }
-    .g-pill {
-      padding: 2px 7px; border-radius: 99px; font-size: 9.5px; font-weight: 700;
-      border: 1px solid #334155; background: #0f172a; color: var(--muted); cursor: pointer;
-    }
-    .g-pill.cur { border-color: #38bdf8; background: #0c4a6e; color: #e0f2fe; }
-    .g-pill.done { border-color: #059669; background: #062b1f; color: #6ee7b7; }
-    .guide-main { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .guide-text { font-size: 10.6px; color: #e2e8f0; line-height: 1.3; flex: 1; min-width: 260px; }
-    .guide-text b { color: #38bdf8; }
-    .guide-text .goal { color: #fde68a; }
-    .guide-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
-    .guide-actions button { padding: 2px 8px; font-size: 10px; }
-    .guide-actions button.do-step { background: #0284c7; border-color: #38bdf8; color: #f0f9ff; }
-    .setting-info {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      padding: 3px 8px; border-radius: 5px; background: #070f1f; border: 1px solid #1e293b;
-      font-size: 10px; color: #cbd5e1;
-    }
-    .setting-info .si-tag { font-weight: 700; color: #fde047; white-space: nowrap; }
-    .setting-info .si-desc { color: #cbd5e1; }
-    .setting-info .si-range { color: #94a3b8; font-size: 9.5px; }
-    .setting-info .si-live { margin-left: auto; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -312,32 +293,12 @@
     </div>
     <div class="hdr-controls">
       <span class="status-txt" id="animStatus">Step 0: EMPTY (0,0), B_z = 0 T. Ramp B_z ON, then click "Load 2e⁻ → |S(0,2)⟩" to load 2 electrons sequentially from the reservoir!</span>
-      <button class="exp" id="btnToggleGuide" onclick="toggleGuide()">Guided Lab: ON</button>
       <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
     </div>
   </header>
 
-  <section class="guide-bar" id="guideBar">
-    <div class="guide-top">
-      <div class="guide-steps" id="guidePills"></div>
-      <div class="guide-actions" style="margin-left:auto">
-        <button onclick="stepNav(-1)">← Prev</button>
-        <button class="do-step" id="btnDoStep" onclick="doCurrentStep()">Do This Step</button>
-        <button onclick="stepNav(1)">Next →</button>
-      </div>
-    </div>
-    <div class="guide-main">
-      <div class="guide-text" id="guideText"></div>
-    </div>
-    <div class="setting-info" id="settingInfo">
-      <span class="si-tag" id="siTag">TIP</span>
-      <span class="si-desc" id="siDesc">Hover or drag any slider in the instrument rack to inspect how detuning ε, tunnel coupling t_c, ΔB_z, and PSB readout control the S–T₀ qubit.</span>
-      <span class="si-range" id="siRange"></span>
-      <span class="si-live" id="siLive"></span>
-    </div>
-  </section>
-
   <main>
+    <div class="left-col">
     <aside class="seq-rail" aria-label="S-T0 Experiment Sequence">
       <div class="seq-head"><span>S–T₀ Sequence</span><span style="color:var(--cyan);font-size:8.5px">TOP → DOWN</span></div>
       <div class="seq-list">
@@ -383,6 +344,12 @@
         <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">■ Stop Sweep</button>
       </div>
     </aside>
+    <section class="bloch-card" aria-label="Live S-T0 Bloch Sphere">
+      <div class="card-head"><span>Live S–T₀ Bloch</span><span style="font-size:8.5px;color:#64748b">drag</span></div>
+      <canvas id="blochCanvas"></canvas>
+      <div class="bloch-readout" id="blochReadout">(0.00, 0.00, 0.00) |r|=0.00 · empty</div>
+    </section>
+    </div>
 
     <section class="card hero">
       <div class="card-head">
@@ -564,7 +531,7 @@ let idxSetFlow = -1, idxCones = -1, idxBz = -1, idxBx = -1;
 let gateIdx = {}, wireIdx = {}, wireBaseCol = {}, wireAllIdx = [];
 let wireGlowTimer = null;
 let activeTab = "psb";
-let guideVisible = true, currentStep = 0, activeSettingId = null;
+let blochSphere = null;
 let didInit = false, didDbz = false, didPsb = false, didExp = false;
 let lastShot = null, lastDbz = null, lastJosc = null;
 let currentBase = null;
@@ -632,185 +599,6 @@ function pulseWireFlash(name) {
   }, 520);
 }
 
-const SETTING_INFO = {
-  eps_uEV: {
-    name: "AWG ε — Live Detuning (µeV)",
-    desc: "Differential tilt V(P2) − V(P1). Negative ε is the (1,1) manipulation regime; positive ε is the (0,2) PSB readout & |S(0,2)⟩ init regime.",
-    range: "ε < −150 µeV: J ≈ 0 (ΔB_z X-rot). ε ≈ 0: strong exchange J(ε). ε > +100 µeV: PSB window.",
-    live: (p, st) => `Now: ε=${p.eps_uEV.toFixed(0)} µeV → J=${st.physics.J_MHz.toFixed(1)} MHz, S(0,2) weight=${(st.physics.p_s02_eq*100).toFixed(0)}%`,
-  },
-  eps_read_uEV: {
-    name: "ε_PSB — PSB Readout Detuning (µeV)",
-    desc: "Target detuning for Pauli Spin Blockade readout. |S(1,1)⟩ drops into |S(0,2)⟩ while triplets |T0⟩, |T−⟩, |T+⟩ stay blockaded in (1,1).",
-    range: "Too close to 0 µeV: incomplete charge transfer. > +200 µeV: crisp S(0,2) vs T(1,1) SET contrast.",
-    live: (p, st) => `Now: ε_PSB=+${p.eps_read_uEV.toFixed(0)} µeV → p_S(0,2)=${(st.physics.p_s02_ro*100).toFixed(0)}% ${st.physics.psb_ready ? "(PSB ready ✓)" : "(increase ε_PSB)"}`,
-  },
-  BM: {
-    name: "BM (V) — Inter-Dot Tunnel Barrier (t_c)",
-    desc: "Sets the inter-dot tunnel coupling t_c(V_BM) controlling the width of the S(1,1)–S(0,2) avoided crossing and exchange strength J(ε).",
-    range: "More negative: tiny t_c (sharp crossing). Less negative: wide crossing & fast J(ε) exchange gates.",
-    live: (p, st) => `Now: ${p.BM.toFixed(2)} V → t_c = ${st.physics.t_c_uEV.toFixed(1)} µeV`,
-  },
-  eps_ctrl_uEV: {
-    name: "ε_ctrl — (1,1) Control Detuning (µeV)",
-    desc: "Deep (1,1) operating point for ΔB_z rotations (X-axis). Keep |ε_ctrl| large enough that J(ε_ctrl) ≪ f_ΔBz.",
-    range: "Typically −180 to −350 µeV so the qubit rotates purely around the ΔB_z axis.",
-    live: (p, st) => `Now: ε_ctrl=${p.eps_ctrl_uEV.toFixed(0)} µeV · f_ΔBz=${st.physics.f_dbz_MHz.toFixed(1)} MHz`,
-  },
-  eps_j_uEV: {
-    name: "ε_J — Exchange Pulse Detuning (µeV)",
-    desc: "Intermediate detuning pulsed during Exchange J(ε) Z-rotations & J-Ramsey sweeps.",
-    range: "Closer to ε = 0 → faster J(ε) rotation, but steeper dJ/dε increases charge-noise dephasing!",
-    live: (p, st) => `Now: ε_J=${p.eps_j_uEV.toFixed(0)} µeV → J=${st.physics.J_j_MHz.toFixed(1)} MHz (π_J=${st.physics.pi_j_ns.toFixed(1)} ns)`,
-  },
-  t_dbz_ns: {
-    name: "t_ΔBz (ns) — X-Rotation Duration",
-    desc: "Duration spent in deep (1,1) under the magnetic gradient ΔB_z rotating |S(1,1)⟩ ↔ |T0(1,1)⟩.",
-    range: "At τ = π_ΔBz, |S⟩ flips cleanly into |T0⟩.",
-    live: (p, st) => st.physics.pi_dbz_ns > 0 ? `Now: ${p.t_dbz_ns.toFixed(0)} ns ≈ ${(p.t_dbz_ns / st.physics.pi_dbz_ns).toFixed(2)}π` : "Turn B_z ON to enable ΔB_z",
-  },
-  t_j_ns: {
-    name: "t_J (ns) — Exchange Z-Rotation Duration",
-    desc: "Duration spent at ε_J accumulating exchange phase φ = 2π · J(ε_J) · t_J around the S–T₀ Bloch equator.",
-    range: "Pair with ΔB_z(π/2) pulses in the J(ε) Ramsey experiment to observe phase oscillations.",
-    live: (p, st) => st.physics.pi_j_ns > 0 ? `Now: ${p.t_j_ns.toFixed(0)} ns ≈ ${(p.t_j_ns / st.physics.pi_j_ns).toFixed(2)}π` : "—",
-  },
-  dBz_scale: {
-    name: "ΔB_z scale — Effective Gradient Trim",
-    desc: "Scales the raw cobalt micromagnet longitudinal gradient ΔB_z(D1−D2) (representing Overhauser / micromagnet geometry trim for S–T₀ Rabi rate).",
-    range: "Higher scale: faster S ↔ T₀ oscillations (f_ΔBz = gμ_B ΔB_z / h).",
-    live: (p, st) => `Now: ΔB_z,eff=${st.physics.dBz_eff_mT.toFixed(2)} mT → f_ΔBz=${st.physics.f_dbz_MHz.toFixed(1)} MHz`,
-  },
-  B0_T: {
-    name: "B0 (T) — External Magnetic Field",
-    desc: "Splits T− and T+ away from T0 by ±E_Z and magnetizes the cobalt micromagnets past ±0.15 T to generate ΔB_z & ΔB_x.",
-    range: "0 T: T−, T0, T+ degenerate! 0.35 T: clean two-level S–T₀ qubit subspace.",
-    live: (p, st) => `Now: B0=${p.B0_T.toFixed(2)} T, M_Co=${st.M_mag.toFixed(2)} → E_Z=${st.physics.E_Z_uEV.toFixed(1)} µeV, ε(S–T−)=${st.physics.eps_stm_uEV.toFixed(1)} µeV`,
-  },
-  T1_st_us: {
-    name: "T1_ST (µs) — Triplet Relaxation Time",
-    desc: "Time scale for blockaded triplets |T0⟩, |T−⟩, |T+⟩ to relax to |S(0,2)⟩ during PSB readout.",
-    range: "Longer T1_ST (> 25 µs) keeps triplet readout fidelity high over the 25 µs PSB window.",
-    live: (p) => `Now: T1_ST=${p.T1_st_us.toFixed(0)} µs vs 25 µs readout window`,
-  },
-  T2_star_ns: {
-    name: "T2* (ns) — Magnetic Dephasing Time",
-    desc: "Dephasing time of the S–T₀ superposition from nuclear spin (Overhauser) fluctuations in Si/SiGe.",
-    range: "Longer T2*: more coherent ΔB_z and Exchange Ramsey oscillations.",
-    live: (p) => `Now: T2*=${p.T2_star_ns.toFixed(0)} ns`,
-  },
-  charge_noise_uEV: {
-    name: "σ_ε (µeV) — Charge Noise RMS",
-    desc: "Detuning jitter causing dephasing proportional to dJ/dε — minimal in deep (1,1) and strongest near ε = 0.",
-    range: "Try increasing σ_ε and running J(ε) Ramsey to watch exchange damping accelerate!",
-    live: (p) => `Now: σ_ε=${p.charge_noise_uEV.toFixed(1)} µeV`,
-  },
-};
-
-const GUIDE_STEPS = [
-  {
-    short: "1. B_z / Split",
-    title: "Step 1 · Turn ON B_z to Isolate S–T₀",
-    text: "At <b>B0 = 0 T</b>, all three triplets <b>T−, T0, T+</b> are degenerate. Ramp <b>B0 → 0.35 T</b> to split T± by ±E_Z and magnetize the Co micromagnets for <b>ΔB_z</b>. <span class='goal'>Watch T− and T+ separate on the S &amp; T energy diagram!</span>",
-    focus: ["B0_T"],
-    btn: "Ramp B_z ON (0.35 T)",
-    done: (st) => st && st.physics.E_Z_uEV >= 10.0,
-    action: () => sendPulse("mag_on"),
-  },
-  {
-    short: "2. Load 2e⁻",
-    title: "Step 2 · Load 2 Electrons Sequentially → |S(0,2)⟩",
-    text: "Starts <b>EMPTY (0,0)</b> (I_SET = 1.15 nA). Clicking <b>Load 2e⁻</b> opens <b>B_RES</b> to tunnel e⁻ #1 into D1 <b>(1,0)</b>, shuttles it across <b>BM</b> into D2 <b>(0,1)</b>, loads e⁻ #2 into D1 <b>(1,1)</b>, and pulses <b>ε → +ε_PSB</b> to pair them as <b>|S(0,2)⟩</b> (0.25 nA)!",
-    focus: ["eps_read_uEV", "BM", "B_RES"],
-    btn: "Load 2e⁻ → |S(0,2)⟩",
-    done: (st) => st && st.charge_state === "2e" && st.state_probs.ps02 >= 0.85,
-    action: () => { didInit = true; sendPulse("init_s"); },
-  },
-  {
-    short: "3. Separate",
-    title: "Step 3 · Separate to |S(1,1)⟩",
-    text: "Sweep <b>ε</b> from (0,2) across the <b>2√2 t_c</b> avoided crossing into deep (1,1) (<b>ε_ctrl</b>). One electron moves back to Dot 1 while preserving the spin singlet! <span class='goal'>Watch the cyan cloud split across both dots.</span>",
-    focus: ["eps_ctrl_uEV", "BM"],
-    btn: "Separate → |S(1,1)⟩",
-    done: (st) => st && st.state_probs.ps11 >= 0.70,
-    action: () => sendPulse("sep_s"),
-  },
-  {
-    short: "4. ΔB_z X-Rot",
-    title: "Step 4 · Rotate |S⟩ ↔ |T0⟩ with ΔB_z",
-    text: "Deep in (1,1), exchange <b>J ≈ 0</b> so the micromagnet gradient <b>ΔB_z</b> rotates the qubit around the X-axis between <b>|S(1,1)⟩</b> (cyan) and <b>|T0(1,1)⟩</b> (violet)!",
-    focus: ["t_dbz_ns", "dBz_scale", "eps_ctrl_uEV"],
-    btn: "Fire ΔB_z Pulse",
-    done: (st) => st && st.state_probs.pt0 >= 0.40,
-    action: () => { didDbz = true; sendPulse("dbz_pulse"); },
-  },
-  {
-    short: "5. PSB Readout",
-    title: "Step 5 · Pauli Spin Blockade (PSB) Readout",
-    text: "Pulse <b>ε → +ε_PSB</b>. <b>|S(1,1)⟩</b> drops down the diagonal <b>S(0,2)</b> branch (<b>E = −ε</b>) into Dot 2 (<b>I_SET LOW ≈ 0.25 nA</b>), while triplets <b>|T0⟩, |T−⟩, |T+⟩</b> stay flat &amp; Pauli-blockaded in (1,1) (<b>I_SET HIGH ≈ 0.60 nA</b>)!",
-    focus: ["eps_read_uEV", "T1_st_us"],
-    btn: "Run PSB Readout",
-    done: () => didPsb,
-    action: () => { didPsb = true; sendPulse("psb_readout"); },
-  },
-  {
-    short: "6. Oscillations",
-    title: "Step 6 · Measure ΔB_z & Exchange J(ε) Oscillations",
-    text: "Sweep evolution time <b>τ</b> using 24 real single-shot PSB trials per point to map out coherent <b>S ↔ T0</b> rotations or Exchange Ramsey <b>J(ε)</b> fringes!",
-    focus: ["T2_star_ns", "charge_noise_uEV", "eps_j_uEV"],
-    btn: "Run ΔB_z Osc",
-    done: () => didExp,
-    action: () => { didExp = true; runDbzOsc(); },
-  },
-];
-
-function showSettingInfo(id) {
-  activeSettingId = id;
-  const info = SETTING_INFO[id];
-  if (!info || !currentBase) return;
-  document.getElementById("siTag").textContent = info.name;
-  document.getElementById("siDesc").textContent = info.desc;
-  document.getElementById("siRange").textContent = info.range;
-  document.getElementById("siLive").textContent = info.live(currentBase.params, currentBase);
-}
-
-function updateGuideUI(st) {
-  const pillsEl = document.getElementById("guidePills");
-  if (!pillsEl) return;
-  pillsEl.innerHTML = "";
-  GUIDE_STEPS.forEach((gs, i) => {
-    const b = document.createElement("button");
-    const isDone = gs.done(st);
-    b.className = "g-pill" + (i === currentStep ? " cur" : "") + (isDone ? " done" : "");
-    b.textContent = (isDone ? "✓ " : "") + gs.short;
-    b.onclick = () => { currentStep = i; updateGuideUI(currentBase); };
-    pillsEl.appendChild(b);
-  });
-  const cur = GUIDE_STEPS[currentStep];
-  document.getElementById("guideText").innerHTML = `<b>${cur.title}:</b> ${cur.text}`;
-  document.getElementById("btnDoStep").textContent = cur.btn;
-  document.querySelectorAll(".slider-row.guide-focus").forEach(el => el.classList.remove("guide-focus"));
-  cur.focus.forEach(id => {
-    const row = document.getElementById("row_" + id);
-    if (row) row.classList.add("guide-focus");
-  });
-  if (activeSettingId) showSettingInfo(activeSettingId);
-}
-
-function stepNav(delta) {
-  currentStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, currentStep + delta));
-  updateGuideUI(currentBase);
-}
-function doCurrentStep() {
-  const cur = GUIDE_STEPS[currentStep];
-  if (cur && cur.action) cur.action();
-}
-function toggleGuide() {
-  guideVisible = !guideVisible;
-  document.getElementById("guideBar").classList.toggle("hidden", !guideVisible);
-  document.getElementById("btnToggleGuide").textContent = guideVisible ? "Guided Lab: ON" : "Guided Lab: OFF";
-  window.dispatchEvent(new Event("resize"));
-}
 
 let instOpen = false;
 function toggleInstruments(forceState=null) {
@@ -860,13 +648,11 @@ function buildSliders(params) {
     inp.addEventListener("input", () => {
       if (s.id === "B0_T") isMagnetRamping = false;
       val.textContent = Number(inp.value).toFixed(s.fmt);
-      showSettingInfo(s.id);
       if (s.gate) pulseWireFlash(s.gate);
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(syncParams, 110);
     });
-    inp.addEventListener("focus", () => showSettingInfo(s.id));
-    row.addEventListener("mouseenter", () => { row.classList.add("active-ch"); showSettingInfo(s.id); if (s.gate) highlightWire(s.gate, true); });
+    row.addEventListener("mouseenter", () => { row.classList.add("active-ch"); if (s.gate) highlightWire(s.gate, true); });
     row.addEventListener("mouseleave", () => { row.classList.remove("active-ch"); if (s.gate) highlightWire(s.gate, false); });
     row.append(pill, lbl, inp, val);
     document.getElementById(s.grp).appendChild(row);
@@ -1115,6 +901,10 @@ function initPlots(m) {
     yaxis: { title: "Population", range: [-0.04, 1.04] },
   }, { responsive: true, displaylogo: false });
 
+  blochSphere = new LiveBlochSphere("blochCanvas", {
+    zp: "|S⟩", zm: "|T₀⟩", xp: "|↑↓⟩", xm: "|↓↑⟩", yp: "+i", ym: "−i",
+    readoutEl: "blochReadout",
+  });
   renderState(st);
   renderExpPanel();
 }
@@ -1169,6 +959,11 @@ function renderState(st) {
   if (!st.anim) {
     clearInterval(animTimer);
     isMagnetRamping = false;
+    if (anim.rx && anim.ry && anim.rz && blochSphere) {
+      blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
+        tag: st.charge_state === "00" ? "empty" : "",
+      });
+    }
     const chgEl = document.getElementById("st_chg");
     if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
     document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
@@ -1231,7 +1026,12 @@ function renderState(st) {
   }
 
   renderEnergyDiagram(st.levels, ph);
-  updateGuideUI(st);
+  if (blochSphere) {
+    blochSphere.setState(sp.rx || 0, sp.ry || 0, sp.rz || 0, {
+      clearTrail: st.charge_state === "00",
+      tag: st.charge_state === "00" ? "empty" : "",
+    });
+  }
 
   const h = st.history;
   if (!st.anim) {
@@ -1270,7 +1070,12 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp] }, [0,1,2,3,4]);
       lastHistLen = hLen;
       const sp = st.state_probs, ph = st.physics;
-      const chgEl = document.getElementById("st_chg");
+      if (anim.rx && anim.ry && anim.rz && blochSphere) {
+      blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
+        tag: st.charge_state === "00" ? "empty" : "",
+      });
+    }
+    const chgEl = document.getElementById("st_chg");
       if (chgEl) chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (sp.ps02 > 0.7 ? "(0,2)" : "(1,1)");
       document.getElementById("st_ps").textContent = sp.ps.toFixed(2);
       document.getElementById("st_ps02").textContent = sp.ps02.toFixed(2);
@@ -1331,6 +1136,11 @@ function playRealTimePulse(st, anim) {
       y: [h.ps11.slice(0,endIdx),h.ps02.slice(0,endIdx),h.pt0.slice(0,endIdx),h.ptm.slice(0,endIdx),h.ptp.slice(0,endIdx)],
     }, [0,1,2,3,4]);
 
+    if (anim.rx && anim.ry && anim.rz && blochSphere) {
+      blochSphere.setState(anim.rx[k], anim.ry[k], anim.rz[k], {
+        tag: st.charge_state === "00" ? "empty" : "",
+      });
+    }
     const chgEl = document.getElementById("st_chg");
     if (chgEl && anim.kind === "load_2e") {
       chgEl.textContent = k < 12 ? "(0→1,0)" : (k < 24 ? "(1,0→0,1)" : (k < 36 ? "(0,1→1,1)" : "(1,1→0,2)"));
@@ -1526,6 +1336,9 @@ async function runLiveSweep(mode) {
     document.getElementById("st_ps").textContent = pt.state_probs.ps.toFixed(2);
     document.getElementById("st_ps02").textContent = pt.state_probs.ps02.toFixed(2);
     document.getElementById("st_pt0").textContent = pt.state_probs.pt0.toFixed(2);
+    if (blochSphere && pt.state_probs) {
+      blochSphere.setState(pt.state_probs.rx || 0, pt.state_probs.ry || 0, (pt.state_probs.ps11 || 0) - (pt.state_probs.pt0 || 0));
+    }
     renderExpPanel();
     await new Promise(res => setTimeout(res, 110));
   }

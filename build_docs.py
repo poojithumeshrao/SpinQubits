@@ -107,11 +107,12 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
     title_end = txt.index("</title>", title_start) + len("</title>")
     txt = txt[:title_start] + build_seo_block(mode) + txt[title_end:]
 
-    # Replace local Plotly with CDN + pure-JS engine
+    # Replace local Plotly with CDN + pure-JS engine + Bloch renderer
     old_plotly = '<script src="/plotly.min.js"></script>'
     new_plotly = '<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>\n  <script src="./engine.js"></script>'
     assert old_plotly in txt, f"missing plotly tag in {src}"
     txt = txt.replace(old_plotly, new_plotly, 1)
+    txt = txt.replace('<script src="/bloch.js"></script>', '<script src="./bloch.js"></script>')
 
     # Update nav links and add STATIC badge
     txt = txt.replace('href="/1q"', 'href="./index.html"')
@@ -203,6 +204,9 @@ def build_static(src: str, dst: str, json_file: str, mode: str) -> None:
 
 
 if __name__ == "__main__":
+    import shutil
+    shutil.copy2("web/bloch.js", "docs/bloch.js")
+    print("Copied web/bloch.js -> docs/bloch.js")
     build_static("web/1q.html", "docs/index.html", "fields_1q.json", "1q")
     build_static("web/st0.html", "docs/st0.html", "fields_2q.json", "st0")
     build_static("web/2q.html", "docs/2q.html", "fields_2q.json", "2q")

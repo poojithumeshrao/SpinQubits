@@ -172,6 +172,10 @@ P_UP, P_DN, P_VU = P2 + P4, P1 + P3, P3 + P4
 SZ_OCC = (P1 - P2) + (P3 - P4)
 SX_LO = _proj(1, 2) + _proj(2, 1)
 SX_HI = _proj(3, 4) + _proj(4, 3)
+SX_OCC = SX_LO + SX_HI
+SY_LO = -1j * _proj(1, 2) + 1j * _proj(2, 1)
+SY_HI = -1j * _proj(3, 4) + 1j * _proj(4, 3)
+SY_OCC = SY_LO + SY_HI
 SM_SPIN_LO, SM_SPIN_HI = _proj(1, 2), _proj(3, 4)
 SM_VAL_DN, SM_VAL_UP = _proj(1, 3), _proj(2, 4)
 
@@ -453,7 +457,7 @@ class MultiLayerSpinQubitEngine:
         # Exact stiffness-free 5-level Lindblad propagation (25x25 Liouvillian expm: <0.1 ms, zero ODE failures!)
         L_dense = qt.liouvillian(H, c_ops).full()
         v0 = qt.operator_to_vector(rho0).full().ravel()
-        e_mats = [op.full().ravel() for op in (P0, P_DN, P_UP, P_VU)]
+        e_mats = [qt.operator_to_vector(op).full().ravel() for op in (P0, P_DN, P_UP, P_VU, SX_OCC, SY_OCC, SZ_OCC)]
         dt = max(t_span_us, 1e-9) / max(n_pts - 1, 1)
         P_step = expm(L_dense * dt)
         vecs = np.empty((n_pts, v0.size), dtype=np.complex128)
@@ -465,7 +469,9 @@ class MultiLayerSpinQubitEngine:
         return {
             "t_us": tlist, "p0": exp_vals[0],
             "pdn": exp_vals[1], "pup": exp_vals[2],
-            "pvu": exp_vals[3], "rho_end": rho_end,
+            "pvu": exp_vals[3], "rx": exp_vals[4],
+            "ry": exp_vals[5], "rz": exp_vals[6],
+            "rho_end": rho_end,
             "energies": energies, "f_occ": f_occ,
         }
 
@@ -665,7 +671,8 @@ class MultiLayerSpinQubitEngine:
         t_tot = max(t_ns * 1e-3, 1e-4)
         L_dense = qt.liouvillian(H, c_ops).full()
         v0 = qt.operator_to_vector(rho0).full().ravel()
-        e_mats = [op.full().ravel() for op in (Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU, Q_P_VAL, Q_P_S02, Q_P_S20)]
+        e_mats = [qt.operator_to_vector(op).full().ravel() for op in (Q_P_DD, Q_P_DU, Q_P_UD, Q_P_UU, Q_P_VAL, Q_P_S02, Q_P_S20,
+                                                                      SX1_18, SY1_18, -SZ1_18, SX2_18, SY2_18, -SZ2_18)]
         dt = t_tot / max(n_pts - 1, 1)
         P_step = expm(L_dense * dt)
         vecs = np.empty((n_pts, v0.size), dtype=np.complex128)
@@ -680,6 +687,8 @@ class MultiLayerSpinQubitEngine:
             "ud": exp_vals[2], "uu": exp_vals[3],
             "val": exp_vals[4], "s02": exp_vals[5],
             "s20": exp_vals[6],
+            "q1_rx": exp_vals[7], "q1_ry": exp_vals[8], "q1_rz": exp_vals[9],
+            "q2_rx": exp_vals[10], "q2_ry": exp_vals[11], "q2_rz": exp_vals[12],
         }
 
     def _effective_cz_params(self, t_c_uEV, df_sep_MHz, phi_v_deg=25.0):
@@ -723,6 +732,18 @@ class MultiLayerSpinQubitEngine:
         p1_up = float(np.real((self.rho_2q * Q_P1_UP).tr()))
         p2_up = float(np.real((self.rho_2q * Q_P2_UP).tr()))
         conc = self._logical_concurrence(self.rho_2q) if self.charge_state == "11" else 0.0
+        q1_rx = float(np.real((self.rho_2q * SX1_18).tr()))
+        q1_ry = float(np.real((self.rho_2q * SY1_18).tr()))
+        q1_rz = float(np.real((self.rho_2q * (-SZ1_18)).tr()))
+        q2_rx = float(np.real((self.rho_2q * SX2_18).tr()))
+        q2_ry = float(np.real((self.rho_2q * SY2_18).tr()))
+        q2_rz = float(np.real((self.rho_2q * (-SZ2_18)).tr()))
+        if self.charge_state == "00":
+            q1_rx = q1_ry = q1_rz = q2_rx = q2_ry = q2_rz = 0.0
+        elif self.charge_state == "10":
+            q2_rx = q2_ry = q2_rz = 0.0
+        elif self.charge_state == "01":
+            q1_rx = q1_ry = q1_rz = 0.0
         return {
             "dim": DIM_18,
             "charge": self.charge_state,
@@ -734,6 +755,8 @@ class MultiLayerSpinQubitEngine:
             "p_leak": round(p_val + p_s02 + p_s20, 4),
             "p1_up": round(p1_up, 4), "p1_dn": round(max(0.0, 1.0 - p1_up - p_s02 - p_s20), 4),
             "p2_up": round(p2_up, 4), "p2_dn": round(max(0.0, 1.0 - p2_up - p_s02 - p_s20), 4),
+            "q1_rx": round(q1_rx, 4), "q1_ry": round(q1_ry, 4), "q1_rz": round(q1_rz, 4),
+            "q2_rx": round(q2_rx, 4), "q2_ry": round(q2_ry, 4), "q2_rz": round(q2_rz, 4),
             "concurrence": round(conc, 4),
         }
 
@@ -779,6 +802,9 @@ class MultiLayerSpinQubitEngine:
                 "pdn": round(probs[1] + probs[3], 4),
                 "pup": round(probs[2] + probs[4], 4),
                 "pvu": round(probs[3] + probs[4], 4),
+                "rx": round(float(np.real((self.rho * SX_OCC).tr())), 4),
+                "ry": round(float(np.real((self.rho * SY_OCC).tr())), 4),
+                "rz": round(float(np.real((self.rho * SZ_OCC).tr())), 4),
             },
             "physics": {
                 "Bz1_T": round(phys["Bz1"], 4), "Bx1_T": round(phys["Bx1"], 4),
@@ -830,16 +856,25 @@ class MultiLayerSpinQubitEngine:
             self._update_hysteresis(self.params["B0_T"])
             return self._build_snapshot(dict(self.params))
 
-    def _pack_frames(self, n_frames, p0_a, pdn_a, pup_a, dv_p1, dv_bres, bridge, edsr_rf, mu_trace, label, kind, shot_upto=None):
+    def _pack_frames(self, n_frames, p0_a, pdn_a, pup_a, dv_p1, dv_bres, bridge, edsr_rf, mu_trace, label, kind,
+                     shot_upto=None, rx_a=None, ry_a=None, rz_a=None):
         """Packs real-time synchronized 3D deformation + quantum cloud + gate pulse + energy ladder frames."""
         s = np.linspace(0.0, 1.0, n_frames)
         idx_src = np.linspace(0.0, 1.0, len(p0_a))
+        pdn_i = np.interp(s, idx_src, pdn_a)
+        pup_i = np.interp(s, idx_src, pup_a)
+        rx_i = np.interp(s, np.linspace(0.0, 1.0, len(rx_a)), rx_a) if rx_a is not None else np.zeros(n_frames)
+        ry_i = np.interp(s, np.linspace(0.0, 1.0, len(ry_a)), ry_a) if ry_a is not None else np.zeros(n_frames)
+        rz_i = np.interp(s, np.linspace(0.0, 1.0, len(rz_a)), rz_a) if rz_a is not None else (pdn_i - pup_i)
         return {
             "kind": kind,
             "label": label,
             "p0": _r(np.interp(s, idx_src, p0_a), 3),
-            "pdn": _r(np.interp(s, idx_src, pdn_a), 3),
-            "pup": _r(np.interp(s, idx_src, pup_a), 3),
+            "pdn": _r(pdn_i, 3),
+            "pup": _r(pup_i, 3),
+            "rx": _r(rx_i, 3),
+            "ry": _r(ry_i, 3),
+            "rz": _r(rz_i, 3),
             "dv_p1": _r(dv_p1, 3),         # live P1 voltage delta (V) for real-time 3D U(x,y) warp!
             "dv_bres": _r(dv_bres, 3),     # live B_RES delta (V) opening/closing tunnel wall!
             "bridge": _r(bridge, 3),       # WKB evanescent tunneling bridge strength [0..1]
@@ -1051,11 +1086,18 @@ class MultiLayerSpinQubitEngine:
                         mu_trace=mu_tr,
                         label=f"EDSR Q{tgt} @ {(phys['f_L1_GHz'] if tgt==1 else phys['f_L2_GHz']):.3f} GHz (|Δf_L|={abs(df_sep_MHz):.0f} MHz isolates neighbor!)",
                         kind="edsr_q2" if tgt == 2 else "edsr",
+                        rx_a=r2["q1_rx"], ry_a=r2["q1_ry"], rz_a=r2["q1_rz"],
                     )
                     anim["dv_p2"] = _r(rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env if tgt == 2 else np.zeros(N), 3)
                     anim["dv_bm"] = _r(np.zeros(N), 3)
                     anim["p2_dn"] = _r(np.interp(t_f, np.linspace(0, 1, 40), 1.0 - p2_up_tr), 3)
                     anim["p2_up"] = _r(np.interp(t_f, np.linspace(0, 1, 40), p2_up_tr), 3)
+                    anim["q1_rx"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q1_rx"]), 3)
+                    anim["q1_ry"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q1_ry"]), 3)
+                    anim["q1_rz"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q1_rz"]), 3)
+                    anim["q2_rx"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q2_rx"]), 3)
+                    anim["q2_ry"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q2_ry"]), 3)
+                    anim["q2_rz"] = _r(np.interp(t_f, np.linspace(0, 1, 40), r2["q2_rz"]), 3)
                     anim["charge"] = self.charge_state
                 else:
                     # Always run the REAL QuTiP Lindblad evolution (even on an empty dot or at B_z=0!)
@@ -1070,7 +1112,8 @@ class MultiLayerSpinQubitEngine:
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
                         label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P(|0⟩)={float(r['p0'][-1]):.2f}, P(|↓⟩)={float(r['pdn'][-1]):.2f}, P(|↑⟩)={float(r['pup'][-1]):.2f}",
-                        kind="edsr"
+                        kind="edsr",
+                        rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                     )
 
             elif kind == "readout":
@@ -1158,10 +1201,26 @@ class MultiLayerSpinQubitEngine:
                     0.0 + (mu_ctrl - 0.0) * np.minimum(1.0, t2 / 0.2) + 8.0 * np.sin(2*np.pi*5*t2) * e2,
                     mu_ctrl + (p["mu_read_uEV"] - mu_ctrl) * np.minimum(1.0, t3 / 0.2),
                 ])
+                rx_all = np.concatenate([
+                    np.interp(t1, np.linspace(0, 1, len(s1["rx"])), s1["rx"]),
+                    np.interp(t2, np.linspace(0, 1, len(s2["rx"])), s2["rx"]),
+                    np.zeros(n3),
+                ])
+                ry_all = np.concatenate([
+                    np.interp(t1, np.linspace(0, 1, len(s1["ry"])), s1["ry"]),
+                    np.interp(t2, np.linspace(0, 1, len(s2["ry"])), s2["ry"]),
+                    np.zeros(n3),
+                ])
+                rz_all = np.concatenate([
+                    np.interp(t1, np.linspace(0, 1, len(s1["rz"])), s1["rz"]),
+                    np.interp(t2, np.linspace(0, 1, len(s2["rz"])), s2["rz"]),
+                    np.interp(t3, np.linspace(0, 1, len(shot["pdn_t"])), np.asarray(shot["pdn_t"]) - np.asarray(shot["pup_t"])),
+                ])
                 anim = {
                     "kind": "full",
                     "label": "FULL SEQUENCE (exact solver): 1. LOAD → 2. EDSR RF → 3. Single-Shot Elzerman",
                     "p0": _r(p0_all, 3), "pdn": _r(pdn_all, 3), "pup": _r(pup_all, 3),
+                    "rx": _r(rx_all, 3), "ry": _r(ry_all, 3), "rz": _r(rz_all, 3),
                     "dv_p1": _r(np.concatenate([+0.18 * e1, rf_amp * np.sin(2*np.pi*5*t2) * e2, -0.22 * e3]), 3),
                     "dv_bres": _r(np.concatenate([+0.22 * e1, np.zeros(n2), +0.12 * e3]), 3),
                     "bridge": _r(np.concatenate([0.95 * e1, np.zeros(n2), 0.5 * e3]), 3),
@@ -1342,12 +1401,20 @@ class MultiLayerSpinQubitEngine:
                     np.full(15, float((s3["du"] + s3["uu"])[-1])),
                     np.interp(np.linspace(0, 1, 11), np.linspace(0, 1, 12), s4["du"] + s4["uu"]),
                 ])
+                def _cat_b(key):
+                    return np.concatenate([
+                        np.interp(np.linspace(0, 1, 14), np.linspace(0, 1, 12), s1[key] if "q1" in key else s2[key]),
+                        np.interp(np.linspace(0, 1, 15), np.linspace(0, 1, 16), s3[key]),
+                        np.interp(np.linspace(0, 1, 11), np.linspace(0, 1, 12), s4[key]),
+                    ])
                 anim = {
                     "kind": "entangle_bell",
                     "label": f"BELL |Φ+⟩ = (|↓↓⟩+|↑↑⟩)/√2! Ry1(π/2)·Ry2(π/2) → CZ (BM J={J_on_MHz:.1f} MHz) → Ry2(−π/2) · Concurrence C={conc:.2f}",
                     "p0": _r(np.zeros(N), 3),
                     "pdn": _r(1.0 - p1_up_a, 3), "pup": _r(p1_up_a, 3),
                     "p2_dn": _r(1.0 - p2_up_a, 3), "p2_up": _r(p2_up_a, 3),
+                    "q1_rx": _r(_cat_b("q1_rx"), 3), "q1_ry": _r(_cat_b("q1_ry"), 3), "q1_rz": _r(_cat_b("q1_rz"), 3),
+                    "q2_rx": _r(_cat_b("q2_rx"), 3), "q2_ry": _r(_cat_b("q2_ry"), 3), "q2_rz": _r(_cat_b("q2_rz"), 3),
                     "dv_p1": _r(0.14 * np.sin(2*np.pi*6*t_f) * e1, 3),
                     "dv_bres": _r(np.zeros(N), 3),
                     "dv_p2": _r(0.14 * np.sin(2*np.pi*6*t_f) * (e1 + e3), 3),
@@ -1608,6 +1675,14 @@ def make_handler(engine_1q: MultiLayerSpinQubitEngine, engine_2q: MultiLayerSpin
                 self._send_html("2q.html")
             elif path in ("/st0", "/st0.html"):
                 self._send_html("st0.html")
+            elif path == "/bloch.js":
+                data = (WEB_DIR / "bloch.js").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/javascript")
+                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif path == "/plotly.min.js":
                 data = PLOTLY_JS_PATH.read_bytes()
                 self.send_response(200)
