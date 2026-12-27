@@ -157,6 +157,27 @@
       padding: 3px 10px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
     }
     .hero-overlay b { color: var(--text); }
+    .hero-legend {
+      display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; overflow-x: auto;
+      padding: 2px 8px; background: #070d19; border-bottom: 1px solid var(--border);
+      font-size: 9px; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+      scrollbar-width: none;
+    }
+    .hero-legend::-webkit-scrollbar { display: none; }
+    .hl-grp { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .hl-lbl { font-size: 7.5px; font-weight: 700; letter-spacing: 0.45px; text-transform: uppercase; color: #64748b; margin-right: 2px; }
+    .hl-sep { width: 1px; height: 12px; background: #1e293b; flex-shrink: 0; margin: 0 1px; }
+    .hl-chip {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 1px 4px; border-radius: 3px; border: 1px solid transparent;
+      background: transparent; color: #cbd5e1; font-size: 8.6px; font-weight: 500;
+      line-height: 1.2; cursor: pointer; transition: opacity 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .hl-chip:hover { background: #111c33; border-color: #334155; color: #f8fafc; }
+    .hl-chip.off { opacity: 0.34; text-decoration: line-through; }
+    .hl-sw { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+    .hl-sw.line { width: 9px; height: 2.5px; border-radius: 1px; }
+    .hl-sw.dash { width: 9px; height: 0; border-top: 2px dashed; background: transparent !important; border-radius: 0; }
     .card-head {
       display: flex; align-items: center; justify-content: space-between;
       padding: 4px 9px; font-size: 10.5px; font-weight: 600; color: var(--muted);
@@ -335,6 +356,7 @@
           <button onclick="setCam('xy')">Top (x–y)</button>
         </div>
       </div>
+      <div id="heroLegend" class="hero-legend" aria-label="3D Scene Legend"></div>
       <div id="plot3d" class="plot"></div>
       <div class="hero-telemetry" aria-label="Live S-T0 Telemetry">
         <div class="ht-head">S–T₀ Telemetry</div>
@@ -831,8 +853,8 @@ function initPlots(m) {
   addWiringAndInstruments(traces3d, m.gates);
 
   Plotly.newPlot("plot3d", traces3d, {
-    paper_bgcolor: "rgba(0,0,0,0)", uirevision: "keep", font: { color: "#cbd5e1", size: 9.5 }, margin: { l: 0, r: 0, t: 54, b: 0 },
-    legend: { orientation: "h", x: 0.5, xanchor: "center", y: 1.0, yanchor: "bottom", bgcolor: "rgba(7,13,25,0.88)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.2 }, itemsizing: "constant", tracegroupgap: 6 },
+    paper_bgcolor: "rgba(0,0,0,0)", uirevision: "keep", font: { color: "#cbd5e1", size: 9.5 }, margin: { l: 0, r: 0, t: 0, b: 0 },
+    showlegend: false,
     scene: {
       uirevision: "keep",
       xaxis: { title: "x (nm)", range: [-296, 260], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
@@ -843,6 +865,7 @@ function initPlots(m) {
   }, { responsive: true, displaylogo: false });
 
   const p3 = document.getElementById("plot3d");
+  buildHeroLegend(traces3d);
   p3.addEventListener("pointerdown", () => { isUserDragging = true; });
   window.addEventListener("pointerup", () => { isUserDragging = false; });
   window.addEventListener("pointercancel", () => { isUserDragging = false; });
@@ -1373,6 +1396,60 @@ function runJOsc() {
   }
   didExp = true; runLiveSweep("josc");
 }
+function buildHeroLegend(traces3d) {
+  const el = document.getElementById("heroLegend");
+  if (!el) return;
+  const byGroup = g => traces3d.map((t, i) => t.legendgroup === g ? i : -1).filter(i => i >= 0);
+  const groups = [
+    { label: "Sim", items: [
+      { id: "u",    text: "U(x,y)", title: "3D Potential U(x,y)", color: "linear-gradient(90deg,#3b82f6,#f8fafc,#ef4444)", idxs: [0] },
+      { id: "sea",  text: "2DEG",   title: "2DEG Sea (U < E_F)", color: "#2dd4bf", idxs: [1] },
+      { id: "ef",   text: "E_F",    title: "Fermi Plane E_F", color: "#22c55e", idxs: [2] },
+      { id: "s",    text: "|S⟩",    title: "Singlet |S⟩ cloud (S(0,2) in D2)", color: "#38bdf8", idxs: [3] },
+      { id: "t",    text: "|T⟩",    title: "Triplet |T⟩ blockaded (1,1)", color: "#e879f9", idxs: [4] },
+      { id: "iset", text: "I_SET",  title: "SET Current I_SET (PSB)", color: "#34d399", idxs: [idxSetFlow] },
+    ]},
+    { label: "Gates", items: [
+      { id: "acc",  text: "ACC",    title: ROLE_META.reservoir.label, color: ROLE_META.reservoir.color, idxs: byGroup("reservoir") },
+      { id: "scr",  text: "SCR",    title: ROLE_META.screening.label, color: ROLE_META.screening.color, idxs: byGroup("screening") },
+      { id: "bres", text: "B_RES",  title: ROLE_META.res_barrier.label, color: ROLE_META.res_barrier.color, idxs: byGroup("res_barrier") },
+      { id: "bm",   text: "BM",     title: ROLE_META.barrier.label, color: ROLE_META.barrier.color, idxs: byGroup("barrier") },
+      { id: "iso",  text: "ISO",    title: ROLE_META.isolation.label, color: ROLE_META.isolation.color, idxs: byGroup("isolation") },
+      { id: "plg",  text: "P",      title: ROLE_META.plunger.label, color: ROLE_META.plunger.color, idxs: byGroup("plunger") },
+    ]},
+    { label: "HW", items: [
+      { id: "set",  text: "SET",    title: "SET Ohmic S / D", color: "#10b981", idxs: byGroup("set_sd") },
+      { id: "mag",  text: "Co",     title: "Cobalt Micromagnets", color: "#b08968", idxs: byGroup("magnets") },
+      { id: "wire", text: "Wire",   title: "Gate Pinout & Wiring (click to toggle)", color: "#94a3b8", cls: "line", action: () => toggleWiring() },
+      { id: "bf",   text: "B(r)",   title: "3D B-field Vectors & Bz/Bx Profiles (click to toggle)", color: "#38bdf8", cls: "dash", off: !bFieldVisible, action: () => toggleBField() },
+    ]},
+  ];
+  el.innerHTML = "";
+  groups.forEach((grp, gi) => {
+    if (gi > 0) { const sep = document.createElement("span"); sep.className = "hl-sep"; el.appendChild(sep); }
+    const box = document.createElement("span"); box.className = "hl-grp";
+    const lbl = document.createElement("span"); lbl.className = "hl-lbl"; lbl.textContent = grp.label;
+    box.appendChild(lbl);
+    grp.items.forEach(it => {
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.id = `hl_${it.id}`; btn.className = `hl-chip${it.off ? " off" : ""}`; btn.title = it.title;
+      const sw = document.createElement("span"); sw.className = `hl-sw${it.cls ? " " + it.cls : ""}`;
+      if (it.cls === "dash") sw.style.borderTopColor = it.color;
+      else sw.style.background = it.color;
+      btn.appendChild(sw);
+      btn.appendChild(document.createTextNode(it.text));
+      let on = !it.off;
+      btn.onclick = () => {
+        if (it.action) { it.action(); return; }
+        on = !on;
+        btn.classList.toggle("off", !on);
+        if (it.idxs && it.idxs.length) Plotly.restyle("plot3d", { visible: on }, it.idxs);
+      };
+      box.appendChild(btn);
+    });
+    el.appendChild(box);
+  });
+}
 function setCam(k) { Plotly.relayout("plot3d", { "scene.camera": cams[k] }); }
 function toggleBField() {
   bFieldVisible = !bFieldVisible;
@@ -1380,6 +1457,8 @@ function toggleBField() {
   const btn = document.getElementById("btnToggleB");
   btn.textContent = bFieldVisible ? "B-Field: ON" : "B-Field: OFF";
   btn.classList.toggle("exp", bFieldVisible);
+  const chip = document.getElementById("hl_bf");
+  if (chip) chip.classList.toggle("off", !bFieldVisible);
 }
 function toggleWiring() {
   wiringVisible = !wiringVisible;
@@ -1387,6 +1466,8 @@ function toggleWiring() {
   const btn = document.getElementById("btnToggleWires");
   btn.textContent = wiringVisible ? "Pinout: ON" : "Pinout: OFF";
   btn.classList.toggle("exp", wiringVisible);
+  const chip = document.getElementById("hl_wire");
+  if (chip) chip.classList.toggle("off", !wiringVisible);
 }
 
 async function boot() {
