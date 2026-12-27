@@ -400,7 +400,7 @@
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>5-Level S–T Lindblad History &amp; Live I_SET (nA)</span></div>
+        <div class="card-head"><span>5-Level S–T Lindblad History</span></div>
         <div id="plotHist" class="plot"></div>
       </section>
       <section class="card">
@@ -1077,13 +1077,11 @@ function initPlots(m) {
     { x: [0], y: [0], name: "T0",     line: { color: "#c026d3", width: 2.1 } },
     { x: [0], y: [0], name: "T−",     line: { color: "#fb923c", width: 1.5, dash: "dot" } },
     { x: [0], y: [0], name: "T+",     line: { color: "#f87171", width: 1.4, dash: "dot" } },
-    { x: [0], y: [I_SET_00], name: "I_SET", yaxis: "y2", line: { color: "#34d399", width: 2.0 } },
   ], {
-    ...DARK, margin: { l: 42, r: 44, t: 8, b: 26 },
+    ...DARK, margin: { l: 42, r: 10, t: 8, b: 26 },
     legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.0 } },
     xaxis: { title: "Pulse Step" },
     yaxis: { title: "Population", range: [-0.04, 1.04] },
-    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.35], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   renderState(st);
@@ -1206,7 +1204,7 @@ function renderState(st) {
 
   const h = st.history;
   if (!st.anim) {
-    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, historyIset(h)] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp] }, [0,1,2,3,4]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
     renderExpPanel();
@@ -1221,14 +1219,13 @@ function playRealTimePulse(st, anim) {
   document.getElementById("animStatus").textContent = anim.label;
   const N = anim.ps11.length;
   const h = st.history, hLen = h.t.length;
-  const hIsetFull = historyIset(h);
   const prevLen = anim.kind === "full" ? 1 : Math.max(1, Math.min(lastHistLen, hLen - 1));
   isMagnetRamping = (anim.kind === "magnet");
   if (anim.kind === "magnet" && !bFieldVisible) toggleBField();
 
   Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
   if (anim.kind === "full") {
-    Plotly.restyle("plotHist", { x: [[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]]], y: [[h.ps11[0]],[h.ps02[0]],[h.pt0[0]],[h.ptm[0]],[h.ptp[0]],[hIsetFull[0]]] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]]], y: [[h.ps11[0]],[h.ps02[0]],[h.pt0[0]],[h.ptm[0]],[h.ptp[0]]] }, [0,1,2,3,4]);
   }
   const baseU = st.scene_3d.U_xy, psiDot1 = st.scene_3d.psi_dot1, psiDot2 = st.scene_3d.psi_dot2, bridgeXY = st.scene_3d.bridge_xy, ef = st.params.E_F_3d;
   const wfX = [], wfEps = [], wfBm = [], wfIset = [];
@@ -1239,7 +1236,7 @@ function playRealTimePulse(st, anim) {
       clearInterval(animTimer);
       isMagnetRamping = false;
       Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color], opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
-      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp, hIsetFull] }, [0,1,2,3,4,5]);
+      Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t, h.t], y: [h.ps11, h.ps02, h.pt0, h.ptm, h.ptp] }, [0,1,2,3,4]);
       lastHistLen = hLen;
       const sp = st.state_probs, ph = st.physics;
       const chgEl = document.getElementById("st_chg");
@@ -1299,9 +1296,9 @@ function playRealTimePulse(st, anim) {
 
     const endIdx = Math.max(2, Math.min(hLen, Math.round(prevLen + ((k + 1) / N) * (hLen - prevLen))));
     Plotly.restyle("plotHist", {
-      x: [h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx)],
-      y: [h.ps11.slice(0,endIdx),h.ps02.slice(0,endIdx),h.pt0.slice(0,endIdx),h.ptm.slice(0,endIdx),h.ptp.slice(0,endIdx),hIsetFull.slice(0,endIdx)],
-    }, [0,1,2,3,4,5]);
+      x: [h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx),h.t.slice(0,endIdx)],
+      y: [h.ps11.slice(0,endIdx),h.ps02.slice(0,endIdx),h.pt0.slice(0,endIdx),h.ptm.slice(0,endIdx),h.ptp.slice(0,endIdx)],
+    }, [0,1,2,3,4]);
 
     const chgEl = document.getElementById("st_chg");
     if (chgEl && anim.kind === "load_2e") {
@@ -1496,7 +1493,7 @@ async function runLiveSweep(mode) {
       document.getElementById("animStatus").textContent = `LIVE J(ε) RAMSEY [${i + 1}/${values.length}]: τ_J=${pt.x_val.toFixed(0)} ns · ${pt.hits}/${pt.shots} Triplet PSB hits (${pt.p_t_meas.toFixed(2)})`;
     }
     const h = pt.history;
-    Plotly.restyle("plotHist", { x: [h.t,h.t,h.t,h.t,h.t,h.t], y: [h.ps11,h.ps02,h.pt0,h.ptm,h.ptp,historyIset(h)] }, [0,1,2,3,4,5]);
+    Plotly.restyle("plotHist", { x: [h.t,h.t,h.t,h.t,h.t], y: [h.ps11,h.ps02,h.pt0,h.ptm,h.ptp] }, [0,1,2,3,4]);
     lastHistLen = h.t.length;
     document.getElementById("st_ps").textContent = pt.state_probs.ps.toFixed(2);
     document.getElementById("st_ps02").textContent = pt.state_probs.ps02.toFixed(2);
