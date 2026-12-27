@@ -981,17 +981,17 @@ function renderEnergyDiagram(lv, ph, epsMark=null, eSMark=null) {
     ] : []),
   }, { responsive: true, displaylogo: false });
 
-  document.getElementById("lvlHead").textContent = isEmpty
+  document.getElementById("lvlHead").innerHTML = fmtSubs(isEmpty
     ? `S & T Energy Levels (EMPTY (0,0) — 2e⁻ diagram; load 2e⁻ first!)`
     : (isDeg
         ? `S & T Levels (B_z=0: T−, T₀, T+ DEGENERATE · S diagonal for ε>0)`
-        : `S & T Levels (ε=${epsNow.toFixed(0)} µeV, J=${ph.J_MHz.toFixed(1)} MHz, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV)`);
+        : `S & T Levels (ε=${epsNow.toFixed(0)} µeV, J=${ph.J_MHz.toFixed(1)} MHz, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV)`));
 }
 
 function fmtSubs(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
+    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσμτ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
 }
 function setStatus(msg, tone) {
   const bar = document.getElementById("statusBar");
@@ -1258,7 +1258,7 @@ function playRealTimePulse(st, anim) {
           Plotly.react("plotExp", [
             { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
             { x: [0, 25], y: [I_SET_THRESH, I_SET_THRESH], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-          ], { ...DARK, showlegend: false, xaxis: { title: "PSB / Live Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
+          ], { ...DARK, showlegend: false, xaxis: { title: "PSB / Live Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
         } else {
           Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
         }
@@ -1303,13 +1303,13 @@ function renderExpPanel(psbLen=null) {
       const iy = hi.length > 1 ? hi : [hi[0], hi[0]];
       const iNow = iy[iy.length - 1];
       const isEmpty = currentBase && currentBase.charge_state === "00";
-      note.textContent = isEmpty
+      note.innerHTML = fmtSubs(isEmpty
         ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY 0,0 · load 2e⁻)`
-        : (iNow >= I_SET_THRESH ? `Live I_SET=${iNow.toFixed(2)} nA (1,1 · T blockaded)` : `Live I_SET=${iNow.toFixed(2)} nA (0,2 · S unblocked)`);
+        : (iNow >= I_SET_THRESH ? `Live I_SET=${iNow.toFixed(2)} nA (1,1 · T blockaded)` : `Live I_SET=${iNow.toFixed(2)} nA (0,2 · S unblocked)`));
       Plotly.react("plotExp", [
         { x: tx, y: iy, line: { color: "#22c55e", width: 1.9, shape: "hv" } },
         { x: [0, 25], y: [I_SET_THRESH, I_SET_THRESH], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-      ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Window (µs)", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
+      ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Window (µs)", range: [0, 25] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
       return;
     }
     const tx = psbLen ? lastShot.t_us.slice(0, psbLen) : lastShot.t_us;
@@ -1319,7 +1319,7 @@ function renderExpPanel(psbLen=null) {
     Plotly.react("plotExp", [
       { x: tx, y: iy, line: { color: lastShot.detected_triplet ? "#c026d3" : "#38bdf8", width: 1.9, shape: "hv" } },
       { x: [0, 25], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-    ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
+    ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "dbz") {
     if (!lastDbz) {
       note.innerHTML = fmtSubs("Click Run ΔB_z Osc");
@@ -1338,7 +1338,7 @@ function renderExpPanel(psbLen=null) {
   } else {
     if (!lastJosc) {
       note.textContent = "Click Run J(ε) Ramsey";
-      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Exchange Time τ_J (ns)" }, yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Exchange Time τ<sub>J</sub> (ns)" }, yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
     note.innerHTML = fmtSubs(`${lastJosc.progress || ""} J(ε_J)=${lastJosc.J_j_MHz} MHz`);
@@ -1347,7 +1347,7 @@ function renderExpPanel(psbLen=null) {
       { x: lastJosc.t_ns, y: lastJosc.p_t, name: "Lindblad P(T)", line: { color: "#fb923c", width: 2, dash: "dot" } },
     ], {
       ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
-      xaxis: { title: "Exchange Ramsey Time τ_J (ns)", range: [0, lastJosc.t_max_ns || undefined] },
+      xaxis: { title: "Exchange Ramsey Time τ<sub>J</sub> (ns)", range: [0, lastJosc.t_max_ns || undefined] },
       yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] },
     }, { responsive: true, displaylogo: false });
   }

@@ -1110,7 +1110,7 @@ function initPlots(m) {
   // Live pulse waveform (gate pulses & RF drive)
   Plotly.newPlot("plotPulseWave", [
     { x: [0], y: [0], name: "ΔP1 (V)", line: { color: "#38bdf8", width: 2 } },
-    { x: [0], y: [0], name: "ΔB_RES (V)", line: { color: "#f59e0b", width: 1.8 } },
+    { x: [0], y: [0], name: "ΔB<sub>RES</sub> (V)", line: { color: "#f59e0b", width: 1.8 } },
     { x: [0], y: [0], name: "EDSR RF", line: { color: "#d946ef", width: 1.6, dash: "dot" } },
   ], {
     ...DARK,
@@ -1145,7 +1145,7 @@ function initPlots(m) {
 function fmtSubs(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
+    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσμτ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
 }
 function setStatus(msg, tone) {
   const bar = document.getElementById("statusBar");
@@ -1268,7 +1268,7 @@ function renderState(st) {
   const isDeg = ph.E_Z_uEV < 2.0;
   Plotly.react("plotLvl", [
     { x: lv.f_curve, y: lv.e_grid, fill: "tozerox", fillcolor: "rgba(34,197,94,0.18)", line: { color: "#22c55e", width: 2 }, name: "f(E)" },
-    { x: [0, 1.25], y: [0, 0], line: { color: "#22c55e", width: 1.4, dash: "dash" }, name: "E_F = 0" },
+    { x: [0, 1.25], y: [0, 0], line: { color: "#22c55e", width: 1.4, dash: "dash" }, name: "E<sub>F</sub> = 0" },
     { x: [0.06, 1.08], y: [cur[0], cur[0]], line: { color: "#38bdf8", width: 3 }, name: isDeg ? `E↓=E↑ (${cur[0].toFixed(1)})` : `E↓ (${cur[0].toFixed(1)})` },
     { x: [0.06, 1.08], y: [cur[1], cur[1]], line: { color: "#c026d3", width: 3, dash: isDeg ? "dash" : "solid" }, name: isDeg ? `DEGENERATE` : `E↑ (${cur[1].toFixed(1)})` },
     { x: [0.06, 1.08], y: [cur[2], cur[2]], line: { color: "#fb923c", width: 1.6, dash: "dot" }, name: `v+ (${cur[2].toFixed(0)})` },
@@ -1276,12 +1276,13 @@ function renderState(st) {
     ...DARK, margin: { l: 46, r: 8, t: 8, b: 26 },
     legend: { x: 1.02, xanchor: "left", y: 0.98, yanchor: "top", bgcolor: "rgba(7,13,25,0.72)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.2 }, tracegroupgap: 1 },
     xaxis: { title: "Occupancy f(E)", range: [-0.05, 1.25] },
-    yaxis: { title: "E − E_F (µeV)", range: [Math.min(-155, cur[0]-30), Math.max(120, cur[2]+30)] },
+    yaxis: { title: "E − E<sub>F</sub> (µeV)", range: [Math.min(-155, cur[0]-30), Math.max(120, cur[2]+30)] },
   }, { responsive: true, displaylogo: false });
-  document.getElementById("lvlHead").textContent =
+  document.getElementById("lvlHead").innerHTML = fmtSubs(
     isDeg
       ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${cur[0].toFixed(1)} µeV, E_Z=0)`
-      : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`;
+      : `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV) · f(E↓)=${ph.f_dn.toFixed(2)}, f(E↑)=${ph.f_up.toFixed(2)}`
+  );
 
   const h = st.history;
   if (!st.anim) {
@@ -1356,8 +1357,9 @@ function playRealTimePulse(st, anim) {
         y: [[cur[0], cur[0]], [cur[1], cur[1]], [cur[2], cur[2]]],
         "line.width": [2 + 6 * endPdn, 2 + 6 * endPup, 1.6],
       }, [2, 3, 4]);
-      document.getElementById("lvlHead").textContent =
-        `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`;
+      document.getElementById("lvlHead").innerHTML = fmtSubs(
+        `Energy Ladder (μ₁=${st.mu_current.toFixed(0)} µeV) · f(E↓)=${st.physics.f_dn.toFixed(2)}, f(E↑)=${st.physics.f_up.toFixed(2)}`
+      );
       document.getElementById("st_p0").textContent = endP0.toFixed(2);
       if (blochSphere) {
         const sp = st.state_probs;
@@ -1535,13 +1537,14 @@ function playRealTimePulse(st, anim) {
         y: [[eDn, eDn], [eUp, eUp], [eVp, eVp]],
         "line.width": [2 + 6 * pdnNow, 2 + 6 * pupNow, 1.6],
       }, [2, 3, 4]);
-      document.getElementById("lvlHead").textContent =
+      document.getElementById("lvlHead").innerHTML = fmtSubs(
         eZ < 2.0
           ? `Energy Ladder (B_z=0: DEGENERATE E↓=E↑=${eDn.toFixed(1)} µeV, E_Z=0)`
-          : `Energy Ladder (μ₁=${muNow.toFixed(0)} µeV, E_Z=${eZ.toFixed(1)} µeV) · f(E↓)=${fDn.toFixed(2)}, f(E↑)=${fUp.toFixed(2)}`;
+          : `Energy Ladder (μ₁=${muNow.toFixed(0)} µeV, E_Z=${eZ.toFixed(1)} µeV) · f(E↓)=${fDn.toFixed(2)}, f(E↑)=${fUp.toFixed(2)}`
+      );
       const eb = document.getElementById("elzBadge");
       if (eZ < 5.0) {
-        eb.textContent = "NO B_z · DEGENERATE (E↓=E↑)";
+        eb.innerHTML = fmtSubs("NO B_z · DEGENERATE (E↓=E↑)");
         eb.className = "badge warn";
       } else {
         const aligned = (eDn < 0 && eUp > 0);
@@ -1592,7 +1595,7 @@ function playRealTimePulse(st, anim) {
           Plotly.react("plotExp", [
             { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
             { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-          ], { ...DARK, showlegend: false, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+          ], { ...DARK, showlegend: false, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
         } else {
           document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`);
           Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
@@ -1648,11 +1651,11 @@ function renderExpPanel(elzLen=null) {
         : [0, 60];
       const iy = hi.length > 1 ? hi : [hi[0], hi[0]];
       const iNow = iy[iy.length - 1];
-      note.textContent = iNow > 0.55 ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY · flowing)` : `Live I_SET=${iNow.toFixed(2)} nA (OCCUPIED · blocked)`;
+      note.innerHTML = fmtSubs(iNow > 0.55 ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY · flowing)` : `Live I_SET=${iNow.toFixed(2)} nA (OCCUPIED · blocked)`);
       Plotly.react("plotExp", [
         { x: tx, y: iy, line: { color: "#22c55e", width: 1.9, shape: "hv" } },
         { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-      ], { ...DARK, showlegend: false, xaxis: { title: "Readout / Live Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+      ], { ...DARK, showlegend: false, xaxis: { title: "Readout / Live Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
       return;
     }
     const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
@@ -1665,7 +1668,7 @@ function renderExpPanel(elzLen=null) {
     Plotly.react("plotExp", [
       { x: tx, y: iy, line: { color: "#22c55e", width: 1.8, shape: "hv" } },
       { x: [0, 60], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "rabi") {
     if (!lastRabi) {
       note.textContent = "Click Run Rabi";
@@ -1694,7 +1697,7 @@ function renderExpPanel(elzLen=null) {
       { x: lastSpec.df_MHz, y: lastSpec.p_up, name: "Lindblad", fill: "tozeroy", fillcolor: "rgba(56,189,248,0.14)", line: { color: "#38bdf8", width: 2 } },
     ], {
       ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
-      xaxis: { title: `Detuning from f_L1 = ${lastSpec.f_L1_GHz} GHz (MHz)`, range: [-28, 28] },
+      xaxis: { title: `Detuning from f<sub>L1</sub> = ${lastSpec.f_L1_GHz} GHz (MHz)`, range: [-28, 28] },
       yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] },
     }, { responsive: true, displaylogo: false });
   }
