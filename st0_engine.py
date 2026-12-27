@@ -386,6 +386,97 @@ class SingletTripletEngine:
             "rz": exp_vals[7],
         }
 
+    def _evolve_adiabatic_st(
+        self, rho0, eps_start, tc_start, bm_start,
+        eps_target, tc_target, bm_target,
+        t_ramp_ns, t_hold_ns, phys, p,
+        n_ramp=16, n_hold=20, ramp_out=True, calibrate_pi=False,
+    ):
+        """
+        Piecewise-constant Lindblad evolution along a C² quintic smootherstep adiabatic ramp
+        (log-space detuning in the (1,1) regime + linear V_BM / exponential t_c) to keep |S⟩
+        in the instantaneous dressed ground state |S(ε(t))⟩ without diabatic |S*⟩ ringing.
+        """
+        f_dbz = phys["f_dbz_MHz"]
+        _, _, J_tgt, _ = exchange_from_eps_tc(eps_target, tc_target)
+        f_eff_tgt = float(np.hypot(float(J_tgt) / H_UEV_GHZ * 1e3, f_dbz))
+        t_ramp = max(float(t_ramp_ns), 0.05)
+        dt_r = t_ramp / max(n_ramp, 1)
+
+        def _interp_pt(u, e0, e1, t0, t1, b0, b1):
+            s = (u ** 3) * (10.0 + u * (-15.0 + 6.0 * u))
+            if e0 < -1.0 and e1 < -1.0:
+                ek = -abs(e0) * ((abs(e1) / abs(e0)) ** s)
+            else:
+                ek = e0 + (e1 - e0) * s
+            t0_s = max(float(t0), 1e-6)
+            tk = t0_s * ((max(float(t1), 1e-6) / t0_s) ** s)
+            bk = b0 + (b1 - b0) * s
+            return float(ek), float(tk), float(bk)
+
+        phi_1 = 0.0
+        if calibrate_pi:
+            for k in range(n_ramp):
+                ek, tk, _ = _interp_pt((k + 0.5) / n_ramp, eps_start, eps_target, tc_start, tc_target, bm_start, bm_target)
+                _, _, Jk, _ = exchange_from_eps_tc(ek, tk)
+                phi_1 += float(np.hypot(float(Jk) / H_UEV_GHZ * 1e3, f_dbz)) * dt_r * 1e-3
+            t_hold_ns = max(0.05, (0.5 - (2.0 if ramp_out else 1.0) * phi_1) / max(f_eff_tgt, 1.0) * 1e3)
+        else:
+            t_hold_ns = max(float(t_hold_ns), 0.05)
+
+        rho = rho0
+        ps11, ps02, pt0, ptm, ptp = [], [], [], [], []
+        rx, ry, rz = [], [], []
+        eps_a, bm_a = [], []
+
+        def _push(r_seg, ek, bk, skip_first=False):
+            st = 1 if skip_first else 0
+            ps11.extend(r_seg["ps11"][st:])
+            ps02.extend(r_seg["ps02"][st:])
+            pt0.extend(r_seg["pt0"][st:])
+            ptm.extend(r_seg["ptm"][st:])
+            ptp.extend(r_seg["ptp"][st:])
+            rx.extend(r_seg["rx"][st:])
+            ry.extend(r_seg["ry"][st:])
+            rz.extend(r_seg["rz"][st:])
+            n_add = len(r_seg["ps11"]) - st
+            eps_a.extend([ek] * n_add)
+            bm_a.extend([bk] * n_add)
+
+        for k in range(n_ramp):
+            ek, tk, bk = _interp_pt((k + 0.5) / n_ramp, eps_start, eps_target, tc_start, tc_target, bm_start, bm_target)
+            r_seg = self._evolve_st(rho, dt_r, 2, ek, phys, p, include_dbz=True, tc_override=tk)
+            _push(r_seg, ek, bk, skip_first=(k > 0))
+            rho = r_seg["rho_end"]
+
+        r_hold = self._evolve_st(rho, t_hold_ns, n_hold, eps_target, phys, p, include_dbz=True, tc_override=tc_target)
+        _push(r_hold, float(eps_target), float(bm_target), skip_first=True)
+        rho = r_hold["rho_end"]
+
+        if ramp_out:
+            for k in range(n_ramp):
+                ek, tk, bk = _interp_pt((k + 0.5) / n_ramp, eps_target, eps_start, tc_target, tc_start, bm_target, bm_start)
+                r_seg = self._evolve_st(rho, dt_r, 2, ek, phys, p, include_dbz=True, tc_override=tk)
+                _push(r_seg, ek, bk, skip_first=True)
+                rho = r_seg["rho_end"]
+
+        return {
+            "rho_end": rho,
+            "ps11": np.asarray(ps11, dtype=np.float64),
+            "ps02": np.asarray(ps02, dtype=np.float64),
+            "pt0": np.asarray(pt0, dtype=np.float64),
+            "ptm": np.asarray(ptm, dtype=np.float64),
+            "ptp": np.asarray(ptp, dtype=np.float64),
+            "rx": np.asarray(rx, dtype=np.float64),
+            "ry": np.asarray(ry, dtype=np.float64),
+            "rz": np.asarray(rz, dtype=np.float64),
+            "eps_a": np.asarray(eps_a, dtype=np.float64),
+            "bm_a": np.asarray(bm_a, dtype=np.float64),
+            "t_hold_ns": t_hold_ns,
+            "t_total_ns": t_hold_ns + (2.0 if ramp_out else 1.0) * t_ramp,
+            "hold_ps02": np.asarray(r_hold["ps02"], dtype=np.float64),
+        }
+
     def _mc_psb_shot(self, probs_in, phys, p, t_ro_us=25.0, dt_us=0.25, noise_std=0.032):
         """
         Real Gillespie single-shot Pauli Spin Blockade (PSB) readout trajectory!
@@ -930,52 +1021,56 @@ class SingletTripletEngine:
                 )
 
             elif kind == "z_gate":
-                # Physical Exchange Z(π) gate: pulse ε = -25 µeV, BM +0.10 V where J ≈ 319 MHz >> f_ΔBz!
-                eps_prev = float(p["eps_uEV"])
+                # Physical Exchange Z(π) gate with C² adiabatic edge ramps into ε = -25 µeV, BM +0.10 V:
+                # ramps smoothly from (1,1) so |S⟩ tracks the dressed ground state instead of ringing into |S*⟩.
+                eps_ctrl = float(p["eps_ctrl_uEV"])
                 eps_z = -25.0
                 tc_z = phys["t_c_park_uEV"]
                 _, _, J_z_uEV, _ = exchange_from_eps_tc(eps_z, tc_z)
                 f_jz = float(J_z_uEV) / H_UEV_GHZ * 1e3
-                f_eff_z = float(np.hypot(f_jz, phys["f_dbz_MHz"]))
-                t_z_ns = 500.0 / max(f_eff_z, 1.0)
                 self.params["eps_uEV"] = float(phys["eps_park_uEV"])
                 p = dict(self.params)
                 phys = self.extract_physics(p)
-                r = self._evolve_st(self.rho, t_z_ns, 36, eps_z, phys, p, include_dbz=True, tc_override=tc_z)
+                r = self._evolve_adiabatic_st(
+                    self.rho, eps_ctrl, phys["t_c_xgate_uEV"], -0.16,
+                    eps_z, tc_z, +0.10,
+                    t_ramp_ns=0.65, t_hold_ns=0.0, phys=phys, p=p,
+                    n_ramp=16, n_hold=20, ramp_out=True, calibrate_pi=True,
+                )
                 self.rho = r["rho_end"]
-                self.stage_label = f"Z(π) ({t_z_ns:.2f} ns, J={f_jz:.0f} MHz)"
+                self.stage_label = f"Z(π) ({r['t_total_ns']:.2f} ns, J={f_jz:.0f} MHz)"
                 self._append_hist(r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"])
-                N = 34
-                s = np.linspace(0.0, 1.0, N)
-                env = np.sin(np.pi * s)
-                eps_tr = eps_prev + (eps_z - eps_prev) * env
+                N = len(r["ps11"])
                 anim = self._pack_st_frames(
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
-                    eps_tr, 0.10 * env,
-                    f"EXCHANGE Z(π) GATE ({t_z_ns:.2f} ns @ ε={eps_z:.0f} µeV, J={f_jz:.0f} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!",
+                    r["eps_a"], r["bm_a"],
+                    f"EXCHANGE Z(π) GATE (adiabatic {r['t_hold_ns']:.2f} ns hold + 0.65 ns C² ramps @ ε={eps_z:.0f} µeV, J={f_jz:.0f} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!",
                     "j_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
             elif kind == "j_pulse":
-                # Exchange J(ε) Z-rotation: pulse ε closer to 0 so J(ε) splits |S⟩ from |T0⟩!
-                eps_prev = float(p["eps_uEV"])
+                # Exchange J(ε) Z-rotation with C² adiabatic edge ramps into ε_j so S(1,1)↔S(0,2) stays smooth.
+                eps_ctrl = float(p["eps_ctrl_uEV"])
                 eps_j = float(p["eps_j_uEV"])
                 t_ns = max(float(p["t_j_ns"]), 2.0)
+                t_ramp = min(0.65, max(0.30, 0.25 * t_ns))
                 self.params["eps_uEV"] = eps_j
                 p = dict(self.params)
                 phys = self.extract_physics(p)
-                r = self._evolve_st(self.rho, t_ns, 36, eps_j, phys, p, include_dbz=True)
+                r = self._evolve_adiabatic_st(
+                    self.rho, eps_ctrl, phys["t_c_xgate_uEV"], -0.16,
+                    eps_j, phys["t_c_uEV"], 0.0,
+                    t_ramp_ns=t_ramp, t_hold_ns=t_ns, phys=phys, p=p,
+                    n_ramp=14, n_hold=22, ramp_out=True, calibrate_pi=False,
+                )
                 self.rho = r["rho_end"]
                 self.stage_label = f"J(ε) PULSE ({t_ns:.0f} ns, J={phys['J_MHz']:.1f} MHz)"
                 self._append_hist(r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"])
-                N = 34
-                s = np.linspace(0.0, 1.0, N)
-                env = np.sin(np.pi * s)
-                eps_tr = eps_prev + (eps_j - eps_prev) * env
+                N = len(r["ps11"])
                 anim = self._pack_st_frames(
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
-                    eps_tr, 0.16 * env,
-                    f"EXCHANGE J(ε) Z-ROT ({t_ns:.0f} ns @ ε={eps_j:.0f} µeV): J={phys['J_MHz']:.1f} MHz rotates phase on S–T0 equator!",
+                    r["eps_a"], r["bm_a"],
+                    f"EXCHANGE J(ε) Z-ROT (adiabatic {t_ns:.0f} ns hold + {t_ramp:.2f} ns C² ramps @ ε={eps_j:.0f} µeV): J={phys['J_MHz']:.1f} MHz rotates phase on S–T0 equator!",
                     "j_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 

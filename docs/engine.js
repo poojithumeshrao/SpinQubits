@@ -1582,6 +1582,74 @@
       };
     }
 
+    _evolveAdiabaticST(rhoR, rhoI, epsStart, tcStart, bmStart, epsTarget, tcTarget, bmTarget, tRampNs, tHoldNs, phys, p, nRamp = 16, nHold = 20, rampOut = true, calibratePi = false) {
+      const fDbz = phys.f_dbz_MHz;
+      const [, , jTgt] = this._exch(epsTarget, tcTarget);
+      const fEffTgt = Math.hypot((jTgt / H_UEV_GHZ) * 1e3, fDbz);
+      const tRamp = Math.max(tRampNs, 0.05);
+      const dtR = tRamp / Math.max(nRamp, 1);
+
+      const interpPt = (u, e0, e1, t0, t1, b0, b1) => {
+        const s = u * u * u * (10.0 + u * (-15.0 + 6.0 * u));
+        const ek = (e0 < -1.0 && e1 < -1.0)
+          ? -Math.abs(e0) * Math.pow(Math.abs(e1) / Math.abs(e0), s)
+          : e0 + (e1 - e0) * s;
+        const t0s = Math.max(t0, 1e-6);
+        const tk = t0s * Math.pow(Math.max(t1, 1e-6) / t0s, s);
+        const bk = b0 + (b1 - b0) * s;
+        return [ek, tk, bk];
+      };
+
+      let phi1 = 0.0;
+      let tHold = Math.max(tHoldNs, 0.05);
+      if (calibratePi) {
+        for (let k = 0; k < nRamp; k++) {
+          const [ek, tk] = interpPt((k + 0.5) / nRamp, epsStart, epsTarget, tcStart, tcTarget, bmStart, bmTarget);
+          const [, , jk] = this._exch(ek, tk);
+          phi1 += Math.hypot((jk / H_UEV_GHZ) * 1e3, fDbz) * dtR * 1e-3;
+        }
+        tHold = Math.max(0.05, ((0.5 - (rampOut ? 2.0 : 1.0) * phi1) / Math.max(fEffTgt, 1.0)) * 1e3);
+      }
+
+      let curR = rhoR, curI = rhoI;
+      const ps11 = [], ps02 = [], pt0 = [], ptm = [], ptp = [], epsA = [], bmA = [];
+      const pushSeg = (seg, ek, bk, skipFirst) => {
+        const st = skipFirst ? 1 : 0;
+        for (let i = st; i < seg.ps11.length; i++) {
+          ps11.push(seg.ps11[i]); ps02.push(seg.ps02[i]);
+          pt0.push(seg.pt0[i]); ptm.push(seg.ptm[i]); ptp.push(seg.ptp[i]);
+          epsA.push(ek); bmA.push(bk);
+        }
+      };
+
+      for (let k = 0; k < nRamp; k++) {
+        const [ek, tk, bk] = interpPt((k + 0.5) / nRamp, epsStart, epsTarget, tcStart, tcTarget, bmStart, bmTarget);
+        const seg = this._evolveST(curR, curI, dtR, 2, ek, phys, p, true, tk);
+        pushSeg(seg, ek, bk, k > 0);
+        curR = seg.rhoR; curI = seg.rhoI;
+      }
+
+      const hold = this._evolveST(curR, curI, tHold, nHold, epsTarget, phys, p, true, tcTarget);
+      pushSeg(hold, epsTarget, bmTarget, true);
+      curR = hold.rhoR; curI = hold.rhoI;
+
+      if (rampOut) {
+        for (let k = 0; k < nRamp; k++) {
+          const [ek, tk, bk] = interpPt((k + 0.5) / nRamp, epsTarget, epsStart, tcTarget, tcStart, bmTarget, bmStart);
+          const seg = this._evolveST(curR, curI, dtR, 2, ek, phys, p, true, tk);
+          pushSeg(seg, ek, bk, true);
+          curR = seg.rhoR; curI = seg.rhoI;
+        }
+      }
+
+      return {
+        rhoR: curR, rhoI: curI,
+        ps11, ps02, pt0, ptm, ptp, epsA, bmA,
+        tHoldNs: tHold, tTotalNs: tHold + (rampOut ? 2.0 : 1.0) * tRamp,
+        holdPs02: hold.ps02,
+      };
+    }
+
     _mcPsbShot(probsIn, phys, p, tRoUs = 25.0, dtUs = 0.25) {
       const n = Math.floor(tRoUs / dtUs);
       const tAxis = new Array(n);
@@ -1895,27 +1963,26 @@
         anim = this._packFrames(N, pad(r.ps11), pad(r.ps02), pad(r.pt0), pad(r.ptm), pad(r.ptp), epsBox, bmBox,
           `${gateLbl} (${tNs.toFixed(1)} ns ≈ ${rotDeg.toFixed(0)}°): J≈${phys.J_ctrl_MHz.toFixed(2)} MHz during rot → parked at J=${phys.J_park_MHz.toFixed(0)} MHz! P(T0)=${r.pt0[35].toFixed(2)}`, "dbz_pulse");
       } else if (kind === "z_gate") {
-        const epsPrev = p.eps_uEV, epsZ = -25.0, tcZ = phys.t_c_park_uEV;
+        const epsCtrl = p.eps_ctrl_uEV, epsZ = -25.0, tcZ = phys.t_c_park_uEV;
         const [, , jZ] = this._exch(epsZ, tcZ);
         const fJz = (jZ / H_UEV_GHZ) * 1e3;
-        const tZ = 500.0 / Math.max(Math.hypot(fJz, phys.f_dbz_MHz), 1.0);
         this.params.eps_uEV = phys.eps_park_uEV; p = { ...this.params }; phys = this.extractPhysics(p);
-        const r = this._evolveST(this.rhoR, this.rhoI, tZ, 36, epsZ, phys, p, true, tcZ);
+        const r = this._evolveAdiabaticST(this.rhoR, this.rhoI, epsCtrl, phys.t_c_xgate_uEV, -0.16, epsZ, tcZ, 0.10, 0.65, 0.0, phys, p, 16, 20, true, true);
         this.rhoR = r.rhoR; this.rhoI = r.rhoI;
-        this.stageLabel = `Z(π) (${tZ.toFixed(2)} ns, J=${fJz.toFixed(0)} MHz)`;
+        this.stageLabel = `Z(π) (${r.tTotalNs.toFixed(2)} ns, J=${fJz.toFixed(0)} MHz)`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
-        const s = linspace(0, 1, 34), env = s.map(t => Math.sin(Math.PI * t));
-        anim = this._packFrames(34, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, env.map(e => epsPrev + (epsZ - epsPrev) * e), env.map(e => 0.10 * e),
-          `EXCHANGE Z(π) GATE (${tZ.toFixed(2)} ns @ ε=${epsZ.toFixed(0)} µeV, J=${fJz.toFixed(0)} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!`, "j_pulse");
+        anim = this._packFrames(r.ps11.length, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, r.epsA, r.bmA,
+          `EXCHANGE Z(π) GATE (adiabatic ${r.tHoldNs.toFixed(2)} ns hold + 0.65 ns C² ramps @ ε=${epsZ.toFixed(0)} µeV, J=${fJz.toFixed(0)} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!`, "j_pulse");
       } else if (kind === "j_pulse") {
-        const epsPrev = p.eps_uEV, epsJ = p.eps_j_uEV, tNs = Math.max(p.t_j_ns, 2);
+        const epsCtrl = p.eps_ctrl_uEV, epsJ = p.eps_j_uEV, tNs = Math.max(p.t_j_ns, 2);
+        const tRamp = Math.min(0.65, Math.max(0.30, 0.25 * tNs));
         this.params.eps_uEV = epsJ; p = { ...this.params }; phys = this.extractPhysics(p);
-        const r = this._evolveST(this.rhoR, this.rhoI, tNs, 36, epsJ, phys, p, true);
+        const r = this._evolveAdiabaticST(this.rhoR, this.rhoI, epsCtrl, phys.t_c_xgate_uEV, -0.16, epsJ, phys.t_c_uEV, 0.0, tRamp, tNs, phys, p, 14, 22, true, false);
         this.rhoR = r.rhoR; this.rhoI = r.rhoI;
         this.stageLabel = `J(ε) PULSE (${tNs.toFixed(0)} ns, J=${phys.J_MHz.toFixed(1)} MHz)`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
-        const s = linspace(0, 1, 34), env = s.map(t => Math.sin(Math.PI * t));
-        anim = this._packFrames(34, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, env.map(e => epsPrev + (epsJ - epsPrev) * e), env.map(e => 0.16 * e), `EXCHANGE J(ε) Z-ROT (${tNs.toFixed(0)} ns): J=${phys.J_MHz.toFixed(1)} MHz!`, "j_pulse");
+        anim = this._packFrames(r.ps11.length, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, r.epsA, r.bmA,
+          `EXCHANGE J(ε) Z-ROT (adiabatic ${tNs.toFixed(0)} ns hold + ${tRamp.toFixed(2)} ns C² ramps @ ε=${epsJ.toFixed(0)} µeV): J=${phys.J_MHz.toFixed(1)} MHz!`, "j_pulse");
       } else if (kind === "st_minus") {
         const epsPrev = p.eps_uEV, epsStm = clamp(phys.eps_stm_uEV, -300, 350);
         this.params.eps_uEV = epsStm; p = { ...this.params }; phys = this.extractPhysics(p);
