@@ -919,22 +919,24 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   const xs = meta.x_disp, ys = meta.y_disp;
   const fluxDn = waveOpts && waveOpts.fluxDn ? waveOpts.fluxDn : 0.0;
   const fluxUp = waveOpts && waveOpts.fluxUp ? waveOpts.fluxUp : 0.0;
-  const jGlow = waveOpts && waveOpts.jGlow ? waveOpts.jGlow : 0.0;
+  const bridge12XY = waveOpts && waveOpts.bridge12XY ? waveOpts.bridge12XY : null;
+  const cohDn = waveOpts && waveOpts.cohDn ? waveOpts.cohDn : 0.0;
+  const cohUp = waveOpts && waveOpts.cohUp ? waveOpts.cohUp : 0.0;
 
   const zDn = [], zUp = [];
   for (let j = 0; j < ys.length; j++) {
-    const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
     const rowDn = [], rowUp = [];
     for (let i = 0; i < xs.length; i++) {
-      // Pure solved probability density: exact 2D Schrödinger |ψ₁(x,y)|² + |ψ₂(x,y)|²
-      // plus real WKB evanescent tunneling density across B_RES ONLY when |Δp0| > 0!
-      let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0) + fluxDn * bridgeXY[j][i];
-      let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0) + fluxUp * bridgeXY[j][i];
-      if (jGlow > 0.01) {
-        const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
-        valDn += 0.55 * jGlow * gy * ex;
-        valUp += 0.55 * jGlow * gy * ex;
-      }
+      // Pure solved probability density ONLY (zero hardcoded Gaussians!):
+      //   - Exact 2D Schrödinger |ψ₁(x,y)|² and |ψ₂(x,y)|² weighted by solver probabilities
+      //   - Exact WKB reservoir bridge across B_RES weighted by total dot-reservoir flux ΔN_tot
+      //   - Exact WKB inter-dot bridge across BM weighted by solver coherence 2·Re(ρ₁₂) / singlet hybridization
+      let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0)
+                + fluxDn * bridgeXY[j][i]
+                + (bridge12XY ? cohDn * bridge12XY[j][i] : 0.0);
+      let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0)
+                + fluxUp * bridgeXY[j][i]
+                + (bridge12XY ? cohUp * bridge12XY[j][i] : 0.0);
       rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
       rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
     }
@@ -1502,43 +1504,35 @@ function playRealTimePulse(st, anim) {
     const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
     const dvP2 = anim.dv_p2 ? anim.dv_p2[k] : 0.0;
     const dvBm = anim.dv_bm ? anim.dv_bm[k] : 0.0;
-    const frac = k / Math.max(N - 1, 1);
-    const xDot1 = meta.dot1_x;
-    const xDot2 = meta.dot2_x;
-    const xRes = -260.0;
     const psiDot2 = st.scene_3d.psi_dot2;
+    const bridge12XY = st.scene_3d.bridge_12_xy || null;
 
-    // ZERO hardcoded moving blobs! Tunneling WKB bridge lights up strictly from real Δp0 flux,
-    // and shuttling / exchange interpolate real |ψ₁(x,y)|² and |ψ₂(x,y)|² eigenstates!
-    // RC persistence tail (0.78/frame) keeps real discrete Gillespie jumps visible instead of 1-frame flickers.
-    const prevP0 = k > 0 ? anim.p0[k - 1] : anim.p0[0];
-    const dp0 = anim.p0[k] - prevP0;
-    const prevPup = k > 0 ? anim.pup[k - 1] : anim.pup[0];
-    const prevPdn = k > 0 ? anim.pdn[k - 1] : anim.pdn[0];
-    const dPup = anim.pup[k] - prevPup;
-    const dPdn = anim.pdn[k] - prevPdn;
-    const rawDn = Math.min(0.95, Math.abs(dp0 < 0 ? dPdn : (dp0 > 0 && dPdn < 0 ? dPdn : 0)) * 5.0);
-    const rawUp = Math.min(0.95, Math.abs(dp0 > 0 ? dPup : (dp0 < 0 && dPup > 0 ? dPup : 0)) * 5.0);
-    fluxDnMem = Math.max(rawDn, fluxDnMem * 0.78);
-    fluxUpMem = Math.max(rawUp, fluxUpMem * 0.78);
+    // Pure simulation-driven probabilities & coherences (ZERO hardcoded ramps or blobs!):
+    const p1dnF = anim.p1_dn ? anim.p1_dn[k] : anim.pdn[k];
+    const p1upF = anim.p1_up ? anim.p1_up[k] : anim.pup[k];
+    const p2dnF = anim.p2_dn ? anim.p2_dn[k] : 0.0;
+    const p2upF = anim.p2_up ? anim.p2_up[k] : 0.0;
+    const cohDnF = anim.coh_dn ? anim.coh_dn[k] : 0.0;
+    const cohUpF = anim.coh_up ? anim.coh_up[k] : 0.0;
+
+    // Reservoir WKB bridge lights up STRICTLY from total dot-reservoir electron flux ΔN_tot
+    // (NOT from inter-dot shuttling where N_tot is conserved!)
+    const prevP1dn = k > 0 ? (anim.p1_dn ? anim.p1_dn[k - 1] : anim.pdn[k - 1]) : p1dnF;
+    const prevP1up = k > 0 ? (anim.p1_up ? anim.p1_up[k - 1] : anim.pup[k - 1]) : p1upF;
+    const prevP2dn = k > 0 ? (anim.p2_dn ? anim.p2_dn[k - 1] : 0.0) : p2dnF;
+    const prevP2up = k > 0 ? (anim.p2_up ? anim.p2_up[k - 1] : 0.0) : p2upF;
+    const dnTot = (p1dnF + p1upF + p2dnF + p2upF) - (prevP1dn + prevP1up + prevP2dn + prevP2up);
+    const dP1dn = p1dnF - prevP1dn;
+    const dP1up = p1upF - prevP1up;
+    const rawDn = Math.abs(dnTot) > 0.005 ? Math.min(0.95, Math.abs(dP1dn) * 5.0) : 0.0;
+    const rawUp = Math.abs(dnTot) > 0.005 ? Math.min(0.95, Math.abs(dP1up) * 5.0) : 0.0;
+    // Brief RC fade only for single-step discrete Gillespie jumps (no artificial glow during shuttling/CZ)
+    fluxDnMem = Math.abs(dnTot) > 0.005 || anim.kind === "readout" || anim.kind === "full" ? Math.max(rawDn, fluxDnMem * 0.65) : 0.0;
+    fluxUpMem = Math.abs(dnTot) > 0.005 || anim.kind === "readout" || anim.kind === "full" ? Math.max(rawUp, fluxUpMem * 0.65) : 0.0;
     const fluxDn = fluxDnMem > 0.03 ? fluxDnMem : 0.0;
     const fluxUp = fluxUpMem > 0.03 ? fluxUpMem : 0.0;
-    let p1dnF = anim.p1_dn ? anim.p1_dn[k] : anim.pdn[k];
-    let p1upF = anim.p1_up ? anim.p1_up[k] : anim.pup[k];
-    let p2dnF = anim.p2_dn ? anim.p2_dn[k] : 0.0;
-    let p2upF = anim.p2_up ? anim.p2_up[k] : 0.0;
-    if (!anim.p1_dn && anim.kind === "shuttle_12") {
-      p1dnF = (1 - frac) * anim.pdn[k]; p1upF = (1 - frac) * anim.pup[k];
-      p2dnF = frac * anim.pdn[k];       p2upF = frac * anim.pup[k];
-    } else if (!anim.p1_dn && anim.kind === "shuttle_21") {
-      p1dnF = frac * anim.pdn[k];       p1upF = frac * anim.pup[k];
-      p2dnF = (1 - frac) * anim.pdn[k]; p2upF = (1 - frac) * anim.pup[k];
-    }
-    let waveOpts = {
-      psiDot2, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, fluxDn, fluxUp,
-      jGlow: (anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "psb_readout") && Math.abs(dvBm) > 0.04
-        ? Math.min(1.0, Math.abs(dvBm) / 0.22) : 0.0,
-    };
+
+    const waveOpts = { psiDot2, bridge12XY, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, fluxDn, fluxUp, cohDn: cohDnF, cohUp: cohUpF };
 
     const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], p1dnF, p1upF, waveOpts);
 

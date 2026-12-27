@@ -876,22 +876,15 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   const xs = meta.x_disp, ys = meta.y_disp;
   const fluxDn = waveOpts && waveOpts.fluxDn ? waveOpts.fluxDn : 0.0;
   const fluxUp = waveOpts && waveOpts.fluxUp ? waveOpts.fluxUp : 0.0;
-  const jGlow = waveOpts && waveOpts.jGlow ? waveOpts.jGlow : 0.0;
 
   const zDn = [], zUp = [];
   for (let j = 0; j < ys.length; j++) {
-    const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
     const rowDn = [], rowUp = [];
     for (let i = 0; i < xs.length; i++) {
       // Pure solved probability density: exact 2D Schrödinger |ψ₁(x,y)|² (+ |ψ₂(x,y)|² on 2Q)
       // plus real WKB evanescent tunneling density across B_RES ONLY when |Δp0| > 0!
-      let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0) + fluxDn * bridgeXY[j][i];
-      let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0) + fluxUp * bridgeXY[j][i];
-      if (jGlow > 0.01) {
-        const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
-        valDn += 0.55 * jGlow * gy * ex;
-        valUp += 0.55 * jGlow * gy * ex;
-      }
+      const valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0) + fluxDn * bridgeXY[j][i];
+      const valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0) + fluxUp * bridgeXY[j][i];
       rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
       rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
     }
@@ -1435,7 +1428,7 @@ function playRealTimePulse(st, anim) {
       psiDot2,
       p2dn: anim.p2_dn ? anim.p2_dn[k] : 0.0,
       p2up: anim.p2_up ? anim.p2_up[k] : 0.0,
-      dvP2, dvBm, fluxDn, fluxUp, jGlow: 0.0,
+      dvP2, dvBm, fluxDn, fluxUp,
     };
 
     const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], anim.pdn[k], anim.pup[k], waveOpts);

@@ -786,7 +786,7 @@ function readParams() {
   return p;
 }
 
-function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow=0.0, opts=null) {
+function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, opts=null) {
   const z2 = meta.z_2deg;
   const dvBres = opts && opts.dvBres ? opts.dvBres : 0.0;
   const bridgeXY = opts && opts.bridgeXY ? opts.bridgeXY : null;
@@ -810,17 +810,12 @@ function buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11,
   const d1T = pT, d2T = pT;
   const zS = [], zT = [];
   for (let j = 0; j < ys.length; j++) {
-    const gy = Math.exp(-0.5 * (ys[j] / 22.0) ** 2);
     const rowS = [], rowT = [];
     for (let i = 0; i < xs.length; i++) {
       let valS = d1S * psiDot1[j][i] + d2S * psiDot2[j][i];
       let valT = d1T * psiDot1[j][i] + d2T * psiDot2[j][i];
       if (bridgeXY && bridgeAmt > 0.02) {
         valS += bridgeAmt * bridgeXY[j][i];
-      }
-      if (jGlow > 0.01) {
-        const ex = Math.exp(-0.5 * ((xs[i] + 111.0) / 28.0) ** 2);
-        valS += 0.45 * jGlow * gy * ex;
       }
       rowS.push(valS > 0.04 ? (zU[j][i] + 1.2 + Math.min(valS, 2.0) * 20.0) : null);
       rowT.push(valT > 0.04 ? (zU[j][i] + 1.8 + Math.min(valT, 1.4) * 20.0) : null);
@@ -861,7 +856,7 @@ function initPlots(m) {
   const st = m.state;
   currentBase = st;
   const sp = st.state_probs;
-  const f0 = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.d1_s || 0, 0, sp.pt, 0, { d1S: sp.d1_s || 0, d2S: sp.d2_s || 0 });
+  const f0 = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.d1_s || 0, 0, sp.pt, { d1S: sp.d1_s || 0, d2S: sp.d2_s || 0 });
   currentIset = st.physics.i_set_now;
   const ec0 = setElectronCoords(0.0, currentIset);
 
@@ -1115,7 +1110,7 @@ function renderState(st) {
   }, [idxBz, idxBx]);
 
   if (!st.anim) {
-    const f = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.ps11, sp.ps02, sp.pt, 0, { d1S: sp.d1_s, d2S: sp.d2_s });
+    const f = buildFrameSurfaces(st.scene_3d.U_xy, st.params.E_F_3d, st.scene_3d.psi_dot1, st.scene_3d.psi_dot2, 0, 0, 0, sp.ps11, sp.ps02, sp.pt, { d1S: sp.d1_s, d2S: sp.d2_s });
     updateSetReadout(ph.i_set_now);
     updateInstrumentReadouts(currentIset, st.params.eps_uEV, 0.0);
     Plotly.restyle("plot3d", {
@@ -1207,8 +1202,7 @@ function playRealTimePulse(st, anim) {
     const pS11 = anim.ps11[k], pS02 = anim.ps02[k], pT = anim.pt[k];
     const d1S = anim.d1_s ? anim.d1_s[k] : pS11;
     const d2S = anim.d2_s ? anim.d2_s[k] : (pS11 + 1.85 * pS02);
-    const jGlow = (anim.kind === "j_pulse" || anim.kind === "sep_s") ? Math.min(1.0, Math.abs(dvBm) / 0.14) : 0.0;
-    const f = buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, jGlow, { dvBres, bridgeXY, bridgeAmt, d1S, d2S });
+    const f = buildFrameSurfaces(baseU, ef, psiDot1, psiDot2, dvP1, dvP2, dvBm, pS11, pS02, pT, { dvBres, bridgeXY, bridgeAmt, d1S, d2S });
 
     let liveIset;
     if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
