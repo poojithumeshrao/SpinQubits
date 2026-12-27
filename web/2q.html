@@ -356,46 +356,27 @@
 
   <main>
     <div class="left-col">
-    <aside class="seq-rail" aria-label="2Q Experiment Sequence">
-      <div class="seq-head"><span>1Q Sequence</span><span style="color:#64748b;font-size:8px;letter-spacing:0.6px">ORDER</span></div>
+    <aside class="seq-rail" aria-label="Double-Dot Experiment Sequence">
+      <div class="seq-head"><span>Double-Dot Sequence</span><span style="color:#64748b;font-size:8px;letter-spacing:0.6px">SHARED</span></div>
       <div class="seq-list">
         <div class="seq-step" data-step="0" data-tone="amber">
           <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#3f2708;border-color:#d97706;color:#fef3c7">Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split E↓ and E↑ (Zeeman)</span></button>
         </div>
         <div class="seq-step" data-step="1" data-tone="cyan">
-          <button class="load" onclick="sendPulse('load_sel')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe">Load Pulse (|↓⟩)<span class="s-hint">Fill dot from reservoir</span></button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:4px">
+            <button class="load" id="btnLoad10" onclick="sendPulse('load_sel')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Load Dot 1 from reservoir into (1,0), or into (1,1) keeping Q2">Load (1,0)<span class="s-hint">Fill Dot 1 from reservoir</span></button>
+            <button class="load" id="btnLoad11" onclick="sendPulse('load_11')" style="background:#0a3245;border-color:#0ea5e9;color:#e0f2fe" title="Context-aware: from (1,0) keeps Q1, shuttles D1→D2, and loads D1">Load (1,0) → (1,1)<span class="s-hint">Keep Q1, shuttle D1→D2, load D1</span></button>
+          </div>
         </div>
         <div class="seq-step" data-step="2" data-tone="purple">
           <div style="width:100%;display:flex;flex-direction:column;gap:4px">
-            <button class="edsr" onclick="sendPulse('edsr')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe">EDSR Pulse<span class="s-hint">Drive spin |↓⟩ to |↑⟩</span></button>
             <div class="seq-row">
-              <button class="edsr" onclick="sendPulse('edsr_rx2')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Exact half-π X-rotation on Q1">Rx(π/2)</button>
-              <button class="edsr" onclick="sendPulse('z_gate')" style="background:#172b52;border-color:#3b82f6;color:#dbeafe" title="Virtual-Z π phase flip on Q1">Z(π)</button>
-            </div>
-          </div>
-        </div>
-        <div class="seq-step" data-step="3" data-tone="green">
-          <button class="ro" onclick="sendPulse('readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1">Readout (Elzerman)<span class="s-hint">Detect |↑⟩ blip via SET</span></button>
-        </div>
-        <div class="seq-step" data-step="4" data-tone="slate">
-          <button class="unload" onclick="sendPulse('unload')">Unload to Reservoir<span class="s-hint">Empty dot back to |0⟩</span></button>
-        </div>
-      </div>
-
-      <div class="seq-sub">2Q Gate Sequence</div>
-      <div class="seq-list">
-        <div class="seq-step" data-step="5" data-tone="cyan">
-          <button class="load" onclick="sendPulse('load_11')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Initialize both qubits (1,1) |↓↓⟩">Load (1,1) |↓↓⟩</button>
-        </div>
-        <div class="seq-step" data-step="6" data-tone="purple">
-          <div style="width:100%;display:flex;flex-direction:column;gap:4px">
-            <div class="seq-row">
-              <button class="edsr" onclick="sendPulse('edsr_q1')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe" title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
-              <button class="edsr" onclick="sendPulse('edsr_q2')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe" title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
+              <button class="edsr" onclick="sendPulse('edsr_q1')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe" title="Selective EDSR pulse on Q1 at f_L1 (shared solver)">Q1 EDSR</button>
+              <button class="edsr" onclick="sendPulse('edsr_q2')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe" title="Selective EDSR pulse on Q2 at f_L2 (shared solver)">Q2 EDSR</button>
             </div>
             <div class="seq-row">
-              <button class="edsr" onclick="sendPulse('edsr_q1_rx2')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Half-π X-rotation on Q1">Q1 Rx/2</button>
-              <button class="edsr" onclick="sendPulse('edsr_q2_rx2')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Half-π X-rotation on Q2">Q2 Rx/2</button>
+              <button class="edsr" onclick="sendPulse('edsr_q1_rx2')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Half-π X-rotation on Q1">Q1 Rx(π/2)</button>
+              <button class="edsr" onclick="sendPulse('edsr_q2_rx2')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Half-π X-rotation on Q2">Q2 Rx(π/2)</button>
             </div>
             <div class="seq-row">
               <button class="edsr" onclick="sendPulse('z_q1')" style="background:#172b52;border-color:#3b82f6;color:#dbeafe" title="Virtual-Z π gate on Q1">Q1 Z(π)</button>
@@ -403,25 +384,33 @@
             </div>
           </div>
         </div>
-        <div class="seq-step" data-step="7" data-tone="amber">
+        <div class="seq-step" data-step="3" data-tone="amber">
           <div class="seq-row">
             <button class="unload" onclick="sendPulse('cz_gate')" style="background:#3f2708;border-color:#d97706;color:#fef3c7" title="Native 18-state Fermi-Hubbard CZ gate by pulsing BM exchange">CZ (BM)</button>
-            <button class="ro" onclick="sendPulse('entangle_bell')" style="background:#361857;border-color:#a855f7;color:#f3e8ff" title="Create real entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2 (18-state solver)">Bell |Φ+⟩</button>
+            <button class="ro" onclick="sendPulse('entangle_bell')" style="background:#361857;border-color:#a855f7;color:#f3e8ff" title="Create entangled Bell state |Φ+⟩ = (|↓↓⟩ + |↑↑⟩)/√2 on shared solver">Bell |Φ+⟩</button>
           </div>
         </div>
-        <div class="seq-step" data-step="8" data-tone="teal">
-          <button class="ro" onclick="sendPulse('psb_readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1" title="Pauli Spin Blockade readout: S(1,1) to S(0,2), triplets blockaded">PSB Readout</button>
+        <div class="seq-step" data-step="4" data-tone="green">
+          <div style="width:100%;display:flex;flex-direction:column;gap:4px">
+            <button class="ro" onclick="sendPulse('readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1" title="Single-shot Elzerman readout on Q1 (preserves Q2 in (1,1))">Elzerman (Q1)<span class="s-hint">Single-shot |↑⟩ blip via SET</span></button>
+            <button class="ro" onclick="sendPulse('psb_readout')" style="background:#093330;border-color:#0d9488;color:#ccfbf1" title="Pauli Spin Blockade readout: S(1,1) to S(0,2), triplets blockaded">PSB Readout<span class="s-hint">Parity S(1,1) → S(0,2) via SET</span></button>
+          </div>
+        </div>
+        <div class="seq-step" data-step="5" data-tone="slate">
+          <div style="width:100%;display:flex;flex-direction:column;gap:4px">
+            <div class="seq-row">
+              <button class="load" onclick="sendPulse('shuttle_12')" style="background:#1e293b;border-color:#475569;color:#e2e8f0" title="Coherently shuttle electron from Dot 1 to Dot 2 across BM">D1 → D2</button>
+              <button class="load" onclick="sendPulse('shuttle_21')" style="background:#1e293b;border-color:#475569;color:#e2e8f0" title="Coherently shuttle electron from Dot 2 back to Dot 1 across BM">D2 → D1</button>
+            </div>
+            <button class="unload" id="btnUnloadD1" onclick="sendPulse('unload')">Unload D1 to Reservoir<span class="s-hint">Empty Dot 1 (keep Q2 if (1,1))</span></button>
+          </div>
         </div>
       </div>
 
-      <div class="seq-sub">Shuttle &amp; Shortcuts</div>
+      <div class="seq-sub">Shortcuts</div>
       <div class="seq-row">
-        <button class="load" onclick="sendPulse('shuttle_12')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Adiabatically shuttle electron from Dot 1 to Dot 2 across BM">D1 to D2</button>
-        <button class="load" onclick="sendPulse('shuttle_21')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Adiabatically shuttle electron from Dot 2 back to Dot 1 across BM">D2 to D1</button>
-      </div>
-      <div class="seq-row">
-        <button onclick="sendPulse('full')">Full Seq</button>
-        <button onclick="sendPulse('empty')">Reset</button>
+        <button onclick="sendPulse('full')" title="Load (1,0), Q1 EDSR, Elzerman readout on shared solver">Full Seq</button>
+        <button onclick="sendPulse('empty')" title="Reset both dots to empty (0,0)">Reset (0,0)</button>
       </div>
 
       <div class="seq-sub">Experiments</div>
@@ -489,7 +478,7 @@
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>5-Level Lindblad Pulse History</span></div>
+        <div class="card-head"><span>Shared Spin–Valley Pulse History</span></div>
         <div id="plotHist" class="plot"></div>
       </section>
       <section class="card">
@@ -1247,6 +1236,40 @@ function renderState(st) {
   }
   if (ledC) ledC.className = Math.abs(st.params.B0_T) >= 0.10 ? "led on-cyan" : "led";
 
+  const chg = (st.two_q && st.two_q.charge) ? st.two_q.charge : "00";
+  const btnL10 = document.getElementById("btnLoad10");
+  const btnL11 = document.getElementById("btnLoad11");
+  const btnU1 = document.getElementById("btnUnloadD1");
+  if (btnL10) {
+    if (chg === "00") {
+      btnL10.innerHTML = 'Load (1,0)<span class="s-hint">Fill Dot 1 from reservoir</span>';
+    } else if (chg === "01") {
+      btnL10.innerHTML = 'Load (0,1) → (1,1)<span class="s-hint">Fill Dot 1 (keep Q2)</span>';
+    } else {
+      btnL10.innerHTML = `Re-thermalize D1<span class="s-hint">Equilibrate D1 (${chg[0]},${chg[1]}) at μ₁=0</span>`;
+    }
+  }
+  if (btnL11) {
+    if (chg === "10") {
+      btnL11.innerHTML = 'Load (1,0) → (1,1)<span class="s-hint">Keep Q1, shuttle D1→D2, load D1</span>';
+      btnL11.style.opacity = "1";
+    } else if (chg === "01") {
+      btnL11.innerHTML = 'Load (0,1) → (1,1)<span class="s-hint">Keep Q2 in D2, load D1</span>';
+      btnL11.style.opacity = "1";
+    } else if (chg === "11") {
+      btnL11.innerHTML = '(1,1) Loaded<span class="s-hint">Both dots occupied</span>';
+      btnL11.style.opacity = "0.65";
+    } else {
+      btnL11.innerHTML = 'Load (0,0) → (1,1)<span class="s-hint">Load D1, shuttle D1→D2, load D1</span>';
+      btnL11.style.opacity = "1";
+    }
+  }
+  if (btnU1) {
+    btnU1.innerHTML = chg === "11"
+      ? 'Unload D1 → (0,1)<span class="s-hint">Empty Dot 1, keep Q2 intact</span>'
+      : 'Unload D1 to Reservoir<span class="s-hint">Empty Dot 1 back to (0,0)</span>';
+  }
+
   const sb = document.getElementById("stateBadge");
   sb.innerHTML = fmtSubs(st.stage);
   sb.className = sp.p0 > 0.7 ? "badge empty" : "badge";
@@ -1469,13 +1492,14 @@ function playRealTimePulse(st, anim) {
     fluxUpMem = Math.max(rawUp, fluxUpMem * 0.78);
     const fluxDn = fluxDnMem > 0.03 ? fluxDnMem : 0.0;
     const fluxUp = fluxUpMem > 0.03 ? fluxUpMem : 0.0;
-    let p1dnF = anim.pdn[k], p1upF = anim.pup[k];
+    let p1dnF = anim.p1_dn ? anim.p1_dn[k] : anim.pdn[k];
+    let p1upF = anim.p1_up ? anim.p1_up[k] : anim.pup[k];
     let p2dnF = anim.p2_dn ? anim.p2_dn[k] : 0.0;
     let p2upF = anim.p2_up ? anim.p2_up[k] : 0.0;
-    if (anim.kind === "shuttle_12") {
+    if (!anim.p1_dn && anim.kind === "shuttle_12") {
       p1dnF = (1 - frac) * anim.pdn[k]; p1upF = (1 - frac) * anim.pup[k];
       p2dnF = frac * anim.pdn[k];       p2upF = frac * anim.pup[k];
-    } else if (anim.kind === "shuttle_21") {
+    } else if (!anim.p1_dn && anim.kind === "shuttle_21") {
       p1dnF = frac * anim.pdn[k];       p1upF = frac * anim.pup[k];
       p2dnF = (1 - frac) * anim.pdn[k]; p2upF = (1 - frac) * anim.pup[k];
     }
@@ -1557,9 +1581,11 @@ function playRealTimePulse(st, anim) {
 
     if (blochQ1 && blochQ2) {
       if (anim.q1_rx && anim.q1_ry && anim.q1_rz) {
-        const isRot = anim.kind === "edsr_q1" || anim.kind === "edsr_q2" || anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "z_gate";
-        blochQ1.setState(anim.q1_rx[k], anim.q1_ry[k], anim.q1_rz[k], { clearTrail: isRot && k === 0, pushTrail: isRot });
-        blochQ2.setState(anim.q2_rx[k], anim.q2_ry[k], anim.q2_rz[k], { clearTrail: isRot && k === 0, pushTrail: isRot });
+        const isRot = anim.kind === "edsr_q1" || anim.kind === "edsr_q2" || anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "z_gate" || anim.kind === "shuttle_12" || anim.kind === "shuttle_21" || anim.kind === "load_11";
+        const q1Empty = anim.p1_dn ? ((anim.p1_dn[k] + anim.p1_up[k]) < 0.08) : (anim.p0[k] > 0.92);
+        const q2Empty = anim.p2_dn ? ((anim.p2_dn[k] + anim.p2_up[k]) < 0.08) : false;
+        blochQ1.setState(anim.q1_rx[k], anim.q1_ry[k], anim.q1_rz[k], { clearTrail: (isRot && k === 0) || q1Empty, pushTrail: isRot && !q1Empty, tag: q1Empty ? "empty" : "" });
+        blochQ2.setState(anim.q2_rx[k], anim.q2_ry[k], anim.q2_rz[k], { clearTrail: (isRot && k === 0) || q2Empty, pushTrail: isRot && !q2Empty, tag: q2Empty ? "empty" : "" });
       } else {
         const hasB = !!(anim.rx && anim.ry && anim.rz);
         const isRot = hasB && (anim.kind === "edsr" || anim.kind === "z_gate" || anim.kind === "full");
