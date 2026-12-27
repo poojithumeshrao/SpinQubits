@@ -170,29 +170,29 @@
     }
     .hero { grid-column: 2; grid-row: 1; position: relative; }
     .hero-telemetry {
-      position: absolute; right: 8px; bottom: 8px; width: 162px; z-index: 5;
-      background: rgba(7,13,25,0.82); border: 1px solid #1e293b; border-radius: 6px;
-      padding: 6px 8px; display: flex; flex-direction: column; gap: 3px;
+      flex-shrink: 0;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+      padding: 5px 10px;
+      background: #0a1120; border-top: 1px solid #1e293b;
       font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
-      pointer-events: none;
     }
     .hero-telemetry .ht-head {
       font-size: 8.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
-      color: #64748b; border-bottom: 1px solid #1e293b; padding-bottom: 2px; margin-bottom: 1px;
+      color: #64748b; padding-right: 8px; border-right: 1px solid #1e293b;
     }
-    .hero-telemetry .ht-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .hero-telemetry .ht-row { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .hero-telemetry .ht-row b { color: var(--text); font-weight: 700; }
-    .hero-telemetry .ht-sep { border-top: 1px dashed #1e293b; margin: 2px 0; }
+    .hero-telemetry .ht-sep { width: 1px; height: 12px; background: #1e293b; }
     .hdr-controls { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; justify-content: flex-end; }
     .hdr-controls .status-txt {
       font-size: 10.5px; color: var(--cyan); font-weight: 500;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 560px;
     }
     .hero-overlay {
-      position: absolute; bottom: 8px; left: 10px; pointer-events: none;
-      background: rgba(7,13,25,0.78); border: 1px solid var(--border); border-radius: 6px;
-      padding: 4px 9px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums;
-      display: flex; gap: 10px;
+      flex-shrink: 0;
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
+      background: #070d19; border-top: 1px solid var(--border);
+      padding: 3px 10px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums;
     }
     .hero-overlay b { color: var(--text); }
     .card-head {
@@ -1019,8 +1019,8 @@ function initPlots(m) {
     paper_bgcolor: "rgba(0,0,0,0)",
     uirevision: "keep",
     font: { color: "#cbd5e1", size: 9.5 },
-    margin: { l: 0, r: 8, t: 0, b: 0 },
-    legend: { x: 1.01, xanchor: "left", y: 0.99, yanchor: "top", bgcolor: "rgba(7,13,25,0.78)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.5 }, itemsizing: "constant", tracegroupgap: 2 },
+    margin: { l: 0, r: 0, t: 54, b: 0 },
+    legend: { orientation: "h", x: 0.5, xanchor: "center", y: 1.0, yanchor: "bottom", bgcolor: "rgba(7,13,25,0.88)", bordercolor: "#1e293b", borderwidth: 1, font: { size: 8.2 }, itemsizing: "constant", tracegroupgap: 6 },
     scene: {
       uirevision: "keep",
       xaxis: { title: "x (nm)", range: [-276, 138], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
