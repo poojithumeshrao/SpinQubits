@@ -75,6 +75,9 @@
     .status-bar.ok .sb-txt   { color: #d1fae5; }
     .status-bar.warn .sb-txt { color: #fef3c7; }
     .status-bar.err .sb-txt  { color: #ffe4e6; font-weight: 600; }
+    sub, sup { font-size: 0.76em; line-height: 0; }
+    sub { vertical-align: -0.22em; }
+    sup { vertical-align: 0.36em; }
     .stats { display: flex; gap: 10px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); }
     .stats b { color: var(--text); font-weight: 600; }
 
@@ -339,7 +342,7 @@
     <span class="sb-sep"></span>
     <div class="sb-msg">
       <span class="sb-level" id="sbLevel"><span class="sb-dot"></span><span id="sbLevelTxt">WARN</span></span>
-      <span class="sb-txt" id="animStatus">Step 0: B_z = 0 T (E↓ = E↑ degenerate). Ramp B_z ON to begin.</span>
+      <span class="sb-txt" id="animStatus">Step 0: B<sub>z</sub> = 0 T (E↓ = E↑ degenerate). Ramp B<sub>z</sub> ON to begin.</span>
     </div>
   </div>
 
@@ -419,7 +422,7 @@
       </div>
       <div class="hero-overlay">
         <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
-        <div>ΔV<sub>B_RES</sub>: <b id="ov_br">+0.000</b> V</div>
+        <div>ΔV<sub>B-RES</sub>: <b id="ov_br">+0.000</b> V</div>
         <div>EDSR RF: <b id="ov_rf" style="color:var(--purple)">OFF</b></div>
         <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">0.18</b> nA</div>
         <div>M<sub>Co</sub>: <b id="ov_M">+1.00</b></div>
@@ -433,7 +436,7 @@
         <div id="plotLvl" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>Live Pulse Waveform (P1 · B_RES · RF)</span></div>
+        <div class="card-head"><span>Live Pulse Waveform (P1 · B<sub>RES</sub> · RF)</span></div>
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
@@ -462,17 +465,17 @@
     <div class="bus-strip" title="Abstracted off-chip coax routing between the 3D single-dot pinout ports and the external instrument rack">
     <span class="bus-label">Signal Bus</span>
     <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1</span>
-    <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B_RES</span>
-    <span class="bus-pill" id="bus_B_RIGHT"><span class="dot" style="background:#ef4444"></span>CH3 → B_RIGHT</span>
+    <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH2 → B<sub>RES</sub></span>
+    <span class="bus-pill" id="bus_B_RIGHT"><span class="dot" style="background:#ef4444"></span>CH3 → B<sub>RIGHT</sub></span>
     <span class="bus-sep">│</span>
     <span class="bus-pill" id="bus_RF_LINE"><span class="dot" style="background:#d946ef"></span>VSG RF → Bias-T → P1</span>
     <span class="bus-sep">│</span>
-    <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC_RES</span>
+    <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC<sub>RES</sub></span>
     <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
-    <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P_SET</span>
-    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BL/BR_SET/SCR</span>
+    <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P<sub>SET</sub></span>
+    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BL/BR<sub>SET</sub>/SCR</span>
     <span class="bus-sep">│</span>
-    <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I_SET)</span>
+    <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I<sub>SET</sub>)</span>
   </div>
 
   <footer>
@@ -694,7 +697,7 @@ function buildSliders(params) {
     pill.textContent = s.ch;
     pill.style.borderColor = s.chCol;
     pill.style.color = s.chCol;
-    const lbl = document.createElement("label"); lbl.textContent = s.label;
+    const lbl = document.createElement("label"); lbl.innerHTML = fmtSubs(s.label);
     const inp = document.createElement("input");
     inp.type = "range"; inp.id = `sl_${s.id}`;
     inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = params[s.id];
@@ -1115,6 +1118,11 @@ function initPlots(m) {
   startSetCurrentLoop();
 }
 
+function fmtSubs(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
+}
 function setStatus(msg, tone) {
   const bar = document.getElementById("statusBar");
   const lvl = document.getElementById("sbLevelTxt");
@@ -1129,7 +1137,7 @@ function setStatus(msg, tone) {
     else t = "info";
   }
   const labels = { info: "INFO", ok: "READY", warn: "WARN", err: "ERROR" };
-  txt.textContent = s;
+  txt.innerHTML = fmtSubs(s);
   if (lvl) lvl.textContent = labels[t] || "INFO";
   if (bar) {
     bar.className = `status-bar ${t}`;
@@ -1140,7 +1148,7 @@ function setStatus(msg, tone) {
 function setAlertChip(msg, cls = "err") {
   const chip = document.getElementById("alertChip");
   if (!chip) return;
-  if (msg) { chip.textContent = msg; chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
+  if (msg) { chip.innerHTML = fmtSubs(msg); chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
   else { chip.style.display = "none"; }
 }
 function renderState(st) {
@@ -1195,14 +1203,14 @@ function renderState(st) {
   if (ledC) ledC.className = Math.abs(st.params.B0_T) >= 0.10 ? "led on-cyan" : "led";
 
   const sb = document.getElementById("stateBadge");
-  sb.textContent = st.stage;
+  sb.innerHTML = fmtSubs(st.stage);
   sb.className = sp.p0 > 0.7 ? "badge empty" : "badge";
   const eb = document.getElementById("elzBadge");
   if (ph.E_Z_uEV < 5.0) {
-    eb.textContent = "NO B_z · DEGENERATE (E↓=E↑)";
+    eb.innerHTML = fmtSubs("B_z OFF · Degenerate (E↓=E↑)");
     eb.className = "badge warn";
   } else {
-    eb.textContent = ph.elz_aligned ? "E↓ < E_F < E↑" : "E_F Misaligned";
+    eb.innerHTML = fmtSubs(ph.elz_aligned ? "E↓ < E_F < E↑" : "E_F Misaligned");
     eb.className = ph.elz_aligned ? "badge ok" : "badge warn";
   }
 
@@ -1513,7 +1521,7 @@ function playRealTimePulse(st, anim) {
         eb.className = "badge warn";
       } else {
         const aligned = (eDn < 0 && eUp > 0);
-        eb.textContent = aligned ? "E↓ < E_F < E↑" : (eUp < 0 ? "Both < E_F (LOAD/CTRL)" : "Both > E_F (EMPTY)");
+        eb.innerHTML = fmtSubs(aligned ? "E↓ < E_F < E↑" : (eUp < 0 ? "Both < E_F (LOAD/CTRL)" : "Both > E_F (EMPTY)"));
         eb.className = aligned ? "badge ok" : "badge warn";
       }
     }
@@ -1556,13 +1564,13 @@ function playRealTimePulse(st, anim) {
         const tx = wfX.map(i => +(i * 60 / Math.max(N - 1, 1)).toFixed(2));
         if (!elzInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
           elzInitialized = true;
-          document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`;
+          document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`);
           Plotly.react("plotExp", [
             { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
             { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
           ], { ...DARK, showlegend: false, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I_SET (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
         } else {
-          document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`;
+          document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`);
           Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
         }
       }
@@ -1587,7 +1595,7 @@ function renderExpPanel(elzLen=null) {
     const eV = currentBase && currentBase.params ? currentBase.params.E_v_uEV : 180;
     const hotspot = ph.E_Z_uEV >= 10 && Math.abs(eV - ph.E_Z_uEV) < 15;
     setAlertChip(hotspot ? "HOTSPOT: E_v ≈ E_Z" : "", "err");
-    note.textContent = `${tq.dim || 18}-st · (${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · Leak=${((tq.p_leak||0)*100).toFixed(1)}% · J=${(ph.J_MHz||0).toFixed(1)} MHz${hotspot ? " · HOTSPOT E_v≈E_Z" : ""}`;
+    note.innerHTML = fmtSubs(`${tq.dim || 18}-st · (${tq.charge[0]},${tq.charge[1]}) · C=${tq.concurrence.toFixed(2)} · Leak=${((tq.p_leak||0)*100).toFixed(1)}% · J=${(ph.J_MHz||0).toFixed(1)} MHz${hotspot ? " · HOTSPOT E_v≈E_Z" : ""}`);
     note.style.color = hotspot ? "#f87171" : "var(--green)";
     const vals = [tq.dd, tq.du, tq.ud, tq.uu, tq.p_valley || 0, tq.p_s02 || 0, tq.p_s20 || 0];
     Plotly.react("plotExp", [{
@@ -1640,7 +1648,7 @@ function renderExpPanel(elzLen=null) {
       Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "EDSR Duration (ns)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `${lastRabi.progress || ""} f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`;
+    note.innerHTML = fmtSubs(`${lastRabi.progress || ""} f_R=${lastRabi.f_rabi_MHz} MHz · π=${lastRabi.pi_time_ns} ns`);
     Plotly.react("plotExp", [
       { x: lastRabi.shot_t_ns, y: lastRabi.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
       { x: lastRabi.t_ns, y: lastRabi.p_up, name: "Lindblad (measured pts)", line: { color: "#c026d3", width: 2, dash: "dot" } },
@@ -1656,7 +1664,7 @@ function renderExpPanel(elzLen=null) {
       Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Detuning Δf (MHz)" }, yaxis: { title: "P(|↑⟩)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `${lastSpec.progress || ""} f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz`;
+    note.innerHTML = fmtSubs(`${lastSpec.progress || ""} f_L1=${lastSpec.f_L1_GHz} GHz | f_L2=${lastSpec.f_L2_GHz} GHz`);
     Plotly.react("plotExp", [
       { x: lastSpec.df_MHz, y: lastSpec.shot_p_up, name: "Elzerman Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
       { x: lastSpec.df_MHz, y: lastSpec.p_up, name: "Lindblad", fill: "tozeroy", fillcolor: "rgba(56,189,248,0.14)", line: { color: "#38bdf8", width: 2 } },
@@ -1888,7 +1896,8 @@ function buildHeroLegend(traces3d) {
       if (it.cls === "dash") sw.style.borderTopColor = it.color;
       else sw.style.background = it.color;
       btn.appendChild(sw);
-      btn.appendChild(document.createTextNode(it.text));
+      const tSpan = document.createElement("span"); tSpan.innerHTML = fmtSubs(it.text);
+      btn.appendChild(tSpan);
       let on = !it.off;
       btn.onclick = () => {
         if (it.action) { it.action(); return; }

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>1-Qubit Singlet–Triplet (S–T0) Spin Qubit Simulation — DQD & PSB Readout</title>
-  <meta name="description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
+  <meta name="description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔBz rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
   <meta name="keywords" content="singlet triplet qubit, S-T0 qubit simulation, double quantum dot, Pauli spin blockade, PSB readout, exchange oscillation, Si/SiGe quantum dot, spin qubit simulator" />
   <meta name="author" content="Poojith U Rao" />
   <meta name="robots" content="index, follow" />
@@ -12,19 +12,19 @@
   <link rel="canonical" href="https://poojithumeshrao.github.io/SpinQubits/st0.html" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="1-Qubit Singlet–Triplet (S–T0) Spin Qubit Simulation — DQD & PSB Readout" />
-  <meta property="og:description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
+  <meta property="og:description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔBz rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
   <meta property="og:url" content="https://poojithumeshrao.github.io/SpinQubits/st0.html" />
   <meta property="og:site_name" content="Spin Qubit 3D Studio" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="1-Qubit Singlet–Triplet (S–T0) Spin Qubit Simulation — DQD & PSB Readout" />
-  <meta name="twitter:description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
+  <meta name="twitter:description" content="Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔBz rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current." />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
     "name": "Spin Qubit 3D Studio (1Q S–T0 DQD)",
     "url": "https://poojithumeshrao.github.io/SpinQubits/st0.html",
-    "description": "Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current.",
+    "description": "Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. Explore S and T energy levels vs detuning ε, ΔBz rotations, exchange J(ε) Ramsey oscillations, the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current.",
     "applicationCategory": "EducationalApplication",
     "operatingSystem": "Any (Web Browser)",
     "isAccessibleForFree": true,
@@ -105,6 +105,9 @@
     .status-bar.ok .sb-txt   { color: #d1fae5; }
     .status-bar.warn .sb-txt { color: #fef3c7; }
     .status-bar.err .sb-txt  { color: #ffe4e6; font-weight: 600; }
+    sub, sup { font-size: 0.76em; line-height: 0; }
+    sub { vertical-align: -0.22em; }
+    sup { vertical-align: 0.36em; }
     button {
       background: #1e293b; color: var(--text); border: 1px solid #334155;
       border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
@@ -338,7 +341,7 @@
   </style>
 </head>
 <body>
-  <noscript><p style="padding:12px;color:#e2e8f0;background:#0f172a;">Interactive 1-qubit Singlet–Triplet (S–T0) double quantum dot simulation with S and T energy levels, ΔB_z and exchange J(ε) rotations, S–T− avoided crossing leakage, and Pauli spin blockade (PSB) readout. Enable JavaScript to run the live 3D simulation.</p></noscript>
+  <noscript><p style="padding:12px;color:#e2e8f0;background:#0f172a;">Interactive 1-qubit Singlet–Triplet (S–T0) double quantum dot simulation with S and T energy levels, ΔB<sub>z</sub> and exchange J(ε) rotations, S–T− avoided crossing leakage, and Pauli spin blockade (PSB) readout. Enable JavaScript to run the live 3D simulation.</p></noscript>
   <header>
     <div class="brand">
       <h1>Spin–Valley 3D Studio <span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px;background:#062b1f;color:#34d399;border:1px solid #047857;vertical-align:middle;margin-left:4px;">STATIC</span></h1>
@@ -355,14 +358,14 @@
 
   <div id="statusBar" class="status-bar warn" role="status" aria-live="polite">
     <div class="sb-badges">
-      <span class="badge empty" id="stateBadge">B_z OFF · Empty (0,0)</span>
+      <span class="badge empty" id="stateBadge">B<sub>z</sub> OFF · Empty (0,0)</span>
       <span class="badge ok" id="psbBadge">PSB Ready</span>
       <span class="badge err" id="alertChip" style="display:none"></span>
     </div>
     <span class="sb-sep"></span>
     <div class="sb-msg">
       <span class="sb-level" id="sbLevel"><span class="sb-dot"></span><span id="sbLevelTxt">WARN</span></span>
-      <span class="sb-txt" id="animStatus">Step 0: Empty (0,0), B_z = 0 T. Ramp B_z ON, then load 2e- into |S(0,2)⟩.</span>
+      <span class="sb-txt" id="animStatus">Step 0: Empty (0,0), B<sub>z</sub> = 0 T. Ramp B<sub>z</sub> ON, then load 2e<sup>−</sup> into |S(0,2)⟩.</span>
     </div>
   </div>
 
@@ -494,14 +497,14 @@
       <span class="bus-label">Signal Bus</span>
       <span class="bus-pill" id="bus_P1"><span class="dot" style="background:#38bdf8"></span>AWG CH1 → P1 (−ε/2)</span>
       <span class="bus-pill" id="bus_P2"><span class="dot" style="background:#60a5fa"></span>AWG CH2 → P2 (+ε/2)</span>
-      <span class="bus-pill" id="bus_BM"><span class="dot" style="background:#ef4444"></span>AWG CH3 → BM (t_c)</span>
-      <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH4 → B_RES</span>
+      <span class="bus-pill" id="bus_BM"><span class="dot" style="background:#ef4444"></span>AWG CH3 → BM (t<sub>c</sub>)</span>
+      <span class="bus-pill" id="bus_B_RES"><span class="dot" style="background:#f59e0b"></span>CH4 → B<sub>RES</sub></span>
       <span class="bus-sep">│</span>
-      <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC_RES</span>
+      <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC<sub>RES</sub></span>
       <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
-      <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P_SET</span>
+      <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P<sub>SET</sub></span>
       <span class="bus-sep">│</span>
-      <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (PSB I_SET)</span>
+      <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (PSB I<sub>SET</sub>)</span>
     </div>
     <footer>
       <section class="inst inst-awg">
@@ -513,7 +516,7 @@
       </section>
       <section class="inst inst-vsg">
         <div class="inst-head">
-          <div class="brand-left"><span class="led" id="ledVsg"></span><span>Pulse Timing &amp; ΔB_z Trim</span></div>
+          <div class="brand-left"><span class="led" id="ledVsg"></span><span>Pulse Timing &amp; ΔB<sub>z</sub> Trim</span></div>
           <span class="sub" id="vsgReadout">S–T₀</span>
         </div>
         <div class="inst-body" id="grpVsg"></div>
@@ -707,7 +710,7 @@ function buildSliders(params) {
     const row = document.createElement("div"); row.className = "slider-row"; row.id = `row_${s.id}`;
     const pill = document.createElement("span"); pill.className = "ch-pill";
     pill.textContent = s.ch; pill.style.borderColor = s.chCol; pill.style.color = s.chCol;
-    const lbl = document.createElement("label"); lbl.textContent = s.label;
+    const lbl = document.createElement("label"); lbl.innerHTML = fmtSubs(s.label);
     const inp = document.createElement("input");
     inp.type = "range"; inp.id = `sl_${s.id}`;
     inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = params[s.id];
@@ -1021,6 +1024,11 @@ function renderEnergyDiagram(lv, ph, epsMark=null, eSMark=null) {
         : `S & T Levels (ε=${epsNow.toFixed(0)} µeV, J=${ph.J_MHz.toFixed(1)} MHz, E_Z=${ph.E_Z_uEV.toFixed(1)} µeV)`);
 }
 
+function fmtSubs(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/(?<![A-Za-z0-9_])(ACC|BR|BL|RF|T1|T2|B0|[A-Za-zΔεσ])_([A-Za-z0-9Δεσ]+(?:,[A-Za-z0-9]+)?)(?![A-Za-z0-9_])/g, "$1<sub>$2</sub>");
+}
 function setStatus(msg, tone) {
   const bar = document.getElementById("statusBar");
   const lvl = document.getElementById("sbLevelTxt");
@@ -1035,7 +1043,7 @@ function setStatus(msg, tone) {
     else t = "info";
   }
   const labels = { info: "INFO", ok: "READY", warn: "WARN", err: "ERROR" };
-  txt.textContent = s;
+  txt.innerHTML = fmtSubs(s);
   if (lvl) lvl.textContent = labels[t] || "INFO";
   if (bar) {
     bar.className = `status-bar ${t}`;
@@ -1046,7 +1054,7 @@ function setStatus(msg, tone) {
 function setAlertChip(msg, cls = "err") {
   const chip = document.getElementById("alertChip");
   if (!chip) return;
-  if (msg) { chip.textContent = msg; chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
+  if (msg) { chip.innerHTML = fmtSubs(msg); chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
   else { chip.style.display = "none"; }
 }
 function renderState(st) {
@@ -1093,11 +1101,11 @@ function renderState(st) {
   }
   if (ledC) ledC.className = Math.abs(st.params.B0_T) >= 0.10 ? "led on-cyan" : "led";
 
-  const sb = document.getElementById("stateBadge"); sb.textContent = st.stage;
+  const sb = document.getElementById("stateBadge"); sb.innerHTML = fmtSubs(st.stage);
   sb.className = st.charge_state === "00" ? "badge empty" : "badge";
   const eb = document.getElementById("psbBadge");
-  if (ph.E_Z_uEV < 5.0) { eb.textContent = "B_z OFF · Degenerate"; eb.className = "badge warn"; }
-  else { eb.textContent = ph.psb_ready ? "PSB Ready" : "Set ε_PSB > 80 µeV"; eb.className = ph.psb_ready ? "badge ok" : "badge warn"; }
+  if (ph.E_Z_uEV < 5.0) { eb.innerHTML = fmtSubs("B_z OFF · Degenerate"); eb.className = "badge warn"; }
+  else { eb.innerHTML = fmtSubs(ph.psb_ready ? "PSB Ready" : "Set ε_PSB > 80 µeV"); eb.className = ph.psb_ready ? "badge ok" : "badge warn"; }
   setAlertChip(st.charge_state === "00" ? "EMPTY (0,0)" : "", "warn");
 
   const bc = st.scene_3d.b_cones;
@@ -1281,7 +1289,7 @@ function playRealTimePulse(st, anim) {
       } else {
         // Show live I_SET continuously on the PSB tab during every non-readout operation too!
         const tx = wfX.map(i => +(i * 25 / Math.max(N - 1, 1)).toFixed(2));
-        document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${liveIset.toFixed(2)} nA)`;
+        document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${liveIset.toFixed(2)} nA)`);
         if (!psbInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
           psbInitialized = true;
           Plotly.react("plotExp", [
@@ -1309,7 +1317,7 @@ function renderExpPanel(psbLen=null) {
   note.style.color = "var(--green)";
   if (activeTab === "st") {
     const sp = currentBase ? currentBase.state_probs : { ps11: 0, ps02: 1, pt0: 0, ptm: 0, ptp: 0, rx: 0, ry: 0, rz: 1 };
-    note.textContent = `Bloch (r_x=${(sp.rx||0).toFixed(2)}, r_y=${(sp.ry||0).toFixed(2)}, r_z=${(sp.rz||0).toFixed(2)})`;
+    note.innerHTML = fmtSubs(`Bloch (r_x=${(sp.rx||0).toFixed(2)}, r_y=${(sp.ry||0).toFixed(2)}, r_z=${(sp.rz||0).toFixed(2)})`);
     const vals = [sp.ps11, sp.ps02, sp.pt0, sp.ptm, sp.ptp];
     Plotly.react("plotExp", [{
       type: "bar",
@@ -1351,17 +1359,17 @@ function renderExpPanel(psbLen=null) {
     ], { ...DARK, showlegend: false, xaxis: { title: "PSB Readout Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "dbz") {
     if (!lastDbz) {
-      note.textContent = "Click Run ΔB_z Osc";
-      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "ΔB_z Evolution Time τ (ns)" }, yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
+      note.innerHTML = fmtSubs("Click Run ΔB_z Osc");
+      Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "ΔB<sub>z</sub> Evolution Time τ (ns)" }, yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `${lastDbz.progress || ""} f_ΔBz=${lastDbz.f_dbz_MHz} MHz · π=${lastDbz.pi_dbz_ns} ns`;
+    note.innerHTML = fmtSubs(`${lastDbz.progress || ""} f_ΔBz=${lastDbz.f_dbz_MHz} MHz · π=${lastDbz.pi_dbz_ns} ns`);
     Plotly.react("plotExp", [
       { x: lastDbz.t_ns, y: lastDbz.shot_pt, name: "PSB Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
       { x: lastDbz.t_ns, y: lastDbz.p_t, name: "Lindblad P(T)", line: { color: "#c026d3", width: 2, dash: "dot" } },
     ], {
       ...DARK, legend: { orientation: "h", x: 0.01, y: 1.08 },
-      xaxis: { title: "ΔB_z Dwell Time τ (ns)", range: [0, lastDbz.t_max_ns || undefined] },
+      xaxis: { title: "ΔB<sub>z</sub> Dwell Time τ (ns)", range: [0, lastDbz.t_max_ns || undefined] },
       yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] },
     }, { responsive: true, displaylogo: false });
   } else {
@@ -1370,7 +1378,7 @@ function renderExpPanel(psbLen=null) {
       Plotly.react("plotExp", [], { ...DARK, xaxis: { title: "Exchange Time τ_J (ns)" }, yaxis: { title: "P(Triplet)", range: [-0.04, 1.04] } }, { responsive: true, displaylogo: false });
       return;
     }
-    note.textContent = `${lastJosc.progress || ""} J(ε_J)=${lastJosc.J_j_MHz} MHz`;
+    note.innerHTML = fmtSubs(`${lastJosc.progress || ""} J(ε_J)=${lastJosc.J_j_MHz} MHz`);
     Plotly.react("plotExp", [
       { x: lastJosc.t_ns, y: lastJosc.shot_pt, name: "PSB Hits/24", mode: "markers", marker: { color: "#34d399", size: 7 } },
       { x: lastJosc.t_ns, y: lastJosc.p_t, name: "Lindblad P(T)", line: { color: "#fb923c", width: 2, dash: "dot" } },
@@ -1538,7 +1546,8 @@ function buildHeroLegend(traces3d) {
       if (it.cls === "dash") sw.style.borderTopColor = it.color;
       else sw.style.background = it.color;
       btn.appendChild(sw);
-      btn.appendChild(document.createTextNode(it.text));
+      const tSpan = document.createElement("span"); tSpan.innerHTML = fmtSubs(it.text);
+      btn.appendChild(tSpan);
       let on = !it.off;
       btn.onclick = () => {
         if (it.action) { it.action(); return; }

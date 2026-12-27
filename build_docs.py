@@ -30,7 +30,7 @@ SEO_META = {
         "title": "1-Qubit Singlet–Triplet (S–T0) Spin Qubit Simulation — DQD & PSB Readout",
         "description": (
             "Interactive 1-qubit Si/SiGe double quantum dot Singlet–Triplet (S–T0) spin qubit simulation. "
-            "Explore S and T energy levels vs detuning ε, ΔB_z rotations, exchange J(ε) Ramsey oscillations, "
+            "Explore S and T energy levels vs detuning ε, ΔBz rotations, exchange J(ε) Ramsey oscillations, "
             "the S–T− avoided crossing, and single-shot Pauli spin blockade (PSB) readout via live SET current."
         ),
         "keywords": (
@@ -40,7 +40,7 @@ SEO_META = {
         "app_name": "Spin Qubit 3D Studio (1Q S–T0 DQD)",
         "noscript": (
             "Interactive 1-qubit Singlet–Triplet (S–T0) double quantum dot simulation with S and T energy levels, "
-            "ΔB_z and exchange J(ε) rotations, S–T− avoided crossing leakage, and Pauli spin blockade (PSB) readout."
+            "ΔB<sub>z</sub> and exchange J(ε) rotations, S–T− avoided crossing leakage, and Pauli spin blockade (PSB) readout."
         ),
     },
     "2q": {
