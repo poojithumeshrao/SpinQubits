@@ -417,7 +417,7 @@
         <div id="plotLvl" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>Live Pulse Waveform &amp; I_SET (P1 · B_RES · RF · nA)</span></div>
+        <div class="card-head"><span>Live Pulse Waveform (P1 · B_RES · RF)</span></div>
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
@@ -1067,19 +1067,17 @@ function initPlots(m) {
   window.addEventListener("blur", () => { isUserDragging = false; });
   p3.addEventListener("wheel", () => { isUserDragging = true; clearTimeout(p3._wt); p3._wt = setTimeout(() => { isUserDragging = false; }, 180); }, { passive: true });
 
-  // Live pulse waveform + live SET current plot
+  // Live pulse waveform (gate pulses & RF drive)
   Plotly.newPlot("plotPulseWave", [
     { x: [0], y: [0], name: "ΔP1 (V)", line: { color: "#38bdf8", width: 2 } },
     { x: [0], y: [0], name: "ΔB_RES (V)", line: { color: "#f59e0b", width: 1.8 } },
     { x: [0], y: [0], name: "EDSR RF", line: { color: "#d946ef", width: 1.6, dash: "dot" } },
-    { x: [0], y: [1.15], name: "I_SET (nA)", yaxis: "y2", line: { color: "#34d399", width: 2.2 } },
   ], {
     ...DARK,
-    margin: { l: 44, r: 44, t: 8, b: 26 },
+    margin: { l: 44, r: 10, t: 8, b: 26 },
     legend: { orientation: "h", x: 0.01, y: 1.12, font: { size: 8.5 } },
     xaxis: { title: "Pulse Frame" },
     yaxis: { title: "ΔV (V)", range: [-0.42, 0.42] },
-    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.4], color: "#34d399", showgrid: false },
   }, { responsive: true, displaylogo: false });
 
   Plotly.newPlot("plotHist", [
@@ -1262,7 +1260,7 @@ function playRealTimePulse(st, anim) {
   }
 
   // Clear pulse waveform & draw progressively
-  Plotly.restyle("plotPulseWave", { x: [[], [], [], []], y: [[], [], [], []] }, [0, 1, 2, 3]);
+  Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
   if (anim.kind === "full") {
     Plotly.restyle("plotHist", { x: [[h.t[0]], [h.t[0]], [h.t[0]], [h.t[0]]], y: [[h.p0[0]], [h.pdn[0]], [h.pup[0]], [h.pvu[0]]] }, [0, 1, 2, 3]);
   }
@@ -1437,7 +1435,7 @@ function playRealTimePulse(st, anim) {
 
     // Live growing pulse waveform + live I_SET!
     wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25); wfIset.push(+currentIset.toFixed(3));
-    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
+    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
 
     if (blochQ1 && blochQ2) {
       if (anim.q1_rx) {
@@ -1507,7 +1505,7 @@ function playRealTimePulse(st, anim) {
       const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
       if (slB && vlB) { slB.value = bNow; vlB.textContent = bNow.toFixed(2); }
       wfP1[wfP1.length - 1] = bNow; // display B_0(t) ramp live on waveform panel
-      Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX, wfX], y: [wfP1, wfBr, wfRf, wfIset] }, [0, 1, 2, 3]);
+      Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
     }
 
     // Sync growing Elzerman trace live during readout (and live I_SET on non-readout ops)!

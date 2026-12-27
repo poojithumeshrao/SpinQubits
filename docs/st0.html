@@ -401,7 +401,7 @@
         <div id="plotLvl" class="plot"></div>
       </section>
       <section class="card">
-        <div class="card-head"><span>Live Pulse Waveform (ε · ΔBM · I_SET)</span></div>
+        <div class="card-head"><span>Live Pulse Waveform (ε · ΔBM)</span></div>
         <div id="plotPulseWave" class="plot"></div>
       </section>
       <section class="card">
@@ -886,13 +886,11 @@ function initPlots(m) {
   Plotly.newPlot("plotPulseWave", [
     { x: [0], y: [st.params.eps_uEV], name: "ε (µeV)", line: { color: "#38bdf8", width: 2 } },
     { x: [0], y: [0], name: "ΔBM (mV)", line: { color: "#f59e0b", width: 1.6, dash: "dot" } },
-    { x: [0], y: [currentIset], name: "I_SET (nA)", yaxis: "y2", line: { color: "#34d399", width: 2.2 } },
   ], {
-    ...DARK, margin: { l: 44, r: 44, t: 8, b: 26 },
+    ...DARK, margin: { l: 44, r: 10, t: 8, b: 26 },
     legend: { orientation: "h", x: 0.01, y: 1.12, font: { size: 8.5 } },
     xaxis: { title: "Pulse Frame" },
-    yaxis: { title: "ε (µeV)", range: [-460, 460] },
-    yaxis2: { title: "I_SET (nA)", overlaying: "y", side: "right", range: [0, 1.35], color: "#34d399", showgrid: false },
+    yaxis: { title: "ε (µeV) / ΔBM (mV)", range: [-460, 460] },
   }, { responsive: true, displaylogo: false });
 
   Plotly.newPlot("plotHist", [
@@ -1061,7 +1059,7 @@ function playRealTimePulse(st, anim) {
   isMagnetRamping = (anim.kind === "magnet");
   if (anim.kind === "magnet" && !bFieldVisible) toggleBField();
 
-  Plotly.restyle("plotPulseWave", { x: [[], [], []], y: [[], [], []] }, [0, 1, 2]);
+  Plotly.restyle("plotPulseWave", { x: [[], []], y: [[], []] }, [0, 1]);
   if (anim.kind === "full") {
     Plotly.restyle("plotHist", { x: [[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]],[h.t[0]]], y: [[h.ps11[0]],[h.ps02[0]],[h.pt0[0]],[h.ptm[0]],[h.ptp[0]]] }, [0,1,2,3,4]);
   }
@@ -1154,7 +1152,7 @@ function playRealTimePulse(st, anim) {
     }
 
     wfX.push(k); wfEps.push(epsNow); wfBm.push(dvBm * 1000.0); wfIset.push(+liveIset.toFixed(3));
-    Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfEps, wfBm, wfIset] }, [0, 1, 2]);
+    Plotly.restyle("plotPulseWave", { x: [wfX, wfX], y: [wfEps, wfBm] }, [0, 1]);
 
     document.getElementById("st_ps").textContent = (pS11 + pS02).toFixed(2);
     document.getElementById("st_ps02").textContent = pS02.toFixed(2);
@@ -1177,10 +1175,29 @@ function playRealTimePulse(st, anim) {
       document.getElementById("ov_dbz").textContent = anim.dbz_trace[k].toFixed(2);
     }
 
-    if (activeTab === "psb" && anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
-      const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
-      if (!psbInitialized) { psbInitialized = true; renderExpPanel(upto); }
-      else Plotly.restyle("plotExp", { x: [lastShot.t_us.slice(0, upto)], y: [lastShot.i_nA.slice(0, upto)] }, [0]);
+    if (activeTab === "psb") {
+      if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
+        const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
+        if (!psbInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
+          psbInitialized = true;
+          renderExpPanel(upto);
+        } else {
+          Plotly.restyle("plotExp", { x: [lastShot.t_us.slice(0, upto)], y: [lastShot.i_nA.slice(0, upto)] }, [0]);
+        }
+      } else {
+        // Show live I_SET continuously on the PSB tab during every non-readout operation too!
+        const tx = wfX.map(i => +(i * 25 / Math.max(N - 1, 1)).toFixed(2));
+        document.getElementById("expNote").textContent = `Live I_SET · ${anim.kind.toUpperCase()} (${liveIset.toFixed(2)} nA)`;
+        if (!psbInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
+          psbInitialized = true;
+          Plotly.react("plotExp", [
+            { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
+            { x: [0, 25], y: [I_SET_THRESH, I_SET_THRESH], line: { color: "#f87171", width: 1.2, dash: "dash" } },
+          ], { ...DARK, showlegend: false, xaxis: { title: "PSB / Live Time (µs) [0.60=T(1,1), 0.25=S(0,2)]", range: [0, 25] }, yaxis: { title: "I_SET (nA)", range: [0, 1.35] } }, { responsive: true, displaylogo: false });
+        } else {
+          Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
+        }
+      }
     }
     k++;
   }, 80);
