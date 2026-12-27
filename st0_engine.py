@@ -178,18 +178,18 @@ class SingletTripletEngine:
         self.params = {
             "ACC_RES":     self.default_v["ACC_RES"],
             "B_RES":       self.default_v["B_RES"],
-            "BM":          -0.42,    # tunnel barrier V -> t_c ≈ 1.8 µeV (clean S-T0 sweet spot!)
+            "BM":          -0.44,    # tunnel barrier V -> t_c ≈ 1.46 µeV (clean S-T0 sweet spot!)
             "P2":          self.default_v["P2"],
             "ISO":         self.default_v["ISO"],
             "P_SET":       self.default_v["P_SET"],
             "E_F_3d":      -14.0,
             "eps_uEV":     300.0,    # detuning ε (µeV): >0 is (0,2) PSB/init, <0 is (1,1) manipulation
             "eps_read_uEV": 320.0,   # PSB readout detuning point (µeV)
-            "eps_ctrl_uEV": -340.0,  # (1,1) control detuning (J_ctrl ≈ 4.6 MHz << f_ΔBz ≈ 34.5 MHz!)
-            "eps_j_uEV":    -60.0,   # exchange J(ε) detuning (J ≈ 26 MHz, π_J ≈ 19 ns!)
-            "dBz_scale":    0.05,    # tunable effective ΔB_z fraction (5% of raw Co ΔB_z ≈ 34.5 MHz S-T0 Rabi)
-            "t_dbz_ns":     15.0,    # ΔB_z π-pulse duration (ns)
-            "t_j_ns":       19.0,    # exchange J π-pulse duration (ns)
+            "eps_ctrl_uEV": -400.0,  # (1,1) control detuning (J_ctrl ≈ 2.6 MHz << f_ΔBz ≈ 31.0 MHz!)
+            "eps_j_uEV":    -60.0,   # exchange J(ε) detuning (J ≈ 17 MHz)
+            "dBz_scale":    0.045,   # tunable effective ΔB_z fraction (f_ΔBz ≈ 31.0 MHz, true π ≈ 16.05 ns)
+            "t_dbz_ns":     16.0,    # calibrated X π-pulse duration (ns) — zero overshoot!
+            "t_j_ns":       14.0,    # calibrated exchange J π-pulse duration (ns)
             "B0_T":         0.00,    # external B field (T)
             "T_e_mK":       60.0,    # electron temperature (mK)
             "T1_st_us":     35.0,    # T0 / T- → S relaxation time (µs) during PSB readout
@@ -248,8 +248,13 @@ class SingletTripletEngine:
         _, _, J_ro, p_s02_ro = exchange_from_eps_tc(float(p["eps_read_uEV"]), t_c_uEV)
 
         f_J_MHz = float(J_now) / H_UEV_GHZ * 1e3
+        f_J_ctrl_MHz = float(J_ctrl) / H_UEV_GHZ * 1e3
         f_J_j_MHz = float(J_j) / H_UEV_GHZ * 1e3
         f_eff_MHz = float(np.hypot(f_J_MHz, f_dbz_MHz))
+        # Exact effective precession frequency at the (1,1) control point (includes residual J_ctrl!)
+        f_eff_ctrl_MHz = float(np.hypot(f_J_ctrl_MHz, f_dbz_MHz))
+        # Exact effective precession frequency at the exchange J pulse point (includes ΔB_z!)
+        f_eff_j_MHz = float(np.hypot(f_J_j_MHz, f_dbz_MHz))
 
         # Exact S–T- crossing detuning: J(ε_ST-) = E_Z => ε_ST- = E_Z - 2 t_c^2 / E_Z
         if E_Z_uEV > 0.5:
@@ -266,13 +271,14 @@ class SingletTripletEngine:
             "dBz_uEV": dBz_uEV,
             "dBx_uEV": dBx_uEV,
             "f_dbz_MHz": f_dbz_MHz,
-            "pi_dbz_ns": (500.0 / f_dbz_MHz) if f_dbz_MHz > 0.05 else 0.0,
+            "f_eff_ctrl_MHz": f_eff_ctrl_MHz,
+            "pi_dbz_ns": (500.0 / f_eff_ctrl_MHz) if f_dbz_MHz > 0.05 else 0.0,
             "t_c_uEV": t_c_uEV,
             "J_uEV": float(J_now),
             "J_MHz": f_J_MHz,
-            "J_ctrl_MHz": float(J_ctrl) / H_UEV_GHZ * 1e3,
+            "J_ctrl_MHz": f_J_ctrl_MHz,
             "J_j_MHz": f_J_j_MHz,
-            "pi_j_ns": (500.0 / f_J_j_MHz) if f_J_j_MHz > 0.05 else 0.0,
+            "pi_j_ns": (500.0 / f_eff_j_MHz) if f_eff_j_MHz > 0.05 else 0.0,
             "f_eff_MHz": f_eff_MHz,
             "p_s02_eq": float(p_s02_eq),
             "p_s02_ro": float(p_s02_ro),
@@ -882,10 +888,14 @@ class SingletTripletEngine:
                 self.stage_label = f"ΔB_z PULSE ({t_ns:.0f} ns): P(T0)={p_t0_end:.2f}"
                 self._append_hist(r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"])
                 N = 34
+                # Exact calibrated X-rotation notice including residual J_ctrl tilt
+                f_eff_c = float(np.hypot(phys["f_dbz_MHz"], phys["J_ctrl_MHz"]))
+                pi_c = (500.0 / f_eff_c) if f_eff_c > 0.05 else 0.0
+                rot_deg = 180.0 * (t_ns / pi_c) if pi_c > 0 else 0.0
                 anim = self._pack_st_frames(
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     np.full(N, eps_ctrl), np.zeros(N),
-                    f"ΔB_z ROTATION (X-axis, {t_ns:.0f} ns @ f_ΔBz={phys['f_dbz_MHz']:.1f} MHz): P(S)={p_s_end:.2f}, P(T0)={p_t0_end:.2f}",
+                    f"ΔB_z ROTATION ({t_ns:.1f} ns ≈ {rot_deg:.0f}° @ f_eff={f_eff_c:.1f} MHz, π={pi_c:.2f} ns): P(S)={p_s_end:.2f}, P(T0)={p_t0_end:.2f}",
                     "dbz_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 

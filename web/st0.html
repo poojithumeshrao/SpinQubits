@@ -308,6 +308,7 @@
 
       <div class="seq-sub">Live Experiments</div>
       <div class="seq-stack">
+        <button onclick="calibratePi()" title="Snap t_ΔBz and t_J to exact calibrated π-pulse durations (including residual exchange J_ctrl)">◎ Calibrate π (X / Z)<span class="s-hint">Match t_ΔBz to exact π</span></button>
         <button class="exp" onclick="runDbzOsc()">Run ΔB<sub>z</sub> Osc (S↔T0)</button>
         <button class="exp" onclick="runJOsc()">Run J(ε) Ramsey</button>
         <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">■ Stop Sweep</button>
@@ -461,8 +462,8 @@ const SLIDERS = [
   // Pulse Timing & ΔB_z Gradient
   { grp: "grpVsg",  ch: "CTL", chCol: "#818cf8", gate: "P1",      id: "eps_ctrl_uEV",     label: "ε_ctrl (µeV)", min: -420.0, max:-80.0, step: 5.0,  fmt: 0 },
   { grp: "grpVsg",  ch: "J",   chCol: "#fb923c", gate: "BM",      id: "eps_j_uEV",        label: "ε_J (µeV)",    min: -120.0, max: 60.0, step: 5.0,  fmt: 0 },
-  { grp: "grpVsg",  ch: "tX",  chCol: "#d946ef", gate: null,      id: "t_dbz_ns",         label: "t_ΔBz (ns)",   min:    4.0, max:240.0, step: 2.0,  fmt: 0 },
-  { grp: "grpVsg",  ch: "tZ",  chCol: "#c084fc", gate: null,      id: "t_j_ns",           label: "t_J (ns)",     min:    2.0, max:120.0, step: 1.0,  fmt: 0 },
+  { grp: "grpVsg",  ch: "tX",  chCol: "#d946ef", gate: null,      id: "t_dbz_ns",         label: "t_ΔBz (ns)",   min:    1.0, max:240.0, step: 0.2,  fmt: 1 },
+  { grp: "grpVsg",  ch: "tZ",  chCol: "#c084fc", gate: null,      id: "t_j_ns",           label: "t_J (ns)",     min:    1.0, max:120.0, step: 0.2,  fmt: 1 },
 
   // DC Bias & ΔB_z trim
   { grp: "grpDc",   ch: "ΔB",  chCol: "#a78bfa", gate: null,      id: "dBz_scale",        label: "ΔB_z scale",   min:   0.01, max: 0.12, step:0.005, fmt: 3 },
@@ -1321,6 +1322,22 @@ async function runLiveSweep(mode) {
 function toggleMagnet() {
   const b0 = currentBase ? currentBase.params.B0_T : 0.0;
   sendPulse(Math.abs(b0) >= 0.10 ? "mag_off" : "mag_on");
+}
+async function calibratePi() {
+  if (!currentBase || currentBase.physics.pi_dbz_ns <= 0.1) {
+    document.getElementById("animStatus").textContent = "Turn ON B_z first so ΔB_z and π-time are defined!";
+    return;
+  }
+  const ph = currentBase.physics;
+  const tx = +ph.pi_dbz_ns.toFixed(1);
+  const tz = +(ph.pi_j_ns > 0.1 ? ph.pi_j_ns : 14.0).toFixed(1);
+  const slX = document.getElementById("sl_t_dbz_ns"), vlX = document.getElementById("val_t_dbz_ns");
+  const slZ = document.getElementById("sl_t_j_ns"), vlZ = document.getElementById("val_t_j_ns");
+  if (slX && vlX) { slX.value = tx; vlX.textContent = tx.toFixed(1); }
+  if (slZ && vlZ) { slZ.value = tz; vlZ.textContent = tz.toFixed(1); }
+  await syncParams();
+  document.getElementById("animStatus").textContent =
+    `CALIBRATED: t_ΔBz = ${tx.toFixed(1)} ns (exact X π-pulse, incl. J_ctrl), t_J = ${tz.toFixed(1)} ns (exact Z π-pulse).`;
 }
 function runDbzOsc() {
   if (currentBase && currentBase.physics.E_Z_uEV < 5.0) {

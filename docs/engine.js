@@ -1381,18 +1381,18 @@
       this.params = {
         ACC_RES: this.defaultV.ACC_RES,
         B_RES: this.defaultV.B_RES,
-        BM: -0.42,
+        BM: -0.44,
         P2: this.defaultV.P2,
         ISO: this.defaultV.ISO,
         P_SET: this.defaultV.P_SET,
         E_F_3d: -14.0,
         eps_uEV: 300.0,
         eps_read_uEV: 320.0,
-        eps_ctrl_uEV: -340.0,
+        eps_ctrl_uEV: -400.0,
         eps_j_uEV: -60.0,
-        dBz_scale: 0.05,
-        t_dbz_ns: 15.0,
-        t_j_ns: 19.0,
+        dBz_scale: 0.045,
+        t_dbz_ns: 16.0,
+        t_j_ns: 14.0,
         B0_T: 0.0,
         T_e_mK: 60.0,
         T1_st_us: 35.0,
@@ -1453,17 +1453,23 @@
       const fDbz = Math.abs(dBzUeV) / H_UEV_GHZ * 1e3;
       const tc = this._tcFromVbm(p.BM);
       const [eS, eSe, Jnow, ps02Eq] = this._exch(p.eps_uEV, tc);
+      const [, , Jctrl] = this._exch(p.eps_ctrl_uEV, tc);
       const [, , Jj] = this._exch(p.eps_j_uEV, tc);
       const [, , , ps02Ro] = this._exch(p.eps_read_uEV, tc);
       const fJ = (Jnow / H_UEV_GHZ) * 1e3;
+      const fJctrl = (Jctrl / H_UEV_GHZ) * 1e3;
       const fJj = (Jj / H_UEV_GHZ) * 1e3;
+      const fEffCtrl = Math.hypot(fDbz, fJctrl);
+      const fEffJ = Math.hypot(fDbz, fJj);
       const epsStm = EZ > 0.5 ? EZ - (2.0 * tc * tc) / EZ : 0.0;
       return {
         Bz_1d: Bz1d, Bx_1d: Bx1d, Bz1, Bx1, Bz2, Bx2,
         E_Z_uEV: EZ, dBz_raw_mT: dBzRaw * 1e3, dBz_eff_mT: dBzEff * 1e3,
         dBz_uEV: dBzUeV, dBx_uEV: dBxUeV,
-        f_dbz_MHz: fDbz, pi_dbz_ns: fDbz > 0.05 ? 500.0 / fDbz : 0.0,
-        t_c_uEV: tc, J_uEV: Jnow, J_MHz: fJ, J_j_MHz: fJj, pi_j_ns: fJj > 0.05 ? 500.0 / fJj : 0.0,
+        f_dbz_MHz: fDbz, f_eff_ctrl_MHz: fEffCtrl,
+        pi_dbz_ns: fDbz > 0.05 ? 500.0 / fEffCtrl : 0.0,
+        t_c_uEV: tc, J_uEV: Jnow, J_MHz: fJ, J_ctrl_MHz: fJctrl,
+        J_j_MHz: fJj, pi_j_ns: fEffJ > 0.05 ? 500.0 / fEffJ : 0.0,
         f_eff_MHz: Math.hypot(fJ, fDbz),
         p_s02_eq: ps02Eq, p_s02_ro: ps02Ro,
         e_s_now: eS, e_s_exc_now: eSe, eps_stm_uEV: epsStm,
