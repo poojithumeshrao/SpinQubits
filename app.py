@@ -1043,11 +1043,16 @@ class MultiLayerSpinQubitEngine:
                     label="UNLOAD PULSE: P1 pushes Dot 1 UP above E_F → cloud drains back into reservoir", kind="unload"
                 )
 
-            elif kind in ("edsr", "edsr_q1", "edsr_q2"):
+            elif kind in ("edsr", "edsr_rx2", "edsr_q1", "edsr_q2", "edsr_q1_rx2", "edsr_q2_rx2"):
                 mu_prev = self.last_mu
-                tgt = 2 if kind == "edsr_q2" else (1 if kind == "edsr_q1" else int(round(p.get("target_q", 1))))
+                is_rx2 = kind.endswith("_rx2")
+                tgt = 2 if "q2" in kind else (1 if "q1" in kind else int(round(p.get("target_q", 1))))
                 mu = -max(130.0, 2.5 * phys["E_Z_lo"])
-                dur_ns = max(p["edsr_dur_ns"], 5.0)
+                if is_rx2:
+                    pi_t = phys["pi_time2_ns"] if tgt == 2 else phys["pi_time_ns"]
+                    dur_ns = max(0.5 * pi_t, 2.0) if pi_t > 1.0 else max(0.5 * p["edsr_dur_ns"], 2.0)
+                else:
+                    dur_ns = max(p["edsr_dur_ns"], 5.0)
                 t_us = dur_ns * 1e-3
                 df_sep_MHz = (phys["f_L1_GHz"] - phys["f_L2_GHz"]) * 1e3
                 N = 36
@@ -1070,7 +1075,8 @@ class MultiLayerSpinQubitEngine:
                     p1_up_tr = r2["ud"] + r2["uu"]
                     p2_up_tr = r2["du"] + r2["uu"]
                     self.last_mu = mu
-                    self.stage_label = f"EDSR Q{tgt} ({dur_ns:.0f} ns)"
+                    gate_tag = "Rx(π/2)" if is_rx2 else "EDSR"
+                    self.stage_label = f"{gate_tag} Q{tgt} ({dur_ns:.1f} ns)"
                     # Sync 1Q summary history to targeted qubit (keep 3D clouds matched!)
                     if tgt == 1:
                         self._append_hist(np.zeros(40), 1.0 - p1_up_tr, p1_up_tr, np.zeros(40))
@@ -1084,7 +1090,7 @@ class MultiLayerSpinQubitEngine:
                         dv_p1=(rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env if tgt == 1 else np.zeros(N)),
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
-                        label=f"EDSR Q{tgt} @ {(phys['f_L1_GHz'] if tgt==1 else phys['f_L2_GHz']):.3f} GHz (|Δf_L|={abs(df_sep_MHz):.0f} MHz isolates neighbor!)",
+                        label=f"{gate_tag} Q{tgt} ({dur_ns:.1f} ns @ {(phys['f_L1_GHz'] if tgt==1 else phys['f_L2_GHz']):.3f} GHz)",
                         kind="edsr_q2" if tgt == 2 else "edsr",
                         rx_a=r2["q1_rx"], ry_a=r2["q1_ry"], rz_a=r2["q1_rz"],
                     )
@@ -1103,7 +1109,8 @@ class MultiLayerSpinQubitEngine:
                     # Always run the REAL QuTiP Lindblad evolution (even on an empty dot or at B_z=0!)
                     r = self._evolve(self.rho, t_us, 40, mu, phys, p, edsr=True)
                     self.rho, self.last_mu = r["rho_end"], mu
-                    self.stage_label = f"EDSR Q1 ({dur_ns:.0f} ns)"
+                    gate_tag = "Rx(π/2)" if is_rx2 else "EDSR"
+                    self.stage_label = f"{gate_tag} Q1 ({dur_ns:.1f} ns)"
                     self._append_hist(r["p0"], r["pdn"], r["pup"], r["pvu"])
                     mu_tr = mu_prev + (mu - mu_prev) * np.minimum(1.0, t_f / 0.2) + 8.0 * np.sin(2.0 * np.pi * 6.0 * t_f) * env
                     anim = self._pack_frames(
@@ -1111,9 +1118,67 @@ class MultiLayerSpinQubitEngine:
                         dv_p1=rf_amp * np.sin(2.0 * np.pi * 6.0 * t_f) * env,
                         dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=env,
                         mu_trace=mu_tr,
-                        label=f"EDSR Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.0f} ns): P(|0⟩)={float(r['p0'][-1]):.2f}, P(|↓⟩)={float(r['pdn'][-1]):.2f}, P(|↑⟩)={float(r['pup'][-1]):.2f}",
+                        label=f"{gate_tag} Q1 ({p['V_mw_mV']:.0f} mV, {dur_ns:.1f} ns): P(|0⟩)={float(r['p0'][-1]):.2f}, P(|↓⟩)={float(r['pdn'][-1]):.2f}, P(|↑⟩)={float(r['pup'][-1]):.2f}",
                         kind="edsr",
                         rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
+                    )
+
+            elif kind in ("z_gate", "z_q1", "z_q2"):
+                # Exact Virtual-Z π-phase gate: U_Z = exp(-i (π/2) σ_z) rotates Bloch vector 180° around Z!
+                tgt = 2 if kind == "z_q2" else 1
+                N = 28
+                ang = np.linspace(0.0, np.pi, N)
+                c_a, s_a = np.cos(ang), np.sin(ang)
+                if (not self.single_dot) and (self.charge_state in ("01", "11") or tgt == 2):
+                    if self.charge_state == "00":
+                        self.charge_state = "01" if tgt == 2 else "10"
+                    q1_x0 = float(np.real((self.rho_2q * SX1_18).tr()))
+                    q1_y0 = float(np.real((self.rho_2q * SY1_18).tr()))
+                    q1_z0 = float(np.real((self.rho_2q * (-SZ1_18)).tr()))
+                    q2_x0 = float(np.real((self.rho_2q * SX2_18).tr()))
+                    q2_y0 = float(np.real((self.rho_2q * SY2_18).tr()))
+                    q2_z0 = float(np.real((self.rho_2q * (-SZ2_18)).tr()))
+                    U_z = (-1j * 0.5 * np.pi * (-SZ2_18 if tgt == 2 else -SZ1_18)).expm()
+                    self.rho_2q = U_z * self.rho_2q * U_z.dag()
+                    if tgt == 1:
+                        self.rho = (-1j * 0.5 * np.pi * SZ_OCC).expm() * self.rho * (1j * 0.5 * np.pi * SZ_OCC).expm()
+                    self.stage_label = f"Z(π) Q{tgt} (virtual-Z)"
+                    p1_up = float(np.real((self.rho_2q * (Q_P_UD + Q_P_UU)).tr()))
+                    p2_up = float(np.real((self.rho_2q * (Q_P_DU + Q_P_UU)).tr()))
+                    q1_rx_a = (q1_x0 * c_a - q1_y0 * s_a) if tgt == 1 else np.full(N, q1_x0)
+                    q1_ry_a = (q1_x0 * s_a + q1_y0 * c_a) if tgt == 1 else np.full(N, q1_y0)
+                    q2_rx_a = (q2_x0 * c_a - q2_y0 * s_a) if tgt == 2 else np.full(N, q2_x0)
+                    q2_ry_a = (q2_x0 * s_a + q2_y0 * c_a) if tgt == 2 else np.full(N, q2_y0)
+                    anim = self._pack_frames(
+                        N, np.zeros(N), np.full(N, 1.0 - p1_up), np.full(N, p1_up),
+                        dv_p1=np.zeros(N), dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=np.zeros(N),
+                        mu_trace=np.full(N, self.last_mu),
+                        label=f"Z(π) GATE Q{tgt} (virtual-Z): 180° phase flip around Z axis!",
+                        kind="z_gate", rx_a=q1_rx_a, ry_a=q1_ry_a, rz_a=np.full(N, q1_z0),
+                    )
+                    anim["dv_p2"] = _r(np.zeros(N), 3)
+                    anim["dv_bm"] = _r(np.zeros(N), 3)
+                    anim["p2_dn"] = _r(np.full(N, 1.0 - p2_up), 3)
+                    anim["p2_up"] = _r(np.full(N, p2_up), 3)
+                    anim["q1_rx"] = _r(q1_rx_a, 3); anim["q1_ry"] = _r(q1_ry_a, 3); anim["q1_rz"] = _r(np.full(N, q1_z0), 3)
+                    anim["q2_rx"] = _r(q2_rx_a, 3); anim["q2_ry"] = _r(q2_ry_a, 3); anim["q2_rz"] = _r(np.full(N, q2_z0), 3)
+                    anim["charge"] = self.charge_state
+                else:
+                    rx0 = float(np.real((self.rho * SX_OCC).tr()))
+                    ry0 = float(np.real((self.rho * SY_OCC).tr()))
+                    rz0 = float(np.real((self.rho * SZ_OCC).tr()))
+                    U_z = (-1j * 0.5 * np.pi * SZ_OCC).expm()
+                    self.rho = U_z * self.rho * U_z.dag()
+                    probs = self._rho_probs()
+                    self.stage_label = "Z(π) Q1 (virtual-Z)"
+                    rx_a = rx0 * c_a - ry0 * s_a
+                    ry_a = rx0 * s_a + ry0 * c_a
+                    anim = self._pack_frames(
+                        N, np.full(N, probs[0]), np.full(N, probs[1] + probs[3]), np.full(N, probs[2] + probs[4]),
+                        dv_p1=np.zeros(N), dv_bres=np.zeros(N), bridge=np.zeros(N), edsr_rf=np.zeros(N),
+                        mu_trace=np.full(N, self.last_mu),
+                        label=f"Z(π) GATE (virtual-Z): 180° phase flip around Z axis — r=({float(rx_a[-1]):+.2f}, {float(ry_a[-1]):+.2f}, {rz0:+.2f})",
+                        kind="z_gate", rx_a=rx_a, ry_a=ry_a, rz_a=np.full(N, rz0),
                     )
 
             elif kind == "readout":

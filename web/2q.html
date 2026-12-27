@@ -294,7 +294,13 @@
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="2" data-tone="purple">
-          <button class="edsr" onclick="sendPulse('edsr')">EDSR Pulse<span class="s-hint">Drive spin |↓⟩ → |↑⟩</span></button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:3px">
+            <button class="edsr" onclick="sendPulse('edsr')">EDSR Pulse<span class="s-hint">Drive spin |↓⟩ → |↑⟩</span></button>
+            <div class="seq-row">
+              <button class="edsr" onclick="sendPulse('edsr_rx2')" style="background:#5b21b6;border-color:#a78bfa" title="Exact half-π X-rotation on Q1">Rx(π/2)</button>
+              <button class="edsr" onclick="sendPulse('z_gate')" style="background:#1e3a8a;border-color:#60a5fa" title="Virtual-Z π phase flip on Q1">Z(π)</button>
+            </div>
+          </div>
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="3" data-tone="green">
@@ -313,9 +319,19 @@
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="6" data-tone="purple">
-          <div class="seq-row">
-            <button class="edsr" onclick="sendPulse('edsr_q1')" title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
-            <button class="edsr" onclick="sendPulse('edsr_q2')" title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:3px">
+            <div class="seq-row">
+              <button class="edsr" onclick="sendPulse('edsr_q1')" title="Selective EDSR pulse on Q1 at f_L1">Q1 EDSR</button>
+              <button class="edsr" onclick="sendPulse('edsr_q2')" title="Selective EDSR pulse on Q2 at f_L2">Q2 EDSR</button>
+            </div>
+            <div class="seq-row">
+              <button class="edsr" onclick="sendPulse('edsr_q1_rx2')" style="background:#5b21b6;border-color:#a78bfa" title="Half-π X-rotation on Q1">Q1 Rx/2</button>
+              <button class="edsr" onclick="sendPulse('edsr_q2_rx2')" style="background:#5b21b6;border-color:#a78bfa" title="Half-π X-rotation on Q2">Q2 Rx/2</button>
+            </div>
+            <div class="seq-row">
+              <button class="edsr" onclick="sendPulse('z_q1')" style="background:#1e3a8a;border-color:#60a5fa" title="Virtual-Z π gate on Q1">Q1 Z(π)</button>
+              <button class="edsr" onclick="sendPulse('z_q2')" style="background:#1e3a8a;border-color:#60a5fa" title="Virtual-Z π gate on Q2">Q2 Z(π)</button>
+            </div>
           </div>
         </div>
         <div class="seq-arrow">▼</div>
@@ -1639,7 +1655,7 @@ async function sendPulse(kind) {
     didReadout = true;
     switchTab("elz");
   }
-  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
+  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "edsr_q1_rx2", "edsr_q2_rx2", "z_q1", "z_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
     activeTab = "twoq";
     ["elz", "rabi", "spec", "twoq"].forEach(t =>
       document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")

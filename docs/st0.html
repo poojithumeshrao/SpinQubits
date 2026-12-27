@@ -315,11 +315,17 @@
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="3" data-tone="purple">
-          <button class="edsr" onclick="sendPulse('dbz_pulse')">ΔB<sub>z</sub> Pulse (X-rot)<span class="s-hint">Rotate |S⟩ ↔ |T0⟩</span></button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:3px">
+            <button class="edsr" onclick="sendPulse('dbz_pulse')">ΔB<sub>z</sub> Pulse (X-rot)<span class="s-hint">J≈0 rot → high-J park</span></button>
+            <button class="edsr" onclick="sendPulse('rx2_gate')" style="background:#5b21b6;border-color:#a78bfa" title="Exact half-π J≈0 ΔB_z X-rotation onto S–T0 equator">Rx(π/2) Gate<span class="s-hint">Half-π X → high-J park</span></button>
+          </div>
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="4" data-tone="purple">
-          <button class="edsr" onclick="sendPulse('j_pulse')" style="background:#5b21b6;border-color:#a78bfa">Exchange J (Z-rot)<span class="s-hint">Pulse ε toward 0 (phase)</span></button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:3px">
+            <button class="edsr" onclick="sendPulse('z_gate')" style="background:#1e3a8a;border-color:#60a5fa" title="Calibrated exchange J π-pulse (ε=-25 µeV, BM +0.10 V) rotating 180° around Z">Z(π) Gate (Exchange)<span class="s-hint">180° phase flip @ J≫ΔB_z</span></button>
+            <button class="edsr" onclick="sendPulse('j_pulse')" style="background:#4c1d95;border-color:#a78bfa">Exchange J (t<sub>J</sub>)<span class="s-hint">Custom ε<sub>J</sub> duration</span></button>
+          </div>
         </div>
         <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="5" data-tone="teal">

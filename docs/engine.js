@@ -1124,9 +1124,13 @@
         anim = this._packFrames(N, r.p0, r.pdn, r.pup, env.map(e => -0.30 * e), env.map(e => 0.24 * e),
           env.map(e => 0.95 * e), Array(N).fill(0), tf.map(t => muPrev + (mu - muPrev) * Math.min(1, t / 0.25)),
           `UNLOAD PULSE: P(|0⟩)=${r.p0[35].toFixed(2)}`, "unload");
-      } else if (kind === "edsr" || kind === "edsr_q1" || kind === "edsr_q2") {
-        const muPrev = this.lastMu, tgt = kind === "edsr_q2" ? 2 : (kind === "edsr_q1" ? 1 : Math.round(p.target_q || 1));
-        const mu = -Math.max(130, 2.5 * phys.E_Z_lo), durNs = Math.max(p.edsr_dur_ns, 5.0);
+      } else if (["edsr", "edsr_rx2", "edsr_q1", "edsr_q2", "edsr_q1_rx2", "edsr_q2_rx2"].includes(kind)) {
+        const muPrev = this.lastMu, isRx2 = kind.endsWith("_rx2");
+        const tgt = kind.includes("q2") ? 2 : (kind.includes("q1") ? 1 : Math.round(p.target_q || 1));
+        const mu = -Math.max(130, 2.5 * phys.E_Z_lo);
+        const piT = tgt === 2 ? phys.pi_time2_ns : phys.pi_time_ns;
+        const durNs = isRx2 ? (piT > 1 ? Math.max(0.5 * piT, 2) : Math.max(0.5 * p.edsr_dur_ns, 2)) : Math.max(p.edsr_dur_ns, 5.0);
+        const gateTag = isRx2 ? "Rx(π/2)" : "EDSR";
         const N = 36, tf = linspace(0, 1, N), env = tf.map(t => Math.sqrt(Math.sin(Math.PI * t)));
         const rfAmp = Math.min(0.24, 0.06 + p.V_mw_mV * 0.003);
         if (!this.singleDot && (this.chargeState === "01" || this.chargeState === "11" || tgt === 2)) {
@@ -1139,7 +1143,7 @@
           });
           this.r6R = r2.rhoR; this.r6I = r2.rhoI; this.lastMu = mu;
           const p1u = r2.ud.map((v, i) => v + r2.uu[i]), p2u = r2.du.map((v, i) => v + r2.uu[i]);
-          this.stageLabel = `EDSR Q${tgt} (${durNs.toFixed(0)} ns)`;
+          this.stageLabel = `${gateTag} Q${tgt} (${durNs.toFixed(1)} ns)`;
           this._appendHist(Array(40).fill(0), (tgt === 1 ? p1u : p2u).map(v => 1 - v), tgt === 1 ? p1u : p2u, Array(40).fill(0));
           if (tgt === 1) { [this.rhoR, this.rhoI] = dm5(1); this.rhoR[1 * 5 + 1] = 1 - p1u[39]; this.rhoR[2 * 5 + 2] = p1u[39]; }
           const p0a = Array(40).fill(this.chargeState === "11" ? 0 : 1);
@@ -1147,19 +1151,62 @@
             tf.map((t, i) => tgt === 1 ? rfAmp * Math.sin(12 * Math.PI * t) * env[i] : 0),
             Array(N).fill(0), Array(N).fill(0), env,
             tf.map((t, i) => muPrev + (mu - muPrev) * Math.min(1, t / 0.2) + 8 * Math.sin(12 * Math.PI * t) * env[i]),
-            `EDSR Q${tgt} @ ${(tgt === 1 ? phys.f_L1_GHz : phys.f_L2_GHz).toFixed(3)} GHz`, tgt === 2 ? "edsr_q2" : "edsr");
+            `${gateTag} Q${tgt} (${durNs.toFixed(1)} ns @ ${(tgt === 1 ? phys.f_L1_GHz : phys.f_L2_GHz).toFixed(3)} GHz)`, tgt === 2 ? "edsr_q2" : "edsr");
           anim.dv_p2 = roundArr(tf.map((t, i) => tgt === 2 ? rfAmp * Math.sin(12 * Math.PI * t) * env[i] : 0), 3);
           anim.dv_bm = Array(N).fill(0);
           anim.p2_dn = roundArr(interpArr(tf, p2u.map(v => 1 - v)), 3);
           anim.p2_up = roundArr(interpArr(tf, p2u), 3);
         } else {
           const r = this._evolve(this.rhoR, this.rhoI, durNs * 1e-3, 40, mu, phys, p, true);
-          this.rhoR = r.rhoR; this.rhoI = r.rhoI; this.lastMu = mu; this.stageLabel = `EDSR Q1 (${durNs.toFixed(0)} ns)`;
+          this.rhoR = r.rhoR; this.rhoI = r.rhoI; this.lastMu = mu; this.stageLabel = `${gateTag} Q1 (${durNs.toFixed(1)} ns)`;
           this._appendHist(r.p0, r.pdn, r.pup, r.pvu);
           anim = this._packFrames(N, r.p0, r.pdn, r.pup,
             tf.map((t, i) => rfAmp * Math.sin(12 * Math.PI * t) * env[i]), Array(N).fill(0), Array(N).fill(0), env,
             tf.map((t, i) => muPrev + (mu - muPrev) * Math.min(1, t / 0.2) + 8 * Math.sin(12 * Math.PI * t) * env[i]),
-            `EDSR Q1 (${p.V_mw_mV.toFixed(0)} mV, ${durNs.toFixed(0)} ns): P(|0⟩)=${r.p0[39].toFixed(2)}, P(|↓⟩)=${r.pdn[39].toFixed(2)}, P(|↑⟩)=${r.pup[39].toFixed(2)}`, "edsr");
+            `${gateTag} Q1 (${p.V_mw_mV.toFixed(0)} mV, ${durNs.toFixed(1)} ns): P(|0⟩)=${r.p0[39].toFixed(2)}, P(|↓⟩)=${r.pdn[39].toFixed(2)}, P(|↑⟩)=${r.pup[39].toFixed(2)}`, "edsr");
+        }
+      } else if (kind === "z_gate" || kind === "z_q1" || kind === "z_q2") {
+        // Exact Virtual-Z π-phase gate: flips off-diagonal phase of targeted qubit by -1 (180° around Z)
+        const tgt = kind === "z_q2" ? 2 : 1;
+        const N = 28, ang = linspace(0, Math.PI, N);
+        if (!this.singleDot && (this.chargeState === "01" || this.chargeState === "11" || tgt === 2)) {
+          if (this.chargeState === "00") this.chargeState = tgt === 2 ? "01" : "10";
+          const s = this._twoqSnapshot();
+          const uDiag = tgt === 1
+            ? [[0, -1], [0, -1], [0, 1], [0, 1], [1, 0], [1, 0]]
+            : [[0, -1], [0, 1], [0, -1], [0, 1], [1, 0], [1, 0]];
+          [this.r6R, this.r6I] = this._applyDiagU6(this.r6R, this.r6I, uDiag);
+          if (tgt === 1) {
+            this.rhoR[1 * 5 + 2] *= -1; this.rhoI[1 * 5 + 2] *= -1; this.rhoR[2 * 5 + 1] *= -1; this.rhoI[2 * 5 + 1] *= -1;
+            this.rhoR[3 * 5 + 4] *= -1; this.rhoI[3 * 5 + 4] *= -1; this.rhoR[4 * 5 + 3] *= -1; this.rhoI[4 * 5 + 3] *= -1;
+          }
+          this.stageLabel = `Z(π) Q${tgt} (virtual-Z)`;
+          const q1rx = tgt === 1 ? ang.map(a => s.q1_rx * Math.cos(a) - s.q1_ry * Math.sin(a)) : Array(N).fill(s.q1_rx);
+          const q1ry = tgt === 1 ? ang.map(a => s.q1_rx * Math.sin(a) + s.q1_ry * Math.cos(a)) : Array(N).fill(s.q1_ry);
+          const q2rx = tgt === 2 ? ang.map(a => s.q2_rx * Math.cos(a) - s.q2_ry * Math.sin(a)) : Array(N).fill(s.q2_rx);
+          const q2ry = tgt === 2 ? ang.map(a => s.q2_rx * Math.sin(a) + s.q2_ry * Math.cos(a)) : Array(N).fill(s.q2_ry);
+          anim = this._packFrames(N, Array(N).fill(0), Array(N).fill(s.p1_dn), Array(N).fill(s.p1_up),
+            Array(N).fill(0), Array(N).fill(0), Array(N).fill(0), Array(N).fill(0), Array(N).fill(this.lastMu),
+            `Z(π) GATE Q${tgt} (virtual-Z): 180° phase flip around Z axis!`, "z_gate");
+          anim.dv_p2 = Array(N).fill(0); anim.dv_bm = Array(N).fill(0);
+          anim.p2_dn = Array(N).fill(s.p2_dn); anim.p2_up = Array(N).fill(s.p2_up);
+          anim.q1_rx = roundArr(q1rx, 3); anim.q1_ry = roundArr(q1ry, 3); anim.q1_rz = Array(N).fill(roundVal(s.q1_rz, 3));
+          anim.q2_rx = roundArr(q2rx, 3); anim.q2_ry = roundArr(q2ry, 3); anim.q2_rz = Array(N).fill(roundVal(s.q2_rz, 3));
+        } else {
+          const rx0 = 2 * (this.rhoR[1 * 5 + 2] + this.rhoR[3 * 5 + 4]);
+          const ry0 = -2 * (this.rhoI[1 * 5 + 2] + this.rhoI[3 * 5 + 4]);
+          const rz0 = (this.rhoR[1 * 5 + 1] + this.rhoR[3 * 5 + 3]) - (this.rhoR[2 * 5 + 2] + this.rhoR[4 * 5 + 4]);
+          for (const [i, j] of [[1, 2], [2, 1], [3, 4], [4, 3]]) {
+            this.rhoR[i * 5 + j] *= -1; this.rhoI[i * 5 + j] *= -1;
+          }
+          const pr = this._rhoProbs();
+          this.stageLabel = "Z(π) Q1 (virtual-Z)";
+          const rxa = ang.map(a => rx0 * Math.cos(a) - ry0 * Math.sin(a));
+          const rya = ang.map(a => rx0 * Math.sin(a) + ry0 * Math.cos(a));
+          anim = this._packFrames(N, Array(N).fill(pr[0]), Array(N).fill(pr[1] + pr[3]), Array(N).fill(pr[2] + pr[4]),
+            Array(N).fill(0), Array(N).fill(0), Array(N).fill(0), Array(N).fill(0), Array(N).fill(this.lastMu),
+            `Z(π) GATE (virtual-Z): 180° phase flip around Z axis — r=(${rxa[N-1].toFixed(2)}, ${rya[N-1].toFixed(2)}, ${rz0.toFixed(2)})`, "z_gate");
+          anim.rx = roundArr(rxa, 3); anim.ry = roundArr(rya, 3); anim.rz = Array(N).fill(roundVal(rz0, 3));
         }
       } else if (kind === "readout") {
         const muPrev = this.lastMu, mu = p.mu_read_uEV;
@@ -1800,7 +1847,7 @@
           this._appendHist(r.ps11, ps02Ramp, r.pt0, r.ptm, r.ptp);
           anim = this._packFrames(30, r.ps11, ps02Ramp, r.pt0, r.ptm, r.ptp, linspace(epsPrev, epsRo, 30), linspace(0, 1, 30).map(t => 0.04 * Math.sin(Math.PI * t)), `RE-INIT |S(0,2)⟩: ε pulsed to +${epsRo.toFixed(0)} µeV → singlet in Dot 2!`, "init_s");
         }
-      } else if (["sep_s", "dbz_pulse", "j_pulse", "st_minus", "psb_readout"].includes(kind) && this.chargeState === "00") {
+      } else if (["sep_s", "dbz_pulse", "rx2_gate", "z_gate", "j_pulse", "st_minus", "psb_readout"].includes(kind) && this.chargeState === "00") {
         const N = 10, z = Array(N).fill(0);
         anim = this._packFrames(N, z, z, z, z, z, Array(N).fill(p.eps_uEV), z,
           "[EMPTY (0,0)!] Click 'Load 2e⁻ → |S(0,2)⟩' first to load 2 electrons from the reservoir.",
@@ -1829,12 +1876,15 @@
         this.stageLabel = "MIXED (1,1): 25% S · 75% T";
         this._appendHist(Array(12).fill(0.25), Array(12).fill(0), Array(12).fill(0.25), Array(12).fill(0.25), Array(12).fill(0.25));
         anim = this._packFrames(20, Array(20).fill(0.25), Array(20).fill(0), Array(20).fill(0.25), Array(20).fill(0.25), Array(20).fill(0.25), Array(20).fill(p.eps_ctrl_uEV), Array(20).fill(0), "UNPOLARIZED (1,1) MIX: 25% S, 75% T — click PSB Readout to test contrast!", "init_mix");
-      } else if (kind === "dbz_pulse") {
-        const epsCtrl = p.eps_ctrl_uEV, epsPark = phys.eps_park_uEV, tNs = Math.max(p.t_dbz_ns, 1);
+      } else if (kind === "dbz_pulse" || kind === "rx2_gate") {
+        const isRx2 = kind === "rx2_gate";
+        const epsCtrl = p.eps_ctrl_uEV, epsPark = phys.eps_park_uEV;
+        const tNs = isRx2 ? (phys.pi_dbz_ns > 1 ? Math.max(0.5 * phys.pi_dbz_ns, 1) : Math.max(0.5 * p.t_dbz_ns, 1)) : Math.max(p.t_dbz_ns, 1);
         this.params.eps_uEV = epsPark; p = { ...this.params }; phys = this.extractPhysics(p);
         const r = this._evolveST(this.rhoR, this.rhoI, tNs, 36, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
         this.rhoR = r.rhoR; this.rhoI = r.rhoI;
-        this.stageLabel = `X-GATE (${tNs.toFixed(1)} ns) · J-PARK`;
+        const gateLbl = isRx2 ? "Rx(π/2)" : "X-GATE";
+        this.stageLabel = `${gateLbl} (${tNs.toFixed(1)} ns) · J-PARK`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
         const nE = 5, nM = 30, N = nE + nM + nE;
         const epsBox = [...Array(nE).fill(epsPark), ...Array(nM).fill(epsCtrl), ...Array(nE).fill(epsPark)];
@@ -1843,7 +1893,20 @@
         const pad = arr => [...Array(nE).fill(arr[0]), ...interpArr(sM, arr), ...Array(nE).fill(arr[arr.length - 1])];
         const rotDeg = phys.pi_dbz_ns > 0 ? 180.0 * (tNs / phys.pi_dbz_ns) : 0;
         anim = this._packFrames(N, pad(r.ps11), pad(r.ps02), pad(r.pt0), pad(r.ptm), pad(r.ptp), epsBox, bmBox,
-          `X-GATE (${tNs.toFixed(1)} ns ≈ ${rotDeg.toFixed(0)}°): J≈${phys.J_ctrl_MHz.toFixed(2)} MHz during rot → immediately parked at J=${phys.J_park_MHz.toFixed(0)} MHz! P(T0)=${r.pt0[35].toFixed(2)}`, "dbz_pulse");
+          `${gateLbl} (${tNs.toFixed(1)} ns ≈ ${rotDeg.toFixed(0)}°): J≈${phys.J_ctrl_MHz.toFixed(2)} MHz during rot → parked at J=${phys.J_park_MHz.toFixed(0)} MHz! P(T0)=${r.pt0[35].toFixed(2)}`, "dbz_pulse");
+      } else if (kind === "z_gate") {
+        const epsPrev = p.eps_uEV, epsZ = -25.0, tcZ = phys.t_c_park_uEV;
+        const [, , jZ] = this._exch(epsZ, tcZ);
+        const fJz = (jZ / H_UEV_GHZ) * 1e3;
+        const tZ = 500.0 / Math.max(Math.hypot(fJz, phys.f_dbz_MHz), 1.0);
+        this.params.eps_uEV = phys.eps_park_uEV; p = { ...this.params }; phys = this.extractPhysics(p);
+        const r = this._evolveST(this.rhoR, this.rhoI, tZ, 36, epsZ, phys, p, true, tcZ);
+        this.rhoR = r.rhoR; this.rhoI = r.rhoI;
+        this.stageLabel = `Z(π) (${tZ.toFixed(2)} ns, J=${fJz.toFixed(0)} MHz)`;
+        this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
+        const s = linspace(0, 1, 34), env = s.map(t => Math.sin(Math.PI * t));
+        anim = this._packFrames(34, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, env.map(e => epsPrev + (epsZ - epsPrev) * e), env.map(e => 0.10 * e),
+          `EXCHANGE Z(π) GATE (${tZ.toFixed(2)} ns @ ε=${epsZ.toFixed(0)} µeV, J=${fJz.toFixed(0)} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!`, "j_pulse");
       } else if (kind === "j_pulse") {
         const epsPrev = p.eps_uEV, epsJ = p.eps_j_uEV, tNs = Math.max(p.t_j_ns, 2);
         this.params.eps_uEV = epsJ; p = { ...this.params }; phys = this.extractPhysics(p);
