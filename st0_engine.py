@@ -241,17 +241,25 @@ class SingletTripletEngine:
         f_dbz_MHz = abs(dBz_uEV) / H_UEV_GHZ * 1e3
 
         t_c_uEV = tc_uev_from_vbm(p["BM"])
+        # Symmetric-barrier X-gate: pinch BM by -0.16 V during ΔB_z pulse so J_xgate ≈ 0 (< 0.1 MHz)!
+        t_c_xgate_uEV = tc_uev_from_vbm(p["BM"] - 0.16)
+        # Immediately after X-gate: pulse to high-J park (ε = -15 µeV, BM +0.10 V) to pin S/T0 against always-on ΔB_z!
+        eps_park_uEV = -15.0
+        t_c_park_uEV = tc_uev_from_vbm(p["BM"] + 0.10)
+
         eps_now = float(p["eps_uEV"])
         e_s, e_s_exc, J_now, p_s02_eq = exchange_from_eps_tc(eps_now, t_c_uEV)
-        _, _, J_ctrl, _ = exchange_from_eps_tc(float(p["eps_ctrl_uEV"]), t_c_uEV)
+        _, _, J_ctrl, _ = exchange_from_eps_tc(float(p["eps_ctrl_uEV"]), t_c_xgate_uEV)
+        _, _, J_park, _ = exchange_from_eps_tc(eps_park_uEV, t_c_park_uEV)
         _, _, J_j, _ = exchange_from_eps_tc(float(p["eps_j_uEV"]), t_c_uEV)
         _, _, J_ro, p_s02_ro = exchange_from_eps_tc(float(p["eps_read_uEV"]), t_c_uEV)
 
         f_J_MHz = float(J_now) / H_UEV_GHZ * 1e3
         f_J_ctrl_MHz = float(J_ctrl) / H_UEV_GHZ * 1e3
+        f_J_park_MHz = float(J_park) / H_UEV_GHZ * 1e3
         f_J_j_MHz = float(J_j) / H_UEV_GHZ * 1e3
         f_eff_MHz = float(np.hypot(f_J_MHz, f_dbz_MHz))
-        # Exact effective precession frequency at the (1,1) control point (includes residual J_ctrl!)
+        # Exact effective precession frequency at the J≈0 X-gate point
         f_eff_ctrl_MHz = float(np.hypot(f_J_ctrl_MHz, f_dbz_MHz))
         # Exact effective precession frequency at the exchange J pulse point (includes ΔB_z!)
         f_eff_j_MHz = float(np.hypot(f_J_j_MHz, f_dbz_MHz))
@@ -274,9 +282,13 @@ class SingletTripletEngine:
             "f_eff_ctrl_MHz": f_eff_ctrl_MHz,
             "pi_dbz_ns": (500.0 / f_eff_ctrl_MHz) if f_dbz_MHz > 0.05 else 0.0,
             "t_c_uEV": t_c_uEV,
+            "t_c_xgate_uEV": t_c_xgate_uEV,
+            "t_c_park_uEV": t_c_park_uEV,
+            "eps_park_uEV": eps_park_uEV,
             "J_uEV": float(J_now),
             "J_MHz": f_J_MHz,
             "J_ctrl_MHz": f_J_ctrl_MHz,
+            "J_park_MHz": f_J_park_MHz,
             "J_j_MHz": f_J_j_MHz,
             "pi_j_ns": (500.0 / f_eff_j_MHz) if f_eff_j_MHz > 0.05 else 0.0,
             "f_eff_MHz": f_eff_MHz,
@@ -289,8 +301,8 @@ class SingletTripletEngine:
             "zeeman_ready": bool(E_Z_uEV >= 10.0),
         }
 
-    def _hamiltonian(self, eps_uEV, phys, include_dbz=True):
-        tc = phys["t_c_uEV"]
+    def _hamiltonian(self, eps_uEV, phys, include_dbz=True, tc_override=None):
+        tc = phys["t_c_uEV"] if tc_override is None else float(tc_override)
         ez = phys["E_Z_uEV"]
         dbz = phys["dBz_uEV"] if include_dbz else 0.0
         dbx = phys["dBx_uEV"] if include_dbz else 0.0
@@ -312,11 +324,11 @@ class SingletTripletEngine:
         b = -np.sqrt(max(0.0, p_s02))  # minus sign for positive √2 t_c ground state
         return (a * qt.basis(DIM_ST, IDX_S11) + b * qt.basis(DIM_ST, IDX_S02)).unit()
 
-    def _evolve_st(self, rho0, t_ns, n_pts, eps_uEV, phys, p, include_dbz=True):
+    def _evolve_st(self, rho0, t_ns, n_pts, eps_uEV, phys, p, include_dbz=True, tc_override=None):
         """Exact stiffness-free 5-level S–T0 Lindblad propagation (25x25 Liouvillian expm)."""
         t_us = max(float(t_ns) * 1e-3, 1e-5)
         tlist = np.linspace(0.0, t_us, n_pts)
-        H = self._hamiltonian(eps_uEV, phys, include_dbz=include_dbz)
+        H = self._hamiltonian(eps_uEV, phys, include_dbz=include_dbz, tc_override=tc_override)
 
         # Realistic dissipation:
         #   - Magnetic dephasing (1/T2*): acts on S vs T0 coherence
@@ -324,7 +336,7 @@ class SingletTripletEngine:
         #   - Singlet-triplet relaxation T1_ST: T0/T-/T+ -> S(0,2)/S(1,1)
         g_t1 = 1.0 / max(float(p["T1_st_us"]), 0.2)
         g_mag = 1.0 / max(float(p["T2_star_ns"]) * 1e-3, 0.01)  # 1/us
-        tc = max(phys["t_c_uEV"], 0.2)
+        tc = max(phys["t_c_uEV"] if tc_override is None else float(tc_override), 0.2)
         sq = np.sqrt(eps_uEV * eps_uEV + 8.0 * tc * tc)
         dJ_deps = 0.5 * (1.0 + eps_uEV / sq)
         sig_J_rad_us = abs(dJ_deps * float(p["charge_noise_uEV"])) * K_UEV_TO_RAD_US
@@ -585,6 +597,8 @@ class SingletTripletEngine:
                 "t_c_uEV": round(phys["t_c_uEV"], 2),
                 "J_uEV": round(phys["J_uEV"], 2),
                 "J_MHz": round(phys["J_MHz"], 2),
+                "J_ctrl_MHz": round(phys["J_ctrl_MHz"], 3),
+                "J_park_MHz": round(phys["J_park_MHz"], 1),
                 "J_j_MHz": round(phys["J_j_MHz"], 2),
                 "pi_j_ns": round(phys["pi_j_ns"], 1),
                 "f_eff_MHz": round(phys["f_eff_MHz"], 2),
@@ -875,28 +889,43 @@ class SingletTripletEngine:
                 )
 
             elif kind == "dbz_pulse":
-                # ΔB_z X-rotation in deep (1,1): drives |S(1,1)⟩ ↔ |T0(1,1)⟩!
+                # Textbook hardware S–T0 X-gate pulse:
+                #   1. Start / drop from high-J park (ε_park = -15 µeV, BM +0.10 V) where J >> f_ΔBz
+                #   2. Drop to J ≈ 0 (ε_ctrl = -400 µeV, BM -0.16 V -> t_c ≈ 0.27 µeV, J_ctrl < 0.1 MHz!)
+                #      so static ΔB_z drives a PURE X-rotation (|S⟩ ↔ |T0⟩, zero axis tilt!)
+                #   3. Immediately jump back to high-J park (ε_park = -15 µeV, BM +0.10 V -> J_park >> f_ΔBz)
+                #      to lock |S⟩/|T0⟩ and STOP ΔB_z from continuing to rotate the qubit!
                 eps_ctrl = float(p["eps_ctrl_uEV"])
-                t_ns = max(float(p["t_dbz_ns"]), 2.0)
-                self.params["eps_uEV"] = eps_ctrl
+                eps_park = float(phys["eps_park_uEV"])
+                t_ns = max(float(p["t_dbz_ns"]), 1.0)
+                self.params["eps_uEV"] = eps_park
                 p = dict(self.params)
                 phys = self.extract_physics(p)
-                r = self._evolve_st(self.rho, t_ns, 36, eps_ctrl, phys, p, include_dbz=True)
+                r = self._evolve_st(self.rho, t_ns, 36, eps_ctrl, phys, p, include_dbz=True, tc_override=phys["t_c_xgate_uEV"])
                 self.rho = r["rho_end"]
                 p_s_end = float(r["ps11"][-1] + r["ps02"][-1])
                 p_t0_end = float(r["pt0"][-1])
-                self.stage_label = f"ΔB_z PULSE ({t_ns:.0f} ns): P(T0)={p_t0_end:.2f}"
+                self.stage_label = f"X-GATE ({t_ns:.1f} ns) · J-PARK"
                 self._append_hist(r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"])
-                N = 34
-                # Exact calibrated X-rotation notice including residual J_ctrl tilt
-                f_eff_c = float(np.hypot(phys["f_dbz_MHz"], phys["J_ctrl_MHz"]))
-                pi_c = (500.0 / f_eff_c) if f_eff_c > 0.05 else 0.0
+                # Boxcar animation waveform: [high-J park (5)] -> [J≈0 X-gate (30)] -> [high-J park (5)]
+                n_edge = 5
+                n_mid = 30
+                N = n_edge + n_mid + n_edge
+                eps_box = np.concatenate([np.full(n_edge, eps_park), np.full(n_mid, eps_ctrl), np.full(n_edge, eps_park)])
+                bm_box = np.concatenate([np.full(n_edge, +0.10), np.full(n_mid, -0.16), np.full(n_edge, +0.10)])
+                s_mid = np.linspace(0.0, 1.0, n_mid)
+                s_src = np.linspace(0.0, 1.0, len(r["ps11"]))
+                def _pad(arr):
+                    a = np.asarray(arr, dtype=np.float64)
+                    return np.concatenate([np.full(n_edge, a[0]), np.interp(s_mid, s_src, a), np.full(n_edge, a[-1])])
+                f_eff_c = phys["f_eff_ctrl_MHz"]
+                pi_c = phys["pi_dbz_ns"]
                 rot_deg = 180.0 * (t_ns / pi_c) if pi_c > 0 else 0.0
                 anim = self._pack_st_frames(
-                    N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
-                    np.full(N, eps_ctrl), np.zeros(N),
-                    f"ΔB_z ROTATION ({t_ns:.1f} ns ≈ {rot_deg:.0f}° @ f_eff={f_eff_c:.1f} MHz, π={pi_c:.2f} ns): P(S)={p_s_end:.2f}, P(T0)={p_t0_end:.2f}",
-                    "dbz_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
+                    N, _pad(r["ps11"]), _pad(r["ps02"]), _pad(r["pt0"]), _pad(r["ptm"]), _pad(r["ptp"]),
+                    eps_box, bm_box,
+                    f"X-GATE ({t_ns:.1f} ns ≈ {rot_deg:.0f}°): J≈{phys['J_ctrl_MHz']:.2f} MHz during rot → immediately parked at J={phys['J_park_MHz']:.0f} MHz! P(S)={p_s_end:.2f}, P(T0)={p_t0_end:.2f}",
+                    "dbz_pulse", rx_a=_pad(r["rx"]), ry_a=_pad(r["ry"]), rz_a=_pad(r["rz"]),
                 )
 
             elif kind == "j_pulse":
@@ -1001,9 +1030,9 @@ class SingletTripletEngine:
                 _, _, _, ps02_1 = exchange_from_eps_tc(eps1, phys["t_c_uEV"])
                 ps11_1 = 1.0 - ps02_1
                 self._append_hist(ps11_1, ps02_1, np.zeros(n1), np.zeros(n1), np.zeros(n1))
-                # Stage 2: ΔB_z π-pulse
-                ket_s11 = self._ground_singlet_ket(eps_ctrl, phys["t_c_uEV"])
-                s2 = self._evolve_st(ket_s11 * ket_s11.dag(), t_pi, 18, eps_ctrl, phys, p, include_dbz=True)
+                # Stage 2: Pure J≈0 ΔB_z π-pulse (BM pinched -0.16 V)
+                ket_s11 = self._ground_singlet_ket(eps_ctrl, phys["t_c_xgate_uEV"])
+                s2 = self._evolve_st(ket_s11 * ket_s11.dag(), t_pi, 18, eps_ctrl, phys, p, include_dbz=True, tc_override=phys["t_c_xgate_uEV"])
                 self._append_hist(s2["ps11"], s2["ps02"], s2["pt0"], s2["ptm"], s2["ptp"])
                 # Stage 3: PSB readout shot
                 probs_post = [float(np.real(s2["rho_end"][i, i])) for i in range(DIM_ST)]
@@ -1069,18 +1098,18 @@ class SingletTripletEngine:
             rho_init = ket_s11 * ket_s11.dag()
 
             if mode == "josc":
-                t_half = max(0.5 * phys["pi_dbz_ns"], 2.0) if phys["pi_dbz_ns"] > 1.0 else 18.0
-                s1 = self._evolve_st(rho_init, t_half, 10, eps_ctrl, phys, p, include_dbz=True)
+                t_half = max(0.5 * phys["pi_dbz_ns"], 2.0) if phys["pi_dbz_ns"] > 1.0 else 16.0
+                s1 = self._evolve_st(rho_init, t_half, 10, eps_ctrl, phys, p, include_dbz=True, tc_override=phys["t_c_xgate_uEV"])
                 s2 = self._evolve_st(s1["rho_end"], max(tau_ns, 0.5), 14, eps_j, phys, p, include_dbz=True)
-                s3 = self._evolve_st(s2["rho_end"], t_half, 10, eps_ctrl, phys, p, include_dbz=True)
+                s3 = self._evolve_st(s2["rho_end"], t_half, 10, eps_ctrl, phys, p, include_dbz=True, tc_override=phys["t_c_xgate_uEV"])
                 rho_post = s3["rho_end"]
                 self.params["eps_uEV"] = eps_j
                 self.stage_label = f"J-RAMSEY τ={tau_ns:.0f}ns"
                 self._append_hist(s2["ps11"], s2["ps02"], s2["pt0"], s2["ptm"], s2["ptp"])
             else:
-                s1 = self._evolve_st(rho_init, max(tau_ns, 0.5), 16, eps_ctrl, phys, p, include_dbz=True)
+                s1 = self._evolve_st(rho_init, max(tau_ns, 0.5), 16, eps_ctrl, phys, p, include_dbz=True, tc_override=phys["t_c_xgate_uEV"])
                 rho_post = s1["rho_end"]
-                self.params["eps_uEV"] = eps_ctrl
+                self.params["eps_uEV"] = float(phys["eps_park_uEV"])
                 self.stage_label = f"ΔB_z OSC τ={tau_ns:.0f}ns"
                 self._append_hist(s1["ps11"], s1["ps02"], s1["pt0"], s1["ptm"], s1["ptp"])
 

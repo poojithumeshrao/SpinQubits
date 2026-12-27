@@ -1452,12 +1452,17 @@
       const dBxUeV = gAvg * MU_B_UEV_T * dBxEff;
       const fDbz = Math.abs(dBzUeV) / H_UEV_GHZ * 1e3;
       const tc = this._tcFromVbm(p.BM);
+      const tcXgate = this._tcFromVbm(p.BM - 0.16);
+      const epsPark = -15.0;
+      const tcPark = this._tcFromVbm(p.BM + 0.10);
       const [eS, eSe, Jnow, ps02Eq] = this._exch(p.eps_uEV, tc);
-      const [, , Jctrl] = this._exch(p.eps_ctrl_uEV, tc);
+      const [, , Jctrl] = this._exch(p.eps_ctrl_uEV, tcXgate);
+      const [, , Jpark] = this._exch(epsPark, tcPark);
       const [, , Jj] = this._exch(p.eps_j_uEV, tc);
       const [, , , ps02Ro] = this._exch(p.eps_read_uEV, tc);
       const fJ = (Jnow / H_UEV_GHZ) * 1e3;
       const fJctrl = (Jctrl / H_UEV_GHZ) * 1e3;
+      const fJpark = (Jpark / H_UEV_GHZ) * 1e3;
       const fJj = (Jj / H_UEV_GHZ) * 1e3;
       const fEffCtrl = Math.hypot(fDbz, fJctrl);
       const fEffJ = Math.hypot(fDbz, fJj);
@@ -1468,7 +1473,8 @@
         dBz_uEV: dBzUeV, dBx_uEV: dBxUeV,
         f_dbz_MHz: fDbz, f_eff_ctrl_MHz: fEffCtrl,
         pi_dbz_ns: fDbz > 0.05 ? 500.0 / fEffCtrl : 0.0,
-        t_c_uEV: tc, J_uEV: Jnow, J_MHz: fJ, J_ctrl_MHz: fJctrl,
+        t_c_uEV: tc, t_c_xgate_uEV: tcXgate, t_c_park_uEV: tcPark, eps_park_uEV: epsPark,
+        J_uEV: Jnow, J_MHz: fJ, J_ctrl_MHz: fJctrl, J_park_MHz: fJpark,
         J_j_MHz: fJj, pi_j_ns: fEffJ > 0.05 ? 500.0 / fEffJ : 0.0,
         f_eff_MHz: Math.hypot(fJ, fDbz),
         p_s02_eq: ps02Eq, p_s02_ro: ps02Ro,
@@ -1486,11 +1492,11 @@
       return [r, im];
     }
 
-    _evolveST(rhoR, rhoI, tNs, nPts, eps, phys, p, includeDbz = true) {
+    _evolveST(rhoR, rhoI, tNs, nPts, eps, phys, p, includeDbz = true, tcOverride = null) {
       const tUs = Math.max(tNs * 1e-3, 1e-5);
       const Hr = new Float64Array(25), Hi = new Float64Array(25);
       const K = K_UEV_TO_RAD_US;
-      const tc = phys.t_c_uEV, ez = phys.E_Z_uEV;
+      const tc = tcOverride === null ? phys.t_c_uEV : tcOverride, ez = phys.E_Z_uEV;
       const dbz = includeDbz ? phys.dBz_uEV : 0.0;
       const dbx = includeDbz ? phys.dBx_uEV : 0.0;
       Hr[12] = -ez * K; Hr[18] = ez * K; Hr[24] = -eps * K;
@@ -1824,13 +1830,20 @@
         this._appendHist(Array(12).fill(0.25), Array(12).fill(0), Array(12).fill(0.25), Array(12).fill(0.25), Array(12).fill(0.25));
         anim = this._packFrames(20, Array(20).fill(0.25), Array(20).fill(0), Array(20).fill(0.25), Array(20).fill(0.25), Array(20).fill(0.25), Array(20).fill(p.eps_ctrl_uEV), Array(20).fill(0), "UNPOLARIZED (1,1) MIX: 25% S, 75% T — click PSB Readout to test contrast!", "init_mix");
       } else if (kind === "dbz_pulse") {
-        const epsCtrl = p.eps_ctrl_uEV, tNs = Math.max(p.t_dbz_ns, 2);
-        this.params.eps_uEV = epsCtrl; p = { ...this.params }; phys = this.extractPhysics(p);
-        const r = this._evolveST(this.rhoR, this.rhoI, tNs, 36, epsCtrl, phys, p, true);
+        const epsCtrl = p.eps_ctrl_uEV, epsPark = phys.eps_park_uEV, tNs = Math.max(p.t_dbz_ns, 1);
+        this.params.eps_uEV = epsPark; p = { ...this.params }; phys = this.extractPhysics(p);
+        const r = this._evolveST(this.rhoR, this.rhoI, tNs, 36, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
         this.rhoR = r.rhoR; this.rhoI = r.rhoI;
-        this.stageLabel = `ΔB_z PULSE (${tNs.toFixed(0)} ns): P(T0)=${r.pt0[35].toFixed(2)}`;
+        this.stageLabel = `X-GATE (${tNs.toFixed(1)} ns) · J-PARK`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
-        anim = this._packFrames(34, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, Array(34).fill(epsCtrl), Array(34).fill(0), `ΔB_z ROTATION (${tNs.toFixed(0)} ns @ f_ΔBz=${phys.f_dbz_MHz.toFixed(1)} MHz): P(T0)=${r.pt0[35].toFixed(2)}`, "dbz_pulse");
+        const nE = 5, nM = 30, N = nE + nM + nE;
+        const epsBox = [...Array(nE).fill(epsPark), ...Array(nM).fill(epsCtrl), ...Array(nE).fill(epsPark)];
+        const bmBox = [...Array(nE).fill(0.10), ...Array(nM).fill(-0.16), ...Array(nE).fill(0.10)];
+        const sM = linspace(0, 1, nM);
+        const pad = arr => [...Array(nE).fill(arr[0]), ...interpArr(sM, arr), ...Array(nE).fill(arr[arr.length - 1])];
+        const rotDeg = phys.pi_dbz_ns > 0 ? 180.0 * (tNs / phys.pi_dbz_ns) : 0;
+        anim = this._packFrames(N, pad(r.ps11), pad(r.ps02), pad(r.pt0), pad(r.ptm), pad(r.ptp), epsBox, bmBox,
+          `X-GATE (${tNs.toFixed(1)} ns ≈ ${rotDeg.toFixed(0)}°): J≈${phys.J_ctrl_MHz.toFixed(2)} MHz during rot → immediately parked at J=${phys.J_park_MHz.toFixed(0)} MHz! P(T0)=${r.pt0[35].toFixed(2)}`, "dbz_pulse");
       } else if (kind === "j_pulse") {
         const epsPrev = p.eps_uEV, epsJ = p.eps_j_uEV, tNs = Math.max(p.t_j_ns, 2);
         this.params.eps_uEV = epsJ; p = { ...this.params }; phys = this.extractPhysics(p);
@@ -1871,8 +1884,8 @@
         const eps1 = linspace(epsRo, epsCtrl, 10);
         const ps02_1 = eps1.map(e => this._exch(e, phys.t_c_uEV)[3]), ps11_1 = ps02_1.map(v => 1 - v);
         this._appendHist(ps11_1, ps02_1, Array(10).fill(0), Array(10).fill(0), Array(10).fill(0));
-        const [kR, kI] = this._groundSingletDM(epsCtrl, phys.t_c_uEV);
-        const s2 = this._evolveST(kR, kI, tPi, 18, epsCtrl, phys, p, true);
+        const [kR, kI] = this._groundSingletDM(epsCtrl, phys.t_c_xgate_uEV);
+        const s2 = this._evolveST(kR, kI, tPi, 18, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
         this._appendHist(s2.ps11, s2.ps02, s2.pt0, s2.ptm, s2.ptp);
         shot = this._mcPsbShot([0, 1, 2, 3, 4].map(i => s2.rhoR[i * 5 + i]), phys, p, 25.0, 0.25); this.lastShot = shot;
         const r3 = this._evolveST(s2.rhoR, s2.rhoI, 250, 18, epsRo, phys, p, false);
@@ -1912,15 +1925,15 @@
       const [kR, kI] = this._groundSingletDM(epsCtrl, phys.t_c_uEV);
       let postR, postI;
       if (mode === "josc") {
-        const tH = phys.pi_dbz_ns > 1 ? Math.max(0.5 * phys.pi_dbz_ns, 2) : 18;
-        const s1 = this._evolveST(kR, kI, tH, 10, epsCtrl, phys, p, true);
+        const tH = phys.pi_dbz_ns > 1 ? Math.max(0.5 * phys.pi_dbz_ns, 2) : 16;
+        const s1 = this._evolveST(kR, kI, tH, 10, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
         const s2 = this._evolveST(s1.rhoR, s1.rhoI, Math.max(tauNs, 0.5), 14, epsJ, phys, p, true);
-        const s3 = this._evolveST(s2.rhoR, s2.rhoI, tH, 10, epsCtrl, phys, p, true);
+        const s3 = this._evolveST(s2.rhoR, s2.rhoI, tH, 10, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
         postR = s3.rhoR; postI = s3.rhoI; this.params.eps_uEV = epsJ; this.stageLabel = `J-RAMSEY τ=${tauNs.toFixed(0)}ns`;
         this._appendHist(s2.ps11, s2.ps02, s2.pt0, s2.ptm, s2.ptp);
       } else {
-        const s1 = this._evolveST(kR, kI, Math.max(tauNs, 0.5), 16, epsCtrl, phys, p, true);
-        postR = s1.rhoR; postI = s1.rhoI; this.params.eps_uEV = epsCtrl; this.stageLabel = `ΔB_z OSC τ=${tauNs.toFixed(0)}ns`;
+        const s1 = this._evolveST(kR, kI, Math.max(tauNs, 0.5), 16, epsCtrl, phys, p, true, phys.t_c_xgate_uEV);
+        postR = s1.rhoR; postI = s1.rhoI; this.params.eps_uEV = phys.eps_park_uEV; this.stageLabel = `ΔB_z OSC τ=${tauNs.toFixed(0)}ns`;
         this._appendHist(s1.ps11, s1.ps02, s1.pt0, s1.ptm, s1.ptp);
       }
       const post = [0, 1, 2, 3, 4].map(i => postR[i * 5 + i]);
