@@ -901,7 +901,7 @@ class SingletTripletEngine:
                     anim = self._pack_st_frames(
                         len(d1), ps11, ps02, z_tr, z_tr, z_tr,
                         eps_tr, dv_bm,
-                        "LOAD 2e⁻ → |S(0,2)⟩: 1. e⁻#1→D1 (1,0) → 2. Shuttle→D2 (0,1) → 3. e⁻#2→D1 (1,1) → 4. ε>+ε_PSB |S(0,2)⟩!",
+                        "Loaded 2e- into |S(0,2)>: (0,0) -> (1,0) -> (0,1) -> (1,1) -> (0,2).",
                         "load_2e", dv_bres_a=dv_bres, bridge_a=bridge, d1_s_a=d1, d2_s_a=d2, iset_a=iset,
                     )
                 else:
@@ -916,7 +916,7 @@ class SingletTripletEngine:
                     anim = self._pack_st_frames(
                         N, r["ps11"], ps02_r, r["pt0"], r["ptm"], r["ptp"],
                         eps_tr, 0.04 * np.sin(np.pi * np.linspace(0, 1, N)),
-                        f"RE-INIT |S(0,2)⟩: ε pulsed to +{eps_ro:.0f} µeV → both electrons reset to Dot 2 singlet!",
+                        f"Re-initialized |S(0,2)> at eps = +{eps_ro:.0f} ueV (both electrons in Dot 2).",
                         "init_s",
                     )
 
@@ -926,7 +926,7 @@ class SingletTripletEngine:
                 anim = self._pack_st_frames(
                     N, np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N), np.zeros(N),
                     np.full(N, p["eps_uEV"]), np.zeros(N),
-                    "[EMPTY (0,0)!] Click 'Load 2e⁻ → |S(0,2)⟩' first to load 2 electrons from the reservoir.",
+                    "Empty (0,0): load 2 electrons into |S(0,2)> first.",
                     "empty_warn", d1_s_a=np.zeros(N), d2_s_a=np.zeros(N), iset_a=np.full(N, I_SET_00),
                 )
 
@@ -959,7 +959,7 @@ class SingletTripletEngine:
                 anim = self._pack_st_frames(
                     N, ps11_tr, ps02_tr, pt0_tr, ptm_tr, ptp_tr,
                     eps_tr, 0.14 * np.sin(np.pi * s),
-                    f"SEPARATE → |S(1,1)⟩: ε swept {eps_prev:.0f} → {eps_ctrl:.0f} µeV across avoided crossing (1 electron returns to Dot 1)!",
+                    f"Separated to |S(1,1)>: detuning swept {eps_prev:.0f} to {eps_ctrl:.0f} ueV across avoided crossing.",
                     "sep_s",
                 )
 
@@ -1044,7 +1044,7 @@ class SingletTripletEngine:
                 anim = self._pack_st_frames(
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     r["eps_a"], r["bm_a"],
-                    f"EXCHANGE Z(π) GATE (adiabatic {r['t_hold_ns']:.2f} ns hold + 0.65 ns C² ramps @ ε={eps_z:.0f} µeV, J={f_jz:.0f} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!",
+                    f"Z(pi) exchange gate: {r['t_hold_ns']:.2f} ns hold + 0.65 ns adiabatic ramps at eps = {eps_z:.0f} ueV (J = {f_jz:.0f} MHz).",
                     "j_pulse", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
@@ -1091,7 +1091,7 @@ class SingletTripletEngine:
                 anim = self._pack_st_frames(
                     N, r["ps11"], r["ps02"], r["pt0"], r["ptm"], r["ptp"],
                     eps_tr, 0.08 * np.sin(np.pi * np.linspace(0, 1, N)),
-                    f"S–T− CROSSING (ε={eps_stm:+.1f} µeV, J≈E_Z={phys['E_Z_uEV']:.1f} µeV): ΔB_x mixes |S⟩ ↔ |T−⟩ (P(T−)={ptm_end:.2f})!",
+                    f"S-T- crossing (eps = {eps_stm:+.1f} ueV, J ≈ E_Z = {phys['E_Z_uEV']:.1f} ueV): P(T-) = {ptm_end:.2f}.",
                     "st_minus", rx_a=r["rx"], ry_a=r["ry"], rz_a=r["rz"],
                 )
 
@@ -1121,9 +1121,9 @@ class SingletTripletEngine:
                 )
                 self.stage_label = f"PSB RO: {shot['detected_label']} (true {shot['true_state']})"
                 if shot["detected_triplet"]:
-                    lbl = f"PSB BLOCKADED → TRIPLET |{shot['true_state']}⟩: electron stays in Dot 1, I_SET HIGH ({shot['i_mean']:.2f} nA)!"
+                    lbl = f"PSB blockaded, detected triplet |{shot['true_state']}> (I_SET = {shot['i_mean']:.2f} nA)."
                 else:
-                    lbl = f"PSB UNBLOCKED → SINGLET |S(0,2)⟩ (true {shot['true_state']}): tunnels to Dot 2, I_SET LOW ({shot['i_mean']:.2f} nA)!"
+                    lbl = f"PSB unblocked, detected singlet |S(0,2)> (true {shot['true_state']}, I_SET = {shot['i_mean']:.2f} nA)."
                 anim = self._pack_st_frames(
                     N, np.maximum(0.0, p11_a - pt_a), ps02_a, pt_a, np.zeros(len(pt_a)), np.zeros(len(pt_a)),
                     eps_tr, 0.10 * np.sin(np.pi * t_f), lbl, "psb_readout", shot_upto=t_f,
@@ -1196,7 +1196,7 @@ class SingletTripletEngine:
                 )
 
             if anim is not None and kind not in ("mag_on", "mag_off") and phys["E_Z_uEV"] < 5.0:
-                anim["label"] = "[NO B_z: T−/T0/T+ degenerate!] " + anim["label"]
+                anim["label"] = "B_z is OFF (T-/T0/T+ degenerate). " + anim["label"]
             return self._build_snapshot(p, anim=anim, shot=shot)
 
     def run_exp_point(self, mode, value, shots=24, updates=None):

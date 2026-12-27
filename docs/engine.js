@@ -1368,7 +1368,7 @@
         };
       }
       if (anim && kind !== "mag_on" && kind !== "mag_off" && phys.E_Z_lo < 5) {
-        anim.label = "[NO B_z: E↓=E↑ degenerate!] " + anim.label;
+        anim.label = "B_z is OFF (E_down = E_up degenerate). " + anim.label;
       }
       return this._buildSnapshot(p, anim, shot);
     }
@@ -1905,7 +1905,7 @@
           const z = Array(ld.ps11.length).fill(0);
           this._appendHist(ld.ps11, ld.ps02, z, z, z, ld.iset);
           anim = this._packFrames(ld.d1.length, ld.ps11, ld.ps02, z, z, z, ld.epsTr, ld.dvBm,
-            "LOAD 2e⁻ → |S(0,2)⟩: 1. e⁻#1→D1 (1,0) → 2. Shuttle→D2 (0,1) → 3. e⁻#2→D1 (1,1) → 4. ε>+ε_PSB |S(0,2)⟩!",
+            "Loaded 2e- into |S(0,2)>: (0,0) -> (1,0) -> (0,1) -> (1,1) -> (0,2).",
             "load_2e", null, { dvBres: ld.dvBres, bridge: ld.bridge, d1S: ld.d1, d2S: ld.d2, iset: ld.iset });
         } else {
           const r = this._evolveST(this.rhoR, this.rhoI, 600, 32, epsRo, phys, p, false);
@@ -1913,12 +1913,12 @@
           [this.rhoR, this.rhoI] = dm5(4);
           this.stageLabel = "INIT |S(0,2)⟩";
           this._appendHist(r.ps11, ps02Ramp, r.pt0, r.ptm, r.ptp);
-          anim = this._packFrames(30, r.ps11, ps02Ramp, r.pt0, r.ptm, r.ptp, linspace(epsPrev, epsRo, 30), linspace(0, 1, 30).map(t => 0.04 * Math.sin(Math.PI * t)), `RE-INIT |S(0,2)⟩: ε pulsed to +${epsRo.toFixed(0)} µeV → singlet in Dot 2!`, "init_s");
+          anim = this._packFrames(30, r.ps11, ps02Ramp, r.pt0, r.ptm, r.ptp, linspace(epsPrev, epsRo, 30), linspace(0, 1, 30).map(t => 0.04 * Math.sin(Math.PI * t)), `Re-initialized |S(0,2)> at eps = +${epsRo.toFixed(0)} ueV (both electrons in Dot 2).`, "init_s");
         }
       } else if (["sep_s", "dbz_pulse", "rx2_gate", "z_gate", "j_pulse", "st_minus", "psb_readout"].includes(kind) && this.chargeState === "00") {
         const N = 10, z = Array(N).fill(0);
         anim = this._packFrames(N, z, z, z, z, z, Array(N).fill(p.eps_uEV), z,
-          "[EMPTY (0,0)!] Click 'Load 2e⁻ → |S(0,2)⟩' first to load 2 electrons from the reservoir.",
+          "Empty (0,0): load 2 electrons into |S(0,2)> first.",
           "empty_warn", null, { d1S: z, d2S: z, iset: Array(N).fill(this.I_SET_00) });
       } else if (kind === "sep_s") {
         const epsPrev = p.eps_uEV, epsCtrl = p.eps_ctrl_uEV;
@@ -1935,7 +1935,7 @@
         this.rhoR = rNew; this.rhoI = kI;
         this.stageLabel = `SEPARATED |S(1,1)⟩ (ε=${epsCtrl.toFixed(0)} µeV)`;
         this._appendHist(ps11Tr, ps02Tr, Array(30).fill(pr[1]), Array(30).fill(pr[2]), Array(30).fill(pr[3]));
-        anim = this._packFrames(30, ps11Tr, ps02Tr, Array(30).fill(pr[1]), Array(30).fill(pr[2]), Array(30).fill(pr[3]), epsTr, s.map(t => 0.14 * Math.sin(Math.PI * t)), `SEPARATE → |S(1,1)⟩: ε swept ${epsPrev.toFixed(0)} → ${epsCtrl.toFixed(0)} µeV!`, "sep_s");
+        anim = this._packFrames(30, ps11Tr, ps02Tr, Array(30).fill(pr[1]), Array(30).fill(pr[2]), Array(30).fill(pr[3]), epsTr, s.map(t => 0.14 * Math.sin(Math.PI * t)), `Separated to |S(1,1)>: detuning swept ${epsPrev.toFixed(0)} to ${epsCtrl.toFixed(0)} ueV.`, "sep_s");
       } else if (kind === "init_st_mix") {
         this.chargeState = "2e";
         this.params.eps_uEV = p.eps_ctrl_uEV; p = { ...this.params };
@@ -1972,7 +1972,7 @@
         this.stageLabel = `Z(π) (${r.tTotalNs.toFixed(2)} ns, J=${fJz.toFixed(0)} MHz)`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
         anim = this._packFrames(r.ps11.length, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, r.epsA, r.bmA,
-          `EXCHANGE Z(π) GATE (adiabatic ${r.tHoldNs.toFixed(2)} ns hold + 0.65 ns C² ramps @ ε=${epsZ.toFixed(0)} µeV, J=${fJz.toFixed(0)} MHz ≫ f_ΔBz): 180° phase flip on S–T0 equator!`, "j_pulse");
+          `Z(pi) exchange gate: ${r.tHoldNs.toFixed(2)} ns hold + 0.65 ns adiabatic ramps at eps = ${epsZ.toFixed(0)} ueV (J = ${fJz.toFixed(0)} MHz).`, "j_pulse");
       } else if (kind === "j_pulse") {
         const epsCtrl = p.eps_ctrl_uEV, epsJ = p.eps_j_uEV, tNs = Math.max(p.t_j_ns, 2);
         const tRamp = Math.min(0.65, Math.max(0.30, 0.25 * tNs));
@@ -1990,7 +1990,7 @@
         this.rhoR = r.rhoR; this.rhoI = r.rhoI;
         this.stageLabel = `S–T− CROSSING (P(T−)=${r.ptm[37].toFixed(2)})`;
         this._appendHist(r.ps11, r.ps02, r.pt0, r.ptm, r.ptp);
-        anim = this._packFrames(36, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, linspace(epsPrev, epsStm, 36), linspace(0, 1, 36).map(t => 0.08 * Math.sin(Math.PI * t)), `S–T− CROSSING (ε=${epsStm.toFixed(1)} µeV): ΔB_x mixes |S⟩ ↔ |T−⟩ (P(T−)=${r.ptm[37].toFixed(2)})!`, "st_minus");
+        anim = this._packFrames(36, r.ps11, r.ps02, r.pt0, r.ptm, r.ptp, linspace(epsPrev, epsStm, 36), linspace(0, 1, 36).map(t => 0.08 * Math.sin(Math.PI * t)), `S-T- crossing (eps = ${epsStm.toFixed(1)} ueV): P(T-) = ${r.ptm[37].toFixed(2)}.`, "st_minus");
       } else if (kind === "psb_readout") {
         const epsPrev = p.eps_uEV, epsRo = p.eps_read_uEV;
         this.params.eps_uEV = epsRo; p = { ...this.params }; phys = this.extractPhysics(p);
@@ -2002,7 +2002,7 @@
         const s11A = shot.p11_t.map((v, i) => Math.max(0, v - shot.pt_t[i]));
         this._appendHist(interpArr(tf, s11A), interpArr(tf, shot.ps02_t), interpArr(tf, shot.pt_t), Array(N).fill(0), Array(N).fill(0));
         this.stageLabel = `PSB RO: ${shot.detected_label} (true ${shot.true_state})`;
-        const lbl = shot.detected_triplet ? `PSB BLOCKADED → TRIPLET |${shot.true_state}⟩: I_SET HIGH (${shot.i_mean.toFixed(2)} nA)!` : `PSB UNBLOCKED → SINGLET |S(0,2)⟩ (true ${shot.true_state}): I_SET LOW (${shot.i_mean.toFixed(2)} nA)!`;
+        const lbl = shot.detected_triplet ? `PSB blockaded, detected triplet |${shot.true_state}> (I_SET = ${shot.i_mean.toFixed(2)} nA).` : `PSB unblocked, detected singlet |S(0,2)> (true ${shot.true_state}, I_SET = ${shot.i_mean.toFixed(2)} nA).`;
         anim = this._packFrames(N, s11A, shot.ps02_t, shot.pt_t, Array(shot.pt_t.length).fill(0), Array(shot.pt_t.length).fill(0), tf.map(t => epsPrev + (epsRo - epsPrev) * Math.min(1, t / 0.14)), tf.map(t => 0.10 * Math.sin(Math.PI * t)), lbl, "psb_readout", tf);
       } else if (kind === "full") {
         const epsRo = p.eps_read_uEV, epsCtrl = p.eps_ctrl_uEV;
@@ -2041,7 +2041,7 @@
         );
       }
       if (anim && kind !== "mag_on" && kind !== "mag_off" && phys.E_Z_uEV < 5) {
-        anim.label = "[NO B_z: T−/T0/T+ degenerate!] " + anim.label;
+        anim.label = "B_z is OFF (T-/T0/T+ degenerate). " + anim.label;
       }
       return this._buildSnapshot(p, anim, shot);
     }

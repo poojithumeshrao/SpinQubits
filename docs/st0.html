@@ -73,26 +73,38 @@
     .status-bar {
       display: flex; align-items: center; gap: 10px; flex-shrink: 0;
       padding: 5px 12px; border-bottom: 1px solid var(--border);
-      border-left: 4px solid #0284c7; background: #091326;
+      border-left: 3px solid #38bdf8; background: #0a1324;
       font-size: 11px; line-height: 1.3; transition: background 0.18s, border-color 0.18s;
     }
-    .status-bar.info { border-left-color: #38bdf8; background: #091326; }
-    .status-bar.ok   { border-left-color: #10b981; background: #062018; }
-    .status-bar.warn { border-left-color: #f59e0b; background: #261705; }
-    .status-bar.err  { border-left-color: #f43f5e; background: #290b12; }
-    .status-bar.flash { animation: sbPulse 0.45s ease-out; }
+    .status-bar.info { border-left-color: #38bdf8; background: #0a1324; }
+    .status-bar.ok   { border-left-color: #10b981; background: #071e18; }
+    .status-bar.warn { border-left-color: #f59e0b; background: #1f1407; }
+    .status-bar.err  { border-left-color: #f43f5e; background: #220b12; }
+    .status-bar.flash { animation: sbPulse 0.4s ease-out; }
     @keyframes sbPulse {
-      0% { filter: brightness(1.55); }
+      0% { filter: brightness(1.38); }
       100% { filter: brightness(1); }
     }
     .sb-badges { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
-    .sb-sep { width: 1px; height: 16px; background: #26354d; flex-shrink: 0; }
-    .sb-msg { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-    .sb-icon { font-size: 12px; flex-shrink: 0; }
-    .sb-txt { font-size: 11px; font-weight: 500; color: #e2e8f0; }
-    .status-bar.ok .sb-txt   { color: #a7f3d0; }
-    .status-bar.warn .sb-txt { color: #fde68a; }
-    .status-bar.err .sb-txt  { color: #fecdd3; font-weight: 600; }
+    .sb-sep { width: 1px; height: 15px; background: #26354d; flex-shrink: 0; }
+    .sb-msg { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .sb-level {
+      display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+      padding: 1px 6px; border-radius: 3px; font-size: 8.5px; font-weight: 700;
+      letter-spacing: 0.6px; text-transform: uppercase;
+      background: rgba(56,189,248,0.12); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.3);
+    }
+    .sb-dot { width: 6px; height: 6px; border-radius: 50%; background: #38bdf8; flex-shrink: 0; }
+    .status-bar.ok .sb-level   { background: rgba(16,185,129,0.14); color: #6ee7b7; border-color: rgba(16,185,129,0.35); }
+    .status-bar.ok .sb-dot     { background: #10b981; }
+    .status-bar.warn .sb-level { background: rgba(245,158,11,0.14); color: #fcd34d; border-color: rgba(245,158,11,0.38); }
+    .status-bar.warn .sb-dot   { background: #f59e0b; }
+    .status-bar.err .sb-level  { background: rgba(244,63,94,0.16); color: #fda4af; border-color: rgba(244,63,94,0.42); }
+    .status-bar.err .sb-dot    { background: #f43f5e; }
+    .sb-txt { font-size: 10.8px; font-weight: 500; color: #dbeafe; }
+    .status-bar.ok .sb-txt   { color: #d1fae5; }
+    .status-bar.warn .sb-txt { color: #fef3c7; }
+    .status-bar.err .sb-txt  { color: #ffe4e6; font-weight: 600; }
     button {
       background: #1e293b; color: var(--text); border: 1px solid #334155;
       border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
@@ -120,9 +132,12 @@
     .seq-rail {
       flex: 1; min-height: 0;
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 9px; display: flex; flex-direction: column; gap: 5px;
-      overflow-y: auto;
+      padding: 8px 9px; display: flex; flex-direction: column; gap: 6px;
+      overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2c3c56 transparent;
     }
+    .seq-rail::-webkit-scrollbar { width: 5px; }
+    .seq-rail::-webkit-scrollbar-track { background: transparent; }
+    .seq-rail::-webkit-scrollbar-thumb { background: #2c3c56; border-radius: 4px; }
     .bloch-card {
       flex-shrink: 0; height: 222px;
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -145,19 +160,19 @@
       color: #64748b; margin-top: 3px; padding-top: 4px; border-top: 1px dashed #1e293b;
     }
     .seq-list {
-      position: relative; display: flex; flex-direction: column; gap: 4px; padding-left: 24px;
+      position: relative; display: flex; flex-direction: column; gap: 6px; padding-left: 25px;
     }
     .seq-list::before {
-      content: ""; position: absolute; left: 9px; top: 10px; bottom: 10px;
-      width: 2px; background: linear-gradient(180deg, #f59e0b 0%, #0891b2 35%, #7c3aed 65%, #10b981 100%);
-      opacity: 0.65; border-radius: 2px;
+      content: ""; position: absolute; left: 9px; top: 12px; bottom: 12px;
+      width: 1.5px; background: linear-gradient(180deg, #b45309 0%, #0e7490 35%, #6d28d9 68%, #0f766e 100%);
+      opacity: 0.7; border-radius: 2px;
     }
-    .seq-step { position: relative; display: flex; align-items: center; }
+    .seq-step { position: relative; display: flex; align-items: flex-start; }
     .seq-step::before {
       content: attr(data-step);
-      position: absolute; left: -24px; width: 20px; height: 20px;
+      position: absolute; left: -25px; top: 7px; width: 19px; height: 19px;
       border-radius: 50%; background: #0f172a; border: 1.5px solid #334155;
-      color: #e2e8f0; font-size: 9.5px; font-weight: 800;
+      color: #e2e8f0; font-size: 9px; font-weight: 700;
       display: flex; align-items: center; justify-content: center;
       box-shadow: 0 0 0 2px var(--panel);
     }
@@ -167,18 +182,17 @@
     .seq-step[data-tone="green"]::before { border-color: #10b981; color: #a7f3d0; background: #05261b; }
     .seq-step[data-tone="teal"]::before  { border-color: #2dd4bf; color: #99f6e4; background: #042f2e; }
     .seq-step[data-tone="slate"]::before { border-color: #64748b; color: #cbd5e1; background: #111827; }
-    .seq-arrow {
-      position: relative; height: 5px; margin: -2px 0; padding-left: 24px;
-      font-size: 8px; line-height: 5px; color: #475569; text-align: center;
-    }
     .seq-rail button {
-      width: 100%; text-align: left; padding: 5px 7px; font-size: 10.2px; line-height: 1.22;
-      display: flex; flex-direction: column; gap: 1px;
+      width: 100%; display: block; text-align: left; padding: 6px 8px;
+      font-size: 10.2px; font-weight: 600; line-height: 1.25; border-radius: 6px;
+      letter-spacing: 0.1px;
     }
-    .seq-rail button .s-hint { font-size: 8.5px; font-weight: 500; opacity: 0.78; }
+    .seq-rail button .s-hint {
+      display: block; margin-top: 1.5px; font-size: 8.4px; font-weight: 400; opacity: 0.72;
+    }
     .seq-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 100%; }
-    .seq-row button { text-align: center; padding: 4px 3px; font-size: 9.8px; align-items: center; }
-    .seq-stack { display: flex; flex-direction: column; gap: 4px; }
+    .seq-row button { text-align: center; padding: 5px 4px; font-size: 9.8px; }
+    .seq-stack { display: flex; flex-direction: column; gap: 5px; }
 
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
@@ -335,72 +349,67 @@
       </nav>
     </div>
     <div class="hdr-controls">
-      <button id="btnToggleInst" onclick="toggleInstruments()">🎛 Instruments</button>
+      <button id="btnToggleInst" onclick="toggleInstruments()">Instruments</button>
     </div>
   </header>
 
   <div id="statusBar" class="status-bar warn" role="status" aria-live="polite">
     <div class="sb-badges">
-      <span class="badge empty" id="stateBadge">NO B_z · EMPTY (0,0)</span>
-      <span class="badge ok" id="psbBadge">PSB Ready ✓</span>
+      <span class="badge empty" id="stateBadge">B_z OFF · Empty (0,0)</span>
+      <span class="badge ok" id="psbBadge">PSB Ready</span>
       <span class="badge err" id="alertChip" style="display:none"></span>
     </div>
     <span class="sb-sep"></span>
     <div class="sb-msg">
-      <span class="sb-icon" id="sbIcon">⚠</span>
-      <span class="sb-txt" id="animStatus">Step 0: EMPTY (0,0), B_z = 0 T. Ramp B_z ON, then click "Load 2e⁻ → |S(0,2)⟩" to load 2 electrons sequentially from the reservoir!</span>
+      <span class="sb-level" id="sbLevel"><span class="sb-dot"></span><span id="sbLevelTxt">WARN</span></span>
+      <span class="sb-txt" id="animStatus">Step 0: Empty (0,0), B_z = 0 T. Ramp B_z ON, then load 2e- into |S(0,2)⟩.</span>
     </div>
   </div>
 
   <main>
     <div class="left-col">
     <aside class="seq-rail" aria-label="S-T0 Experiment Sequence">
-      <div class="seq-head"><span>S–T₀ Sequence</span><span style="color:var(--cyan);font-size:8.5px">TOP → DOWN</span></div>
+      <div class="seq-head"><span>S–T₀ Sequence</span><span style="color:#64748b;font-size:8px;letter-spacing:0.6px">ORDER</span></div>
       <div class="seq-list">
         <div class="seq-step" data-step="0" data-tone="amber">
-          <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#92400e;border-color:#f59e0b;color:#fef3c7">Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split T−, T0, T+ &amp; ΔB_z</span></button>
+          <button class="unload" id="btnMagnet" onclick="toggleMagnet()" style="background:#3f2708;border-color:#d97706;color:#fef3c7">Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split T−, T0, T+ and ΔB<sub>z</sub></span></button>
         </div>
-        <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="1" data-tone="cyan">
-          <button class="load" id="btnInitS" onclick="sendPulse('init_s')">Load 2e⁻ → |S(0,2)⟩<span class="s-hint">e⁻#1, e⁻#2 from reservoir</span></button>
+          <button class="load" id="btnInitS" onclick="sendPulse('init_s')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe">Load 2e<sup>−</sup> to |S(0,2)⟩<span class="s-hint">Sequential load from reservoir</span></button>
         </div>
-        <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="2" data-tone="cyan">
-          <button class="load" onclick="sendPulse('sep_s')" style="background:#0369a1;border-color:#38bdf8">Separate → |S(1,1)⟩<span class="s-hint">Sweep ε into (1,1)</span></button>
+          <button class="load" onclick="sendPulse('sep_s')" style="background:#0b3556;border-color:#0284c7;color:#e0f2fe">Separate to |S(1,1)⟩<span class="s-hint">Sweep ε into (1,1)</span></button>
         </div>
-        <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="3" data-tone="purple">
-          <div style="width:100%;display:flex;flex-direction:column;gap:3px">
-            <button class="edsr" onclick="sendPulse('dbz_pulse')">ΔB<sub>z</sub> Pulse (X-rot)<span class="s-hint">J≈0 rot → high-J park</span></button>
-            <button class="edsr" onclick="sendPulse('rx2_gate')" style="background:#5b21b6;border-color:#a78bfa" title="Exact half-π J≈0 ΔB_z X-rotation onto S–T0 equator">Rx(π/2) Gate<span class="s-hint">Half-π X → high-J park</span></button>
+          <div style="width:100%;display:flex;flex-direction:column;gap:4px">
+            <button class="edsr" onclick="sendPulse('dbz_pulse')" style="background:#2d1a5e;border-color:#7c3aed;color:#ede9fe">ΔB<sub>z</sub> Pulse (X-rot)<span class="s-hint">J ≈ 0 rotation, high-J park</span></button>
+            <button class="edsr" onclick="sendPulse('rx2_gate')" style="background:#281754;border-color:#8b5cf6;color:#ede9fe" title="Exact half-π J≈0 ΔB_z X-rotation onto S–T0 equator">Rx(π/2) Gate<span class="s-hint">Half-π X rotation, high-J park</span></button>
           </div>
         </div>
-        <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="4" data-tone="purple">
-          <button class="edsr" onclick="sendPulse('z_gate')" style="background:#1e3a8a;border-color:#60a5fa" title="Calibrated exchange J π-pulse (ε=-25 µeV, BM +0.10 V) rotating 180° around Z">Z(π) Gate (Exchange)<span class="s-hint">180° phase flip @ J≫ΔB_z</span></button>
+          <button class="edsr" onclick="sendPulse('z_gate')" style="background:#172b52;border-color:#3b82f6;color:#dbeafe" title="Calibrated adiabatic exchange J π-pulse (ε=-25 µeV, BM +0.10 V) rotating 180° around Z">Z(π) Gate (Exchange)<span class="s-hint">Adiabatic 180° phase flip</span></button>
         </div>
-        <div class="seq-arrow">▼</div>
         <div class="seq-step" data-step="5" data-tone="teal">
-          <button class="ro" onclick="sendPulse('psb_readout')" style="background:#0f766e;border-color:#2dd4bf">PSB Readout<span class="s-hint">S→(0,2) vs T blockaded</span></button>
+          <button class="ro" onclick="sendPulse('psb_readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1">PSB Readout<span class="s-hint">S to (0,2) vs T blockaded</span></button>
         </div>
       </div>
 
       <div class="seq-sub">Physics Demos</div>
       <div class="seq-stack">
-        <button class="unload" onclick="sendPulse('st_minus')" style="background:#7c2d12;border-color:#fb923c;color:#ffedd5" title="Park detuning at J(ε) = E_Z where ΔB_x couples |S⟩ and |T−⟩">S–T− Crossing<span class="s-hint">Leakage via ΔB_x</span></button>
+        <button class="unload" onclick="sendPulse('st_minus')" style="background:#3f1d0e;border-color:#ea580c;color:#ffedd5" title="Park detuning at J(ε) = E_Z where ΔB_x couples |S⟩ and |T−⟩">S–T− Crossing<span class="s-hint">Leakage via ΔB<sub>x</sub></span></button>
         <button onclick="sendPulse('init_st_mix')" title="Load unpolarized 25% S / 75% T mix to verify PSB readout contrast">Load S/T Mix (25/75)<span class="s-hint">Test PSB contrast</span></button>
       </div>
       <div class="seq-row">
-        <button onclick="sendPulse('full')">▶ Full Seq</button>
-        <button onclick="sendPulse('reset')">↺ Reset</button>
+        <button onclick="sendPulse('full')">Full Seq</button>
+        <button onclick="sendPulse('reset')">Reset</button>
       </div>
 
       <div class="seq-sub">Live Experiments</div>
       <div class="seq-stack">
-        <button onclick="calibratePi()" title="Snap t_ΔBz and t_J to exact calibrated π-pulse durations (including residual exchange J_ctrl)">◎ Calibrate π (X / Z)<span class="s-hint">Match t_ΔBz to exact π</span></button>
-        <button class="exp" onclick="runDbzOsc()">Run ΔB<sub>z</sub> Osc (S↔T0)</button>
+        <button onclick="calibratePi()" title="Snap t_ΔBz and t_J to exact calibrated π-pulse durations (including residual exchange J_ctrl)">Calibrate π (X / Z)<span class="s-hint">Match t<sub>ΔBz</sub> to exact π</span></button>
+        <button class="exp" onclick="runDbzOsc()">Run ΔB<sub>z</sub> Osc (S–T0)</button>
         <button class="exp" onclick="runJOsc()">Run J(ε) Ramsey</button>
-        <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">■ Stop Sweep</button>
+        <button class="unload" id="btnStopExp" onclick="stopExperiment()" style="display:none;text-align:center">Stop Sweep</button>
       </div>
     </aside>
     <section class="bloch-card" aria-label="Live S-T0 Bloch Sphere">
@@ -478,7 +487,7 @@
 
   <div class="inst-drawer hidden" id="instDrawer">
     <div class="drawer-head" id="instDrawerHead">
-      <span>🎛 External Instrument Rack &amp; Signal Bus <span class="hint">— drag header to move · click Instruments or press Esc to hide</span></span>
+      <span>External Instrument Rack &amp; Signal Bus <span class="hint">— drag header to move · click Instruments or press Esc to hide</span></span>
       <button onclick="toggleInstruments()">× Close</button>
     </div>
     <div class="bus-strip">
@@ -667,7 +676,7 @@ function toggleInstruments(forceState=null) {
   const btn = document.getElementById("btnToggleInst");
   if (btn) {
     btn.classList.toggle("exp", instOpen);
-    btn.textContent = instOpen ? "🎛 Hide Instruments" : "🎛 Instruments";
+    btn.textContent = instOpen ? "Hide Instruments" : "Instruments";
   }
 }
 
@@ -1014,20 +1023,20 @@ function renderEnergyDiagram(lv, ph, epsMark=null, eSMark=null) {
 
 function setStatus(msg, tone) {
   const bar = document.getElementById("statusBar");
-  const icon = document.getElementById("sbIcon");
+  const lvl = document.getElementById("sbLevelTxt");
   const txt = document.getElementById("animStatus");
   if (!txt) return;
-  const s = String(msg || "");
+  const s = String(msg || "").replace(/^\s*\[[^\]]+\]\s*/g, "").trim();
   let t = tone;
   if (!t) {
-    if (/\[EMPTY|error|failed/i.test(s)) t = "err";
-    else if (/required|Turn ON|HOTSPOT|DEGENERATE|Raise ε_PSB|misaligned/i.test(s)) t = "warn";
-    else if (/CALIBRATED|BLOCKADED|UNBLOCKED|LOADED|RE-INIT|INIT \|S|Z\(π\)/i.test(s)) t = "ok";
+    if (/empty \(0,0\)|error|failed/i.test(String(msg || ""))) t = "err";
+    else if (/required|turn on|hotspot|degenerate|raise ε_psb|misaligned|b_z is off|no b_z/i.test(String(msg || ""))) t = "warn";
+    else if (/calibrated|blockaded|unblocked|loaded|re-init|init \|s|z\(pi\)/i.test(s)) t = "ok";
     else t = "info";
   }
-  const icons = { info: "ℹ", ok: "✓", warn: "⚠", err: "⛔" };
+  const labels = { info: "INFO", ok: "READY", warn: "WARN", err: "ERROR" };
   txt.textContent = s;
-  if (icon) icon.textContent = icons[t] || "ℹ";
+  if (lvl) lvl.textContent = labels[t] || "INFO";
   if (bar) {
     bar.className = `status-bar ${t}`;
     void bar.offsetWidth;
@@ -1075,16 +1084,16 @@ function renderState(st) {
   const btnInit = document.getElementById("btnInitS");
   if (btnInit) {
     btnInit.innerHTML = st.charge_state === "00"
-      ? 'Load 2e⁻ → |S(0,2)⟩<span class="s-hint">e⁻#1, e⁻#2 from reservoir</span>'
-      : 'Re-Init |S(0,2)⟩<span class="s-hint">Reset both e⁻ to Dot 2</span>';
+      ? 'Load 2e<sup>−</sup> to |S(0,2)⟩<span class="s-hint">Sequential load from reservoir</span>'
+      : 'Re-Init |S(0,2)⟩<span class="s-hint">Reset both electrons to Dot 2</span>';
   }
 
   const btnM = document.getElementById("btnMagnet"), ledC = document.getElementById("ledCryo");
   if (btnM) {
     const magOn = Math.abs(st.params.B0_T) >= 0.10;
-    btnM.innerHTML = magOn ? 'B<sub>z</sub> ON · Turn OFF (0 T)<span class="s-hint">Collapse T−, T0, T+</span>' : 'Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split T−, T0, T+ &amp; ΔB_z</span>';
-    btnM.style.background = magOn ? "#0c4a6e" : "#92400e";
-    btnM.style.borderColor = magOn ? "#38bdf8" : "#f59e0b";
+    btnM.innerHTML = magOn ? 'B<sub>z</sub> ON · Turn OFF (0 T)<span class="s-hint">Collapse T−, T0, T+</span>' : 'Ramp B<sub>z</sub> ON (0.35 T)<span class="s-hint">Split T−, T0, T+ and ΔB<sub>z</sub></span>';
+    btnM.style.background = magOn ? "#0c354c" : "#3f2708";
+    btnM.style.borderColor = magOn ? "#38bdf8" : "#d97706";
     btnM.style.color = magOn ? "#e0f2fe" : "#fef3c7";
   }
   if (ledC) ledC.className = Math.abs(st.params.B0_T) >= 0.10 ? "led on-cyan" : "led";
@@ -1092,8 +1101,8 @@ function renderState(st) {
   const sb = document.getElementById("stateBadge"); sb.textContent = st.stage;
   sb.className = st.charge_state === "00" ? "badge empty" : "badge";
   const eb = document.getElementById("psbBadge");
-  if (ph.E_Z_uEV < 5.0) { eb.textContent = "NO B_z · T±=T0 DEGENERATE"; eb.className = "badge warn"; }
-  else { eb.textContent = ph.psb_ready ? "PSB Ready ✓" : "Raise ε_PSB > 80 µeV"; eb.className = ph.psb_ready ? "badge ok" : "badge warn"; }
+  if (ph.E_Z_uEV < 5.0) { eb.textContent = "B_z OFF · Degenerate"; eb.className = "badge warn"; }
+  else { eb.textContent = ph.psb_ready ? "PSB Ready" : "Set ε_PSB > 80 µeV"; eb.className = ph.psb_ready ? "badge ok" : "badge warn"; }
   setAlertChip(st.charge_state === "00" ? "EMPTY (0,0)" : "", "warn");
 
   const bc = st.scene_3d.b_cones;
