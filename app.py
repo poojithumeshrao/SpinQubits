@@ -1389,9 +1389,12 @@ class MultiLayerSpinQubitEngine:
                 is_rx2 = kind.endswith("_rx2")
                 tgt = 2 if "q2" in kind else (1 if "q1" in kind else int(round(p.get("target_q", 1))))
                 mu = -max(130.0, 2.5 * phys["E_Z_lo"])
+                pi_t = phys["pi_time2_ns"] if tgt == 2 else phys["pi_time_ns"]
                 if is_rx2:
-                    pi_t = phys["pi_time2_ns"] if tgt == 2 else phys["pi_time_ns"]
                     dur_ns = max(0.5 * pi_t, 2.0) if pi_t > 1.0 else max(0.5 * p["edsr_dur_ns"], 2.0)
+                elif (not self.single_dot) and kind in ("edsr_q1", "edsr_q2") and pi_t > 1.0:
+                    # Calibrated per-qubit X(pi) duration (Q1 ~ 176 ns, Q2 ~ 293 ns)
+                    dur_ns = max(pi_t, 5.0)
                 else:
                     dur_ns = max(p["edsr_dur_ns"], 5.0)
                 t_us = dur_ns * 1e-3
@@ -1415,7 +1418,14 @@ class MultiLayerSpinQubitEngine:
                             om1, om2 = phys["f_rabi_MHz"], phys["f_rabi2_MHz"]
                             df1, df2 = p["df_MHz"] + df_sep_MHz, p["df_MHz"]
                         r2 = self._evolve_2q(self.rho_2q, dur_ns, 40, phys, p, om1_MHz=om1, om2_MHz=om2, df1_MHz=df1, df2_MHz=df2)
-                        self.rho_2q = r2["rho_end"]
+                        # Transform the spectator qubit back from the drive frame (f_L,tgt) to its own Larmor
+                        # rotating frame (f_L,spec). Preserves 100% of real off-resonant AC Stark shift, Rabi tilt,
+                        # and T1/T2* decay while canceling trivial (f_L1 - f_L2)*t rotating-frame spin!
+                        df_spec = (-df_sep_MHz) if tgt == 1 else (+df_sep_MHz)
+                        sz_spec = SZ2_18 if tgt == 1 else SZ1_18
+                        theta_end = 2.0 * np.pi * df_spec * (dur_ns * 1e-3)
+                        U_frame = (1j * 0.5 * theta_end * sz_spec).expm()
+                        self.rho_2q = U_frame * r2["rho_end"] * U_frame.dag()
                         self._sync_dot1_from_shared()
                         has_q1 = self.charge_state in ("10", "11")
                         has_q2 = self.charge_state in ("01", "11")
@@ -1424,14 +1434,25 @@ class MultiLayerSpinQubitEngine:
                         p2_up_tr = (r2["du"] + r2["uu"]) if has_q2 else np.zeros(40)
                         p2_dn_tr = (1.0 - p2_up_tr) if has_q2 else np.zeros(40)
                         p0_tr = np.zeros(40) if has_q1 else np.ones(40)
-                        q1_rx_tr = r2["q1_rx"] if has_q1 else np.zeros(40)
-                        q1_ry_tr = r2["q1_ry"] if has_q1 else np.zeros(40)
+                        t_arr_us = np.linspace(0.0, dur_ns * 1e-3, 40)
+                        th_arr = 2.0 * np.pi * df_spec * t_arr_us
+                        c_th, s_th = np.cos(th_arr), np.sin(th_arr)
+                        q1_rx_tr = r2["q1_rx"].copy() if has_q1 else np.zeros(40)
+                        q1_ry_tr = r2["q1_ry"].copy() if has_q1 else np.zeros(40)
                         q1_rz_tr = r2["q1_rz"] if has_q1 else np.zeros(40)
-                        q2_rx_tr = r2["q2_rx"] if has_q2 else np.zeros(40)
-                        q2_ry_tr = r2["q2_ry"] if has_q2 else np.zeros(40)
+                        q2_rx_tr = r2["q2_rx"].copy() if has_q2 else np.zeros(40)
+                        q2_ry_tr = r2["q2_ry"].copy() if has_q2 else np.zeros(40)
                         q2_rz_tr = r2["q2_rz"] if has_q2 else np.zeros(40)
+                        if tgt == 1 and has_q2:
+                            rx0, ry0 = q2_rx_tr.copy(), q2_ry_tr.copy()
+                            q2_rx_tr = rx0 * c_th - ry0 * s_th
+                            q2_ry_tr = rx0 * s_th + ry0 * c_th
+                        elif tgt == 2 and has_q1:
+                            rx0, ry0 = q1_rx_tr.copy(), q1_ry_tr.copy()
+                            q1_rx_tr = rx0 * c_th - ry0 * s_th
+                            q1_ry_tr = rx0 * s_th + ry0 * c_th
                         self.last_mu = mu
-                        gate_tag = "Rx(π/2)" if is_rx2 else "EDSR"
+                        gate_tag = "Rx(π/2)" if is_rx2 else ("X(π)" if kind in ("edsr_q1", "edsr_q2") else "EDSR")
                         self.stage_label = f"{gate_tag} Q{tgt} ({dur_ns:.1f} ns)"
                         # Always record Dot 1 occupancy/spin in history so Pulse History matches state_probs & I_SET!
                         self._append_hist(p0_tr, p1_dn_tr, p1_up_tr, r2["val"] if has_q1 else np.zeros(40))

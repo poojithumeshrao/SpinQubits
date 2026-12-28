@@ -1505,8 +1505,12 @@
         const tgt = kind.includes("q2") ? 2 : (kind.includes("q1") ? 1 : Math.round(p.target_q || 1));
         const mu = -Math.max(130, 2.5 * phys.E_Z_lo);
         const piT = tgt === 2 ? phys.pi_time2_ns : phys.pi_time_ns;
-        const durNs = isRx2 ? (piT > 1 ? Math.max(0.5 * piT, 2) : Math.max(0.5 * p.edsr_dur_ns, 2)) : Math.max(p.edsr_dur_ns, 5.0);
-        const gateTag = isRx2 ? "Rx(π/2)" : "EDSR";
+        const durNs = isRx2
+          ? (piT > 1 ? Math.max(0.5 * piT, 2) : Math.max(0.5 * p.edsr_dur_ns, 2))
+          : ((!this.singleDot && (kind === "edsr_q1" || kind === "edsr_q2") && piT > 1)
+            ? Math.max(piT, 5.0)
+            : Math.max(p.edsr_dur_ns, 5.0));
+        const gateTag = isRx2 ? "Rx(π/2)" : ((kind === "edsr_q1" || kind === "edsr_q2") ? "X(π)" : "EDSR");
         const N = 36, tf = linspace(0, 1, N), env = tf.map(t => Math.sqrt(Math.sin(Math.PI * t)));
         const rfAmp = Math.min(0.24, 0.06 + p.V_mw_mV * 0.003);
         if (!this.singleDot) {
@@ -1521,7 +1525,14 @@
               df1: tgt === 1 ? p.df_MHz : p.df_MHz + dfSep,
               df2: tgt === 2 ? p.df_MHz : p.df_MHz - dfSep,
             });
-            this.r6R = r2.rhoR; this.r6I = r2.rhoI; this.lastMu = mu;
+            // Transform spectator qubit back from drive frame to its own Larmor rotating frame
+            const dfSpec = tgt === 1 ? -dfSep : dfSep;
+            const thEnd = 2.0 * Math.PI * dfSpec * (durNs * 1e-3);
+            const aS = 0.5 * thEnd, cS = Math.cos(aS), sS = Math.sin(aS);
+            const sz1 = [-1, -1, 1, 1, 0, 0], sz2 = [-1, 1, -1, 1, 0, 0];
+            const uFrame = (tgt === 1 ? sz2 : sz1).map(sz => [cS, sS * sz]);
+            [this.r6R, this.r6I] = this._applyDiagU6(r2.rhoR, r2.rhoI, uFrame);
+            this.lastMu = mu;
             this._syncDot1FromShared();
             const hasQ1 = this.chargeState === "10" || this.chargeState === "11";
             const hasQ2 = this.chargeState === "01" || this.chargeState === "11";
@@ -1530,6 +1541,22 @@
             const p2u = hasQ2 ? r2.du.map((v, i) => v + r2.uu[i]) : Array(40).fill(0);
             const p2d = hasQ2 ? p2u.map(v => 1 - v) : Array(40).fill(0);
             const p0a = Array(40).fill(hasQ1 ? 0 : 1);
+            const rotTrace = (rxA, ryA) => rxA.map((rx, i) => {
+              const th = 2.0 * Math.PI * dfSpec * ((i / 39) * durNs * 1e-3);
+              const cT = Math.cos(th), sT = Math.sin(th);
+              return [rx * cT - ryA[i] * sT, rx * sT + ryA[i] * cT];
+            });
+            let q1rxT = hasQ1 ? r2.q1_rx.slice() : Array(40).fill(0);
+            let q1ryT = hasQ1 ? r2.q1_ry.slice() : Array(40).fill(0);
+            let q2rxT = hasQ2 ? r2.q2_rx.slice() : Array(40).fill(0);
+            let q2ryT = hasQ2 ? r2.q2_ry.slice() : Array(40).fill(0);
+            if (tgt === 1 && hasQ2) {
+              const rot = rotTrace(q2rxT, q2ryT);
+              q2rxT = rot.map(v => v[0]); q2ryT = rot.map(v => v[1]);
+            } else if (tgt === 2 && hasQ1) {
+              const rot = rotTrace(q1rxT, q1ryT);
+              q1rxT = rot.map(v => v[0]); q1ryT = rot.map(v => v[1]);
+            }
             this.stageLabel = `${gateTag} Q${tgt} (${durNs.toFixed(1)} ns)`;
             this._appendHist(p0a, p1d, p1u, Array(40).fill(hasQ1 ? this.pValley2q : 0));
             anim = this._packFrames(N, p0a, p1d, p1u,
@@ -1542,11 +1569,11 @@
             anim.dv_bm = Array(N).fill(0);
             anim.p1_dn = roundArr(interpArr(tf, p1d), 3); anim.p1_up = roundArr(interpArr(tf, p1u), 3);
             anim.p2_dn = roundArr(interpArr(tf, p2d), 3); anim.p2_up = roundArr(interpArr(tf, p2u), 3);
-            anim.q1_rx = roundArr(interpArr(tf, hasQ1 ? r2.q1_rx : Array(40).fill(0)), 3);
-            anim.q1_ry = roundArr(interpArr(tf, hasQ1 ? r2.q1_ry : Array(40).fill(0)), 3);
+            anim.q1_rx = roundArr(interpArr(tf, q1rxT), 3);
+            anim.q1_ry = roundArr(interpArr(tf, q1ryT), 3);
             anim.q1_rz = roundArr(interpArr(tf, hasQ1 ? r2.q1_rz : Array(40).fill(0)), 3);
-            anim.q2_rx = roundArr(interpArr(tf, hasQ2 ? r2.q2_rx : Array(40).fill(0)), 3);
-            anim.q2_ry = roundArr(interpArr(tf, hasQ2 ? r2.q2_ry : Array(40).fill(0)), 3);
+            anim.q2_rx = roundArr(interpArr(tf, q2rxT), 3);
+            anim.q2_ry = roundArr(interpArr(tf, q2ryT), 3);
             anim.q2_rz = roundArr(interpArr(tf, hasQ2 ? r2.q2_rz : Array(40).fill(0)), 3);
             anim.charge = this.chargeState;
           }
