@@ -353,7 +353,7 @@ class MultiLayerSpinQubitEngine:
             "T1_v_us":     0.08,
             "noise_MHz":   0.25,
             "V_mw_mV":     35.0,
-            "edsr_dur_ns": 174.0 if self.single_dot else 140.0,
+            "edsr_dur_ns": 174.0 if self.single_dot else 176.0,
             "df_MHz":      0.0,
             "target_q":    1.0,  # 1 = Q1 (Dot 1, f_L1), 2 = Q2 (Dot 2, f_L2)
         }
@@ -2264,7 +2264,7 @@ class MultiLayerSpinQubitEngine:
 
                 t_h1 = 250.0 / f_r1
                 t_h2 = 250.0 / f_r2
-                s1 = self._evolve_2q(Q_P_DD, t_h1, 12, phys, p, om1_MHz=f_r1, axis="y")
+                s1 = self._evolve_2q(Q_P_DD, t_h1, 12, phys, p, om1_MHz=-f_r1, axis="y")
                 s2 = self._evolve_2q(s1["rho_end"], t_h2, 12, phys, p, om2_MHz=f_r2, axis="y")
                 s3 = self._evolve_2q(s2["rho_end"], t_cz_ns, 16, phys, p,
                                      df1_MHz=0.5 * df_sep_MHz, df2_MHz=-0.5 * df_sep_MHz,
@@ -2293,7 +2293,7 @@ class MultiLayerSpinQubitEngine:
                 e_c = np.sin(np.pi * t_c);        e_d = np.sin(np.pi * t_d) ** 0.5
                 anim = {
                     "kind": "entangle_bell",
-                    "label": f"BELL |Φ+⟩ = (|↓↓⟩+|↑↑⟩)/√2! Ry1(π/2)·Ry2(π/2) → CZ (BM J={J_on_MHz:.1f} MHz) → Ry2(−π/2) · Concurrence C={conc:.2f}",
+                    "label": f"BELL |Φ+⟩ = (|↓↓⟩+|↑↑⟩)/√2! Ry1(−π/2)·Ry2(π/2) → CZ (BM J={J_on_MHz:.1f} MHz) → Ry2(−π/2) · Concurrence C={conc:.2f}",
                     "p0": _r(p0_a, 3),
                     "pdn": _r(p1_dn_a, 3), "pup": _r(p1_up_a, 3),
                     "p1_dn": _r(p1_dn_a, 3), "p1_up": _r(p1_up_a, 3),

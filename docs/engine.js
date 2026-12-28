@@ -648,7 +648,7 @@
         T1_v_us: 0.08,
         noise_MHz: 0.25,
         V_mw_mV: 35.0,
-        edsr_dur_ns: this.singleDot ? 174.0 : 140.0,
+        edsr_dur_ns: this.singleDot ? 174.0 : 176.0,
         df_MHz: 0.0,
         target_q: 1.0,
       };
@@ -2139,7 +2139,7 @@
           this.chargeState = "11";
           const f1 = Math.max(phys.f_rabi_MHz, 3.0), f2 = Math.max(phys.f_rabi2_MHz, 3.0);
           const [ddR, ddI] = dm6(0);
-          const s1 = this._evolve6(ddR, ddI, 250 / f1, 12, phys, p, { om1: f1, axis: "y" });
+          const s1 = this._evolve6(ddR, ddI, 250 / f1, 12, phys, p, { om1: -f1, axis: "y" });
           const s2 = this._evolve6(s1.rhoR, s1.rhoI, 250 / f2, 12, phys, p, { om2: f2, axis: "y" });
           const s3 = this._evolve6(s2.rhoR, s2.rhoI, tCz, 16, phys, p, { df1: 0.5 * dfSep, df2: -0.5 * dfSep, tcUeV: tcOn, epsUeV: 0 });
           const uVz = this._calibrateVz(phys, p, tcOn, tCz, dfSep);

@@ -584,7 +584,7 @@ const SLIDERS = [
   { grp: "grpAwg",  ch: "CH1", chCol: "#38bdf8", gate: "P1",      id: "mu_read_uEV", label: "P1 RO (µeV)", min: -70.0, max: 70.0, step: 2.0,  fmt: 0 },
   { grp: "grpAwg",  ch: "CH2", chCol: "#f59e0b", gate: "B_RES",   id: "B_RES",       label: "B_RES (V)",   min: -0.85, max:-0.25, step: 0.01, fmt: 2 },
   { grp: "grpAwg",  ch: "CH3", chCol: "#ef4444", gate: "BM",      id: "BM",          label: "BM (V)",      min: -0.75, max: 0.10, step: 0.01, fmt: 2 },
-  { grp: "grpAwg",  ch: "CH4", chCol: "#60a5fa", gate: "P2",      id: "P2",          label: "P2 (V)",      min:  0.40, max: 1.50, step: 0.02, fmt: 2 },
+  { grp: "grpAwg",  ch: "CH4", chCol: "#60a5fa", gate: "P2",      id: "P2",          label: "P2 (V)",      min:  0.60, max: 1.80, step: 0.02, fmt: 2 },
 
   // VSG Microwave Vector Source -> Bias-Tee -> P1
   { grp: "grpVsg",  ch: "RF",  chCol: "#d946ef", gate: "RF_LINE", id: "V_mw_mV",     label: "EDSR (mV)",   min:   0.0, max: 80.0, step: 1.0,  fmt: 0 },
@@ -593,10 +593,10 @@ const SLIDERS = [
   { grp: "grpVsg",  ch: "VAL", chCol: "#fb923c", gate: null,      id: "E_v_uEV",     label: "E_v (µeV)",   min:  40.0, max: 350., step: 10.0, fmt: 0 },
 
   // DC Bias Rack + Dual SET Digitizers (Res_L / Res_R + parallel SET_L / SET_R)
-  { grp: "grpDc",   ch: "DC1", chCol: "#06b6d4", gate: "ACC_RES",   id: "ACC_RES",     label: "ACC_RES (V)",  min:  0.00, max: 0.30, step: 0.01, fmt: 2 },
+  { grp: "grpDc",   ch: "DC1", chCol: "#06b6d4", gate: "ACC_RES",   id: "ACC_RES",     label: "ACC_RES (V)",  min:  0.00, max: 0.35, step: 0.01, fmt: 2 },
   { grp: "grpDc",   ch: "DC2", chCol: "#f59e0b", gate: "B_RES_R",   id: "B_RES_R",     label: "B_RES,R (V)",  min: -0.85, max:-0.25, step: 0.01, fmt: 2 },
-  { grp: "grpDc",   ch: "DC3", chCol: "#3b82f6", gate: "P_SET_L",   id: "P_SET_L",     label: "P_SET,L (V)",  min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
-  { grp: "grpDc",   ch: "DC4", chCol: "#22d3ee", gate: "P_SET_R",   id: "P_SET_R",     label: "P_SET,R (V)",  min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "DC3", chCol: "#3b82f6", gate: "P_SET_L",   id: "P_SET_L",     label: "P_SET,L (V)",  min:  0.50, max: 1.80, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "DC4", chCol: "#22d3ee", gate: "P_SET_R",   id: "P_SET_R",     label: "P_SET,R (V)",  min:  0.50, max: 1.80, step: 0.02, fmt: 2 },
   { grp: "grpDc",   ch: "2D",  chCol: "#10b981", gate: "SET_L_OUT", id: "E_F_3d",      label: "3D E_F (meV)", min: -35.0, max: 15.0, step: 1.0,  fmt: 0 },
 
   // Cryostat / Magnet / Decoherence parameters
