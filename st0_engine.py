@@ -573,7 +573,7 @@ class SingletTripletEngine:
         v["P2"] = v["P2"] + 0.5 * dv_tilt
         phi_xy = sum(v[n] * self.unit_phi_xy[n] for n in self.gate_names)
         U_xy, n_xy = self._apply_tf(-1000.0 * phi_xy, E_F=p["E_F_3d"])
-        psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2 = self._compute_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
+        psi_dot1, psi_dot2, bridge_xy, _, _, x_d1, x_d2 = self._compute_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
         return U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, x_d1, x_d2, v
 
     def _b_cones_now(self, B0_T):

@@ -209,4 +209,4 @@ if __name__ == "__main__":
     print("Copied web/bloch.js -> docs/bloch.js")
     build_static("web/1q.html", "docs/index.html", "fields_1q.json", "1q")
     build_static("web/st0.html", "docs/st0.html", "fields_2q.json", "st0")
-    build_static("web/2q.html", "docs/2q.html", "fields_2q.json", "2q")
+    build_static("web/2q.html", "docs/2q.html", "fields_2q_dual.json", "2q")

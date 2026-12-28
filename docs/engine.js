@@ -184,9 +184,13 @@
     return prob;
   }
 
-  function computeRealDotClouds(x, y, U_xy, E_F, singleDot) {
+  function computeRealDotClouds(x, y, U_xy, E_F, singleDot, yQMin = null) {
     let iy0 = 0, bestY = Infinity;
     for (let j = 0; j < y.length; j++) if (Math.abs(y[j]) < bestY) { bestY = Math.abs(y[j]); iy0 = j; }
+    const yIdx = [], ySub = [];
+    for (let j = 0; j < y.length; j++) {
+      if (yQMin === null || y[j] >= yQMin) { yIdx.push(j); ySub.push(y[j]); }
+    }
 
     function solvePocket(xLo, xHi) {
       const idx = [], xSub = [], uSub = [];
@@ -199,8 +203,10 @@
       const ixFull = idx[pk];
       const pxFull = new Float64Array(x.length);
       for (let i = 0; i < idx.length; i++) pxFull[idx[i]] = pxSub[i];
-      const uY = y.map((_, j) => U_xy[j][ixFull]);
-      const py = solve1DGroundProb(y, uY);
+      const uY = yIdx.map(j => U_xy[j][ixFull]);
+      const pySub = solve1DGroundProb(ySub, uY);
+      const py = new Float64Array(y.length);
+      for (let k = 0; k < yIdx.length; k++) py[yIdx[k]] = pySub[k];
       let mx = 0;
       const psi = Array.from({ length: y.length }, (_, j) => {
         const r = new Float64Array(x.length);
@@ -212,21 +218,27 @@
       return { psi, py, xPeak: xSub[pk] };
     }
 
-    const d1 = solvePocket(-228.0, -110.0);
-    // Real WKB evanescent tunneling bridge across B_RES
-    const bIdx = [], ub = [];
-    for (let i = 0; i < x.length; i++) {
-      if (x[i] >= -258.0 && x[i] <= d1.xPeak) { bIdx.push(i); ub.push(U_xy[iy0][i]); }
+    function wkbX(xLo, xHi) {
+      const bIdx = [], ub = [];
+      for (let i = 0; i < x.length; i++) {
+        if (x[i] >= xLo && x[i] <= xHi) { bIdx.push(i); ub.push(U_xy[iy0][i]); }
+      }
+      const nb = bIdx.length;
+      const w = new Float64Array(x.length);
+      if (nb > 1) {
+        const dxB = x[bIdx[1]] - x[bIdx[0]];
+        const kappa = ub.map(u => Math.sqrt(Math.max(u - E_F, 0.5) / HBAR2_OVER_2M));
+        let cl = 0, cr = 0;
+        const dl = new Float64Array(nb), dr = new Float64Array(nb);
+        for (let i = 0; i < nb; i++) { cl += kappa[i] * dxB; dl[i] = Math.exp(-0.35 * cl); }
+        for (let i = nb - 1; i >= 0; i--) { cr += kappa[i] * dxB; dr[i] = Math.exp(-0.35 * cr); }
+        for (let i = 0; i < nb; i++) w[bIdx[i]] = Math.max(dl[i], dr[i]);
+      }
+      return w;
     }
-    const nb = bIdx.length;
-    const dxB = nb > 1 ? (x[bIdx[1]] - x[bIdx[0]]) : 1.0;
-    const kappa = ub.map(u => Math.sqrt(Math.max(u - E_F, 0.5) / HBAR2_OVER_2M));
-    const wkbX = new Float64Array(x.length);
-    let cl = 0, cr = 0;
-    const dl = new Float64Array(nb), dr = new Float64Array(nb);
-    for (let i = 0; i < nb; i++) { cl += kappa[i] * dxB; dl[i] = Math.exp(-0.35 * cl); }
-    for (let i = nb - 1; i >= 0; i--) { cr += kappa[i] * dxB; dr[i] = Math.exp(-0.35 * cr); }
-    for (let i = 0; i < nb; i++) wkbX[bIdx[i]] = Math.max(dl[i], dr[i]);
+
+    const d1 = solvePocket(-228.0, -110.0);
+    const wLeft = wkbX(-258.0, d1.xPeak);
     let pyMax = 0;
     for (let j = 0; j < y.length; j++) if (d1.py[j] > pyMax) pyMax = d1.py[j];
     pyMax = Math.max(pyMax, 1e-12);
@@ -234,7 +246,7 @@
     const bridge = Array.from({ length: y.length }, (_, j) => {
       const r = new Float64Array(x.length);
       const wy = d1.py[j] / pyMax;
-      for (let i = 0; i < x.length; i++) { const val = wy * wkbX[i]; r[i] = val; if (val > bMax) bMax = val; }
+      for (let i = 0; i < x.length; i++) { const val = wy * wLeft[i]; r[i] = val; if (val > bMax) bMax = val; }
       return r;
     });
     bMax = Math.max(bMax, 1e-12);
@@ -245,38 +257,38 @@
       ? Array.from({ length: y.length }, () => new Float64Array(x.length))
       : d2.psi;
 
-    // Real WKB inter-dot evanescent tunneling bridge between Dot 1 peak and Dot 2 peak across BM
+    let bridgeR = Array.from({ length: y.length }, () => new Float64Array(x.length));
     let bridge12 = Array.from({ length: y.length }, () => new Float64Array(x.length));
     if (!singleDot && d2) {
-      const b12Idx = [], u12 = [];
-      for (let i = 0; i < x.length; i++) {
-        if (x[i] >= d1.xPeak && x[i] <= d2.xPeak) { b12Idx.push(i); u12.push(U_xy[iy0][i]); }
-      }
-      const n12 = b12Idx.length;
-      if (n12 > 1) {
-        const dx12 = x[b12Idx[1]] - x[b12Idx[0]];
-        const k12 = u12.map(u => Math.sqrt(Math.max(u - E_F, 0.5) / HBAR2_OVER_2M));
-        const w12x = new Float64Array(x.length);
-        let c1 = 0, c2 = 0;
-        const d12l = new Float64Array(n12), d12r = new Float64Array(n12);
-        for (let i = 0; i < n12; i++) { c1 += k12[i] * dx12; d12l[i] = Math.exp(-0.35 * c1); }
-        for (let i = n12 - 1; i >= 0; i--) { c2 += k12[i] * dx12; d12r[i] = Math.exp(-0.35 * c2); }
-        for (let i = 0; i < n12; i++) w12x[b12Idx[i]] = Math.max(d12l[i], d12r[i]);
-        let py2Max = 0;
-        for (let j = 0; j < y.length; j++) if (d2.py[j] > py2Max) py2Max = d2.py[j];
-        py2Max = Math.max(py2Max, 1e-12);
-        let b12Max = 0;
-        bridge12 = Array.from({ length: y.length }, (_, j) => {
+      let py2Max = 0;
+      for (let j = 0; j < y.length; j++) if (d2.py[j] > py2Max) py2Max = d2.py[j];
+      py2Max = Math.max(py2Max, 1e-12);
+
+      if (x[x.length - 1] >= 20.0) {
+        const wRight = wkbX(d2.xPeak, Math.min(x[x.length - 1] - 4.0, 38.0));
+        let brMax = 0;
+        bridgeR = Array.from({ length: y.length }, (_, j) => {
           const r = new Float64Array(x.length);
-          const wy = 0.5 * (d1.py[j] / pyMax + d2.py[j] / py2Max);
-          for (let i = 0; i < x.length; i++) { const val = wy * w12x[i]; r[i] = val; if (val > b12Max) b12Max = val; }
+          const wy = d2.py[j] / py2Max;
+          for (let i = 0; i < x.length; i++) { const val = wy * wRight[i]; r[i] = val; if (val > brMax) brMax = val; }
           return r;
         });
-        b12Max = Math.max(b12Max, 1e-12);
-        for (let j = 0; j < y.length; j++) for (let i = 0; i < x.length; i++) bridge12[j][i] /= b12Max;
+        brMax = Math.max(brMax, 1e-12);
+        for (let j = 0; j < y.length; j++) for (let i = 0; i < x.length; i++) bridgeR[j][i] /= brMax;
       }
+
+      const w12x = wkbX(d1.xPeak, d2.xPeak);
+      let b12Max = 0;
+      bridge12 = Array.from({ length: y.length }, (_, j) => {
+        const r = new Float64Array(x.length);
+        const wy = 0.5 * (d1.py[j] / pyMax + d2.py[j] / py2Max);
+        for (let i = 0; i < x.length; i++) { const val = wy * w12x[i]; r[i] = val; if (val > b12Max) b12Max = val; }
+        return r;
+      });
+      b12Max = Math.max(b12Max, 1e-12);
+      for (let j = 0; j < y.length; j++) for (let i = 0; i < x.length; i++) bridge12[j][i] /= b12Max;
     }
-    return { psi1: d1.psi, psi2, bridge, bridge12, xD1: d1.xPeak };
+    return { psi1: d1.psi, psi2, bridge, bridgeR, bridge12, xD1: d1.xPeak };
   }
 
   // ---- Dense Complex Matrix Algebra (Float64Array real/imag) for exact expm ----
@@ -611,16 +623,21 @@
     constructor(data) {
       this.d = data;
       this.singleDot = !!data.single_dot;
+      this.dualReservoir = !!data.dual_reservoir || (Array.isArray(data.gates) && data.gates.some(g => g.name === "B_RES_R"));
       this.defaultV = {};
       for (const g of data.gates) this.defaultV[g.name] = g.dv;
       this.M_mag = 0.0;
       this.params = {
         ACC_RES: this.defaultV.ACC_RES,
         B_RES: this.defaultV.B_RES,
+        ACC_RES_R: this.defaultV.ACC_RES_R !== undefined ? this.defaultV.ACC_RES_R : this.defaultV.ACC_RES,
+        B_RES_R: this.defaultV.B_RES_R !== undefined ? this.defaultV.B_RES_R : this.defaultV.B_RES,
         BM: this.defaultV.BM !== undefined ? this.defaultV.BM : (this.defaultV.B_RIGHT !== undefined ? this.defaultV.B_RIGHT : -0.42),
         P2: this.defaultV.P2 !== undefined ? this.defaultV.P2 : 0.0,
-        ISO: this.defaultV.ISO,
-        P_SET: this.defaultV.P_SET,
+        ISO: this.defaultV.ISO !== undefined ? this.defaultV.ISO : (this.defaultV.SCR_MID !== undefined ? this.defaultV.SCR_MID : -0.35),
+        P_SET: this.defaultV.P_SET !== undefined ? this.defaultV.P_SET : (this.defaultV.P_SET_L !== undefined ? this.defaultV.P_SET_L : 0.96),
+        P_SET_L: this.defaultV.P_SET_L !== undefined ? this.defaultV.P_SET_L : (this.defaultV.P_SET !== undefined ? this.defaultV.P_SET : 0.96),
+        P_SET_R: this.defaultV.P_SET_R !== undefined ? this.defaultV.P_SET_R : (this.defaultV.P_SET !== undefined ? this.defaultV.P_SET : 0.96),
         E_F_3d: -14.0,
         mu_read_uEV: 0.0,
         T_e_mK: 60.0,
@@ -645,6 +662,7 @@
       this.history = { t: [0.0], p0: [1.0], pdn: [0.0], pup: [0.0], pvu: [0.0] };
       this.tCursor = 0.0;
       this.lastShot = null;
+      this.lastShotQ2 = null;
     }
 
     _updateHysteresis(b0) {
@@ -674,6 +692,9 @@
 
       const E_Z_lo = g1Lo * MU_B_UEV_T * Btot1;
       const E_Z_up = g1Up * MU_B_UEV_T * Btot1;
+      const g2Up = g2Lo + 0.015;
+      const E_Z2_lo = g2Lo * MU_B_UEV_T * Btot2;
+      const E_Z2_up = g2Up * MU_B_UEV_T * Btot2;
       const th1 = Math.atan2(Bx1, Bz1), th2 = Math.atan2(Bx2, Bz2);
       const effDxdv = Math.max(Math.abs(this.d.dx_dV), 10.0);
       const dBxDrive = Math.abs(effDxdv * (p.V_mw_mV * 1e-3) * gradBx1);
@@ -681,40 +702,45 @@
       const effG2 = Math.abs(M) > 0.05 ? Math.max(Math.abs(gradBx2), 0.35e-3) : 0.0;
       const fRabi2 = 0.5 * g2Lo * MU_B_UEV_T * (Math.abs(effDxdv * (p.V_mw_mV * 1e-3) * effG2) * Math.cos(th2)) / H_UEV_GHZ * 1e3;
       const gRes = reservoirTunnelRateUs(p.B_RES);
+      const gResR = reservoirTunnelRateUs(p.B_RES_R !== undefined ? p.B_RES_R : p.B_RES);
       const [tcUeV, JMHz] = exchangeCouplingMHz(p.BM);
 
       return {
         Bz_1d: Bz1d, Bx_1d: Bx1d,
         Bz1, Bx1, Btot1, dBx_dx_mT_nm: gradBx1 * 1e3,
         dBz_mT: (Bz1 - Bz2) * 1e3,
-        E_Z_lo, E_Z_up,
+        E_Z_lo, E_Z_up, E_Z2_lo, E_Z2_up,
         f_L1_GHz: E_Z_lo / H_UEV_GHZ,
-        f_L2_GHz: (g2Lo * MU_B_UEV_T * Btot2) / H_UEV_GHZ,
+        f_L2_GHz: E_Z2_lo / H_UEV_GHZ,
         df_valley_GHz: (E_Z_up - E_Z_lo) / H_UEV_GHZ,
+        df_valley2_GHz: (E_Z2_up - E_Z2_lo) / H_UEV_GHZ,
         f_rabi_MHz: fRabi, pi_time_ns: fRabi > 1e-3 ? 500.0 / fRabi : 0.0,
         f_rabi2_MHz: fRabi2, pi_time2_ns: fRabi2 > 1e-3 ? 500.0 / fRabi2 : 0.0,
         t_c_uEV: tcUeV, J_MHz: JMHz, t_cz_ns: JMHz > 0.05 ? 500.0 / JMHz : 0.0,
         gamma_res_us: gRes, tau_res_us: 1.0 / Math.max(gRes, 1e-9),
+        gamma_res_r_us: gResR, tau_res_r_us: 1.0 / Math.max(gResR, 1e-9),
         alpha_p1: this.d.alpha_p1,
       };
     }
 
-    _levels(mu1, phys, eV) {
-      return [mu1 - 0.5 * phys.E_Z_lo, mu1 + 0.5 * phys.E_Z_lo, mu1 + eV - 0.5 * phys.E_Z_up, mu1 + eV + 0.5 * phys.E_Z_up];
+    _levels(mu1, phys, eV, dot = 1) {
+      const ezl = dot === 2 ? phys.E_Z2_lo : phys.E_Z_lo;
+      const ezu = dot === 2 ? phys.E_Z2_up : phys.E_Z_up;
+      return [mu1 - 0.5 * ezl, mu1 + 0.5 * ezl, mu1 + eV - 0.5 * ezu, mu1 + eV + 0.5 * ezu];
     }
 
     _rhoProbs() {
       return [0, 1, 2, 3, 4].map(i => this.rhoR[i * 5 + i]);
     }
 
-    _evolve(rho0R, rho0I, tSpanUs, nPts, mu1, phys, p, edsr, dfOverride = null) {
-      const e = this._levels(mu1, phys, p.E_v_uEV);
+    _evolve(rho0R, rho0I, tSpanUs, nPts, mu1, phys, p, edsr, dfOverride = null, dot = 1) {
+      const e = this._levels(mu1, phys, p.E_v_uEV, dot);
       const fOcc = e.map(ev => fermiDirac(ev, p.T_e_mK));
-      const gRes = phys.gamma_res_us;
+      const gRes = dot === 2 ? phys.gamma_res_r_us : phys.gamma_res_us;
       const df = dfOverride === null ? p.df_MHz : dfOverride;
       const dw = 2.0 * Math.PI * df;
-      const dwV = 2.0 * Math.PI * phys.df_valley_GHz * 1e3;
-      const omR = edsr ? 2.0 * Math.PI * phys.f_rabi_MHz : 0.0;
+      const dwV = 2.0 * Math.PI * (dot === 2 ? phys.df_valley2_GHz : phys.df_valley_GHz) * 1e3;
+      const omR = edsr ? 2.0 * Math.PI * (dot === 2 ? phys.f_rabi2_MHz : phys.f_rabi_MHz) : 0.0;
 
       const Hr = new Float64Array(25), Hi = new Float64Array(25);
       Hr[1 * 5 + 1] = 0.5 * dw; Hr[2 * 5 + 2] = -0.5 * dw;
@@ -731,7 +757,8 @@
       }
       const g1 = 1.0 / Math.max(p.T1_us, 0.1);
       const kT = Math.max(KB_UEV_MK * p.T_e_mK, 0.2);
-      const bfS = Math.exp(-clamp(phys.E_Z_lo / kT, 0, 40));
+      const ezSpin = dot === 2 ? phys.E_Z2_lo : phys.E_Z_lo;
+      const bfS = Math.exp(-clamp(ezSpin / kT, 0, 40));
       cOps.push({ terms: [{ to: 1, from: 2, re: Math.sqrt(g1), im: 0 }] });
       cOps.push({ terms: [{ to: 3, from: 4, re: Math.sqrt(g1), im: 0 }] });
       if (bfS > 1e-8) {
@@ -1044,24 +1071,29 @@
       };
     }
 
-    _mcShot(probsIn, phys, p, tRoUs = 60.0, dtUs = 0.4, noiseStd = 0.030) {
+    _mcShot(probsIn, phys, p, tRoUs = 60.0, dtUs = 0.4, noiseStd = 0.030, dot = 1, initState = null) {
       const nBins = Math.floor(tRoUs / dtUs);
       const tAxis = Array.from({ length: nBins }, (_, k) => k * dtUs);
       let s = 0;
-      const pp = probsIn.map(x => Math.max(0, x));
-      const pSum = pp.reduce((a, b) => a + b, 0) || 1;
-      let rPick = Math.random() * pSum;
-      for (let i = 0; i < 5; i++) { rPick -= pp[i]; if (rPick <= 0) { s = i; break; } }
+      if (initState !== null) {
+        s = initState;
+      } else {
+        const pp = probsIn.map(x => Math.max(0, x));
+        const pSum = pp.reduce((a, b) => a + b, 0) || 1;
+        let rPick = Math.random() * pSum;
+        for (let i = 0; i < 5; i++) { rPick -= pp[i]; if (rPick <= 0) { s = i; break; } }
+      }
       const initEmpty = s === 0;
       const trueUp = s === 2 || s === 4;
 
-      const energies = this._levels(p.mu_read_uEV, phys, p.E_v_uEV);
+      const energies = this._levels(p.mu_read_uEV, phys, p.E_v_uEV, dot);
       const fOcc = energies.map(ev => fermiDirac(ev, p.T_e_mK));
-      const gRes = phys.gamma_res_us;
+      const gRes = dot === 2 ? phys.gamma_res_r_us : phys.gamma_res_us;
       const rOut = fOcc.map(f => gRes * (1 - f)), rIn = fOcc.map(f => gRes * f);
       const g1 = 1 / Math.max(p.T1_us, 0.1), gv = 1 / Math.max(p.T1_v_us, 0.005);
       const kT = Math.max(KB_UEV_MK * p.T_e_mK, 0.2);
-      const g1u = g1 * Math.exp(-clamp(phys.E_Z_lo / kT, 0, 40));
+      const ezSpin = dot === 2 ? phys.E_Z2_lo : phys.E_Z_lo;
+      const g1u = g1 * Math.exp(-clamp(ezSpin / kT, 0, 40));
       const gvu = gv * Math.exp(-clamp(p.E_v_uEV / kT, 0, 40));
 
       let tCur = 0;
@@ -1214,7 +1246,11 @@
 
     _scene3d(p) {
       const v = { ...this.defaultV };
-      for (const k of ["ACC_RES", "B_RES", "ISO", "P_SET"]) if (k in v) v[k] = p[k];
+      for (const k of ["ACC_RES", "B_RES", "ACC_RES_R", "B_RES_R", "ISO", "P_SET", "P_SET_L", "P_SET_R"]) {
+        if (k in v && k in p && p[k] !== undefined) v[k] = p[k];
+      }
+      if (this.dualReservoir && p.ISO !== undefined && "SCR_MID" in v) v.SCR_MID = p.ISO;
+      if (this.dualReservoir && p.P_SET !== undefined && "P_SET_L" in v) v.P_SET_L = p.P_SET;
       if (this.singleDot) v.B_RIGHT = p.BM; else { v.BM = p.BM; v.P2 = p.P2; }
       const ny = this.d.y_disp.length, nx = this.d.x_disp.length;
       const uBare = Array.from({ length: ny }, (_, j) => {
@@ -1227,8 +1263,9 @@
         return row;
       });
       const { U, nRel } = applyTfScreening2D(uBare, p.E_F_3d);
-      const { psi1, psi2, bridge, bridge12 } = computeRealDotClouds(this.d.x_disp, this.d.y_disp, U, p.E_F_3d, this.singleDot);
-      return { U, nRel, psi1, psi2, bridge, bridge12 };
+      const yQMin = this.dualReservoir ? -75.0 : null;
+      const { psi1, psi2, bridge, bridgeR, bridge12 } = computeRealDotClouds(this.d.x_disp, this.d.y_disp, U, p.E_F_3d, this.singleDot, yQMin);
+      return { U, nRel, psi1, psi2, bridge, bridgeR, bridge12 };
     }
 
     _packFrames(nF, p0a, pdna, pupa, dvP1, dvBr, bridge, edsrRf, muTr, label, kind, shotUpto = null) {
@@ -1245,7 +1282,7 @@
       };
     }
 
-    _buildSnapshot(p, anim = null, shot = null, notice = null) {
+    _buildSnapshot(p, anim = null, shot = null, notice = null, shotQ2 = null) {
       const phys = this.extractPhysics(p);
       const probs = this._rhoProbs();
       const sc = this._scene3d(p);
@@ -1267,12 +1304,14 @@
         physics: {
           Bz1_T: roundVal(phys.Bz1, 4), Bx1_T: roundVal(phys.Bx1, 4),
           dBx_dx_mT_nm: roundVal(phys.dBx_dx_mT_nm, 2), dBz_mT: roundVal(phys.dBz_mT, 1),
-          E_Z_uEV: roundVal(phys.E_Z_lo, 1), f_L1_GHz: roundVal(phys.f_L1_GHz, 3),
+          E_Z_uEV: roundVal(phys.E_Z_lo, 1), E_Z2_uEV: roundVal(phys.E_Z2_lo, 1),
+          f_L1_GHz: roundVal(phys.f_L1_GHz, 3),
           f_L2_GHz: roundVal(phys.f_L2_GHz, 3), f_rabi_MHz: roundVal(phys.f_rabi_MHz, 2),
           pi_time_ns: roundVal(phys.pi_time_ns, 1), f_rabi2_MHz: roundVal(phys.f_rabi2_MHz, 2),
           pi_time2_ns: roundVal(phys.pi_time2_ns, 1), t_c_uEV: roundVal(phys.t_c_uEV, 2),
           J_MHz: roundVal(phys.J_MHz, 2), t_cz_ns: roundVal(phys.t_cz_ns, 1),
-          tau_res_us: roundVal(phys.tau_res_us, 2), alpha_p1: roundVal(phys.alpha_p1, 3),
+          tau_res_us: roundVal(phys.tau_res_us, 2), tau_res_r_us: roundVal(phys.tau_res_r_us, 2),
+          alpha_p1: roundVal(phys.alpha_p1, 3),
           elz_aligned: phys.E_Z_lo >= 5.0 && eCur[0] < 0 && eCur[1] > 0,
           zeeman_ready: phys.E_Z_lo >= 10.0,
           f_dn: roundVal(fCur[0], 3), f_up: roundVal(fCur[1], 3),
@@ -1281,11 +1320,13 @@
         history: Object.fromEntries(Object.entries(this.history).map(([k, v]) => [k, roundArr(v, 4)])),
         two_q: this._twoqSnapshot(),
         shot: shot !== null ? shot : this.lastShot,
+        shot_q2: shotQ2 !== null ? shotQ2 : this.lastShotQ2,
         anim,
         scene_3d: {
           U_xy: round2D(sc.U, 1), n_xy: round2D(sc.nRel, 3),
           psi_dot1: round2D(sc.psi1, 3), psi_dot2: round2D(sc.psi2, 3),
           bridge_xy: round2D(sc.bridge, 3),
+          bridge_r_xy: round2D(sc.bridgeR, 3),
           bridge_12_xy: round2D(sc.bridge12, 3),
           Bz_1d: roundArr(phys.Bz_1d, 4), Bx_1d: roundArr(phys.Bx_1d, 4),
           b_cones: {
@@ -1303,10 +1344,16 @@
       return {
         x_disp: this.d.x_disp, y_disp: this.d.y_disp, x_3d: this.d.x_3d,
         z_2deg: this.d.z_2deg, dot1_x: this.d.dot1_x, dot2_x: this.d.dot2_x,
-        set_x: this.d.set_x, bounds: this.d.bounds,
+        set_x: this.d.set_x,
+        set_l_x: this.d.set_l_x !== undefined ? this.d.set_l_x : this.d.set_x,
+        set_r_x: this.d.set_r_x !== undefined ? this.d.set_r_x : this.d.set_x,
+        set_y: this.d.set_y !== undefined ? this.d.set_y : 0.0,
+        dual_reservoir: this.dualReservoir,
+        bounds: this.d.bounds,
         gates: this.d.gates, micromagnets: this.d.micromagnets, single_dot: this.singleDot,
         du_p1_xy: round2D(this.d.unit_phi_xy.P1.map(r => r.map(v => -1000 * v)), 2),
         du_bres_xy: round2D(this.d.unit_phi_xy.B_RES.map(r => r.map(v => -1000 * v)), 2),
+        du_bres_r_xy: this.d.unit_phi_xy.B_RES_R ? round2D(this.d.unit_phi_xy.B_RES_R.map(r => r.map(v => -1000 * v)), 2) : null,
         du_p2_xy: this.d.unit_phi_xy.P2 ? round2D(this.d.unit_phi_xy.P2.map(r => r.map(v => -1000 * v)), 2) : null,
         du_bm_xy: this.d.unit_phi_xy.BM ? round2D(this.d.unit_phi_xy.BM.map(r => r.map(v => -1000 * v)), 2) : null,
         bz_unit_1d: this.d.bz_unit_1d, bx_unit_1d: this.d.bx_unit_1d,
@@ -1325,7 +1372,7 @@
       let p = { ...this.params };
       this._updateHysteresis(p.B0_T);
       const phys = this.extractPhysics(p);
-      let anim = null, shot = null, notice = null;
+      let anim = null, shot = null, shotQ2 = null, notice = null;
 
       if (kind === "empty") {
         [this.rhoR, this.rhoI] = dm5(0);
@@ -1337,6 +1384,7 @@
         this.tCursor = 0;
         this.history = { t: [0], p0: [1], pdn: [0], pup: [0], pvu: [0] };
         this.lastShot = null;
+        this.lastShotQ2 = null;
         notice = this.singleDot ? "Reset to EMPTY |0⟩." : "Reset to EMPTY (0,0).";
       } else if (kind === "mag_on" || kind === "mag_off") {
         const bStart = p.B0_T, mStart = this.M_mag;
@@ -1703,12 +1751,226 @@
           anim.q1_rx = roundArr(sh.q1_rx, 3); anim.q1_ry = roundArr(sh.q1_ry, 3); anim.q1_rz = roundArr(sh.q1_rz, 3);
           anim.q2_rx = roundArr(sh.q2_rx, 3); anim.q2_ry = roundArr(sh.q2_ry, 3); anim.q2_rz = roundArr(sh.q2_rz, 3);
         }
+      } else if (kind === "load_q2") {
+        const prevCharge = this.chargeState;
+        const [zR, zI] = dm5(0);
+        let r2StartR = zR, r2StartI = zI;
+        if (prevCharge === "01" || prevCharge === "11") {
+          const q2k = this._traceOutQ1();
+          r2StartR = new Float64Array(25); r2StartI = new Float64Array(25);
+          r2StartR[6] = q2k.rR[0]; r2StartR[7] = q2k.rR[1]; r2StartR[11] = q2k.rR[2]; r2StartR[12] = q2k.rR[3];
+          r2StartI[7] = q2k.rI[1]; r2StartI[11] = q2k.rI[2];
+        }
+        const r2 = this._evolve(r2StartR, r2StartI, 70.0, 32, 0, phys, p, false, null, 2);
+        const q2New = this._rho5To2x2(r2.rhoR, r2.rhoI);
+        let b1 = { rx: 0, ry: 0, rz: 0, pdn: 0, pup: 0 };
+        if (prevCharge === "10" || prevCharge === "11") {
+          const q1Keep = this._traceOutQ2();
+          b1 = this._qBloch(q1Keep);
+          this._kron2x2To6(q1Keep, q2New);
+          this.chargeState = "11";
+        } else {
+          this._kron2x2To6({ rR: [1, 0, 0, 0], rI: [0, 0, 0, 0] }, q2New);
+          this.chargeState = "01";
+        }
+        this._syncDot1FromShared();
+        const N = r2.p0.length, env = linspace(0, 1, N).map(t => Math.sin(Math.PI * t));
+        const pdnEnd = r2.pdn[N - 1], pupEnd = r2.pup[N - 1];
+        this.stageLabel = `(${this.chargeState[0]},${this.chargeState[1]}) Q2 ${Math.round(pdnEnd * 100)}% |↓⟩`;
+        const lbl = prevCharge === "10"
+          ? `LOAD Q2 (1,0) → (1,1) via Res_R: kept Q1 untouched, filled D2 (P(|↓⟩)=${pdnEnd.toFixed(2)}, P(|↑⟩)=${pupEnd.toFixed(2)})`
+          : `LOAD Q2 via Res_R → (${this.chargeState[0]},${this.chargeState[1]}): P(|↓⟩)=${pdnEnd.toFixed(2)}, P(|↑⟩)=${pupEnd.toFixed(2)}`;
+        anim = {
+          kind: "load_q2", label: lbl,
+          p0: Array(N).fill(this.chargeState === "11" ? 0 : 1),
+          pdn: Array(N).fill(roundVal(b1.pdn, 3)), pup: Array(N).fill(roundVal(b1.pup, 3)),
+          p1_dn: Array(N).fill(roundVal(b1.pdn, 3)), p1_up: Array(N).fill(roundVal(b1.pup, 3)),
+          p2_dn: roundArr(r2.pdn, 3), p2_up: roundArr(r2.pup, 3), p2_0: roundArr(r2.p0, 3),
+          q1_rx: Array(N).fill(roundVal(b1.rx, 3)), q1_ry: Array(N).fill(roundVal(b1.ry, 3)), q1_rz: Array(N).fill(roundVal(b1.rz, 3)),
+          q2_rx: roundArr(r2.rx, 3), q2_ry: roundArr(r2.ry, 3), q2_rz: roundArr(r2.rz, 3),
+          dv_p1: Array(N).fill(0), dv_bres: Array(N).fill(0),
+          dv_p2: roundArr(env.map(e => 0.18 * e), 3), dv_bres_r: roundArr(env.map(e => 0.22 * e), 3), dv_bm: Array(N).fill(0),
+          bridge: Array(N).fill(0), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(this.lastMu),
+          charge: this.chargeState, shot_frac: null,
+        };
+      } else if (kind === "unload_q2") {
+        const prevCharge = this.chargeState;
+        if (prevCharge !== "01" && prevCharge !== "11") {
+          notice = `Dot 2 is already empty (${prevCharge[0]},${prevCharge[1]}).`;
+        } else {
+          const mu = Math.max(70, 1.4 * phys.E_Z2_lo);
+          const q2k = this._traceOutQ1();
+          const r2StartR = new Float64Array(25), r2StartI = new Float64Array(25);
+          r2StartR[6] = q2k.rR[0]; r2StartR[7] = q2k.rR[1]; r2StartR[11] = q2k.rR[2]; r2StartR[12] = q2k.rR[3];
+          r2StartI[7] = q2k.rI[1]; r2StartI[11] = q2k.rI[2];
+          const r2 = this._evolve(r2StartR, r2StartI, 70.0, 32, mu, phys, p, false, null, 2);
+          let b1 = { rx: 0, ry: 0, rz: 0, pdn: 0, pup: 0 }, lbl;
+          if (prevCharge === "11") {
+            const q1Keep = this._traceOutQ2();
+            b1 = this._qBloch(q1Keep);
+            this._kron2x2To6(q1Keep, { rR: [1, 0, 0, 0], rI: [0, 0, 0, 0] });
+            this.chargeState = "10";
+            lbl = "UNLOAD D2 (1,1) → (1,0) via Res_R: Dot 2 drains right · Q1 preserved intact!";
+          } else {
+            [this.r6R, this.r6I] = dm6(0);
+            this.chargeState = "00";
+            lbl = "UNLOAD D2 (0,1) → (0,0) via Res_R: Dot 2 drains into right reservoir";
+          }
+          this._syncDot1FromShared();
+          this.stageLabel = `UNLOAD D2 → (${this.chargeState[0]},${this.chargeState[1]})`;
+          const N = r2.p0.length, env = linspace(0, 1, N).map(t => Math.sin(Math.PI * t));
+          anim = {
+            kind: "unload_q2", label: lbl,
+            p0: Array(N).fill(this.chargeState === "10" ? 0 : 1),
+            pdn: Array(N).fill(roundVal(b1.pdn, 3)), pup: Array(N).fill(roundVal(b1.pup, 3)),
+            p1_dn: Array(N).fill(roundVal(b1.pdn, 3)), p1_up: Array(N).fill(roundVal(b1.pup, 3)),
+            p2_dn: roundArr(r2.pdn, 3), p2_up: roundArr(r2.pup, 3), p2_0: roundArr(r2.p0, 3),
+            q1_rx: Array(N).fill(roundVal(b1.rx, 3)), q1_ry: Array(N).fill(roundVal(b1.ry, 3)), q1_rz: Array(N).fill(roundVal(b1.rz, 3)),
+            q2_rx: roundArr(r2.rx, 3), q2_ry: roundArr(r2.ry, 3), q2_rz: roundArr(r2.rz, 3),
+            dv_p1: Array(N).fill(0), dv_bres: Array(N).fill(0),
+            dv_p2: roundArr(env.map(e => -0.30 * e), 3), dv_bres_r: roundArr(env.map(e => 0.24 * e), 3), dv_bm: Array(N).fill(0),
+            bridge: Array(N).fill(0), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(this.lastMu),
+            charge: this.chargeState, shot_frac: null,
+          };
+        }
+      } else if (kind === "readout_q2") {
+        const mu = p.mu_read_uEV;
+        const prevQ1 = this.chargeState === "10" || this.chargeState === "11";
+        const hasQ2 = this.chargeState === "01" || this.chargeState === "11";
+        const q1Keep = prevQ1 ? this._traceOutQ2() : { rR: [1, 0, 0, 0], rI: [0, 0, 0, 0] };
+        const b1 = prevQ1 ? this._qBloch(q1Keep) : { rx: 0, ry: 0, rz: 0, pdn: 0, pup: 0 };
+        let r2InR, r2InI;
+        if (hasQ2) {
+          const q2k = this._traceOutQ1();
+          r2InR = new Float64Array(25); r2InI = new Float64Array(25);
+          r2InR[6] = q2k.rR[0]; r2InR[7] = q2k.rR[1]; r2InR[11] = q2k.rR[2]; r2InR[12] = q2k.rR[3];
+          r2InI[7] = q2k.rI[1]; r2InI[11] = q2k.rI[2];
+        } else { [r2InR, r2InI] = dm5(0); }
+        const probs2 = [0, 1, 2, 3, 4].map(i => r2InR[i * 5 + i]);
+        shotQ2 = this._mcShot(probs2, phys, p, 60.0, 0.4, 0.030, 2);
+        this.lastShotQ2 = shotQ2;
+        const r2Ev = this._evolve(r2InR, r2InI, 60.0, 48, mu, phys, p, false, null, 2);
+        const q2End = this._rho5To2x2(r2Ev.rhoR, r2Ev.rhoI);
+        if (q2End.occ > 0.15) {
+          this.chargeState = prevQ1 ? "11" : "01";
+          this._kron2x2To6(q1Keep, q2End);
+        } else {
+          this.chargeState = prevQ1 ? "10" : "00";
+          this._kron2x2To6(q1Keep, { rR: [1, 0, 0, 0], rI: [0, 0, 0, 0] });
+        }
+        this._syncDot1FromShared();
+        this.stageLabel = "READOUT Q2 (SET_R)";
+        const N = 48, tf = linspace(0, 1, N), env = tf.map(t => Math.pow(Math.sin(Math.PI * t), 0.6));
+        const p20a = interpArr(tf, shotQ2.p0_t), p2da = interpArr(tf, shotQ2.pdn_t), p2ua = interpArr(tf, shotQ2.pup_t);
+        const lbl = shotQ2.init_empty ? "Q2 ELZERMAN (SET_R, started EMPTY): I_SET,R starts HIGH (1.15 nA), Res_R fills D2!"
+          : (shotQ2.detected && shotQ2.true_up ? "Q2 ELZERMAN BLIP (SET_R): |↑⟩ jumped to Res_R · Q1 untouched!"
+            : (shotQ2.detected ? "Q2 THERMAL SPIKE (SET_R): false blip · Q1 untouched!"
+              : "Q2 ELZERMAN FLAT (SET_R): electron stayed in D2 · Q1 untouched!"));
+        anim = {
+          kind: "readout_q2", label: lbl,
+          p0: Array(N).fill(prevQ1 ? 0 : 1),
+          pdn: Array(N).fill(roundVal(b1.pdn, 3)), pup: Array(N).fill(roundVal(b1.pup, 3)),
+          p1_dn: Array(N).fill(roundVal(b1.pdn, 3)), p1_up: Array(N).fill(roundVal(b1.pup, 3)),
+          p2_dn: roundArr(p2da, 3), p2_up: roundArr(p2ua, 3), p2_0: roundArr(p20a, 3),
+          q1_rx: Array(N).fill(roundVal(b1.rx, 3)), q1_ry: Array(N).fill(roundVal(b1.ry, 3)), q1_rz: Array(N).fill(roundVal(b1.rz, 3)),
+          q2_rx: Array(N).fill(0), q2_ry: Array(N).fill(0), q2_rz: roundArr(p2da.map((v, i) => v - p2ua[i]), 3),
+          dv_p1: Array(N).fill(0), dv_bres: Array(N).fill(0),
+          dv_p2: roundArr(env.map(e => -0.22 * e), 3), dv_bres_r: roundArr(env.map(e => 0.12 * e), 3), dv_bm: Array(N).fill(0),
+          bridge: Array(N).fill(0), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(this.lastMu),
+          charge: this.chargeState, shot_frac: roundArr(tf, 3), shot_q2_frac: roundArr(tf, 3),
+        };
+      } else if (kind === "readout_both") {
+        const mu = p.mu_read_uEV;
+        this._syncDot1FromShared();
+        let s1Init = 0, s2Init = 0, r1InR, r1InI, r2InR, r2InI;
+        if (this.chargeState === "11") {
+          const d4 = [Math.max(0, this.r6R[0]), Math.max(0, this.r6R[7]), Math.max(0, this.r6R[14]), Math.max(0, this.r6R[21])];
+          const ds = d4[0] + d4[1] + d4[2] + d4[3] || 1;
+          let rv = Math.random() * ds, idx = 0;
+          for (let i = 0; i < 4; i++) { rv -= d4[i]; if (rv <= 0) { idx = i; break; } }
+          s1Init = (idx >= 2) ? 2 : 1;
+          s2Init = (idx % 2 === 1) ? 2 : 1;
+          r1InR = this.rhoR; r1InI = this.rhoI;
+          const q2k = this._traceOutQ1();
+          r2InR = new Float64Array(25); r2InI = new Float64Array(25);
+          r2InR[6] = q2k.rR[0]; r2InR[7] = q2k.rR[1]; r2InR[11] = q2k.rR[2]; r2InR[12] = q2k.rR[3];
+          r2InI[7] = q2k.rI[1]; r2InI[11] = q2k.rI[2];
+        } else if (this.chargeState === "10") {
+          const pr1 = this._rhoProbs();
+          let rv = Math.random() * (pr1.reduce((a, b) => a + b, 0) || 1);
+          for (let i = 0; i < 5; i++) { rv -= Math.max(0, pr1[i]); if (rv <= 0) { s1Init = i; break; } }
+          r1InR = this.rhoR; r1InI = this.rhoI; [r2InR, r2InI] = dm5(0);
+        } else if (this.chargeState === "01") {
+          const q2k = this._traceOutQ1();
+          r2InR = new Float64Array(25); r2InI = new Float64Array(25);
+          r2InR[6] = q2k.rR[0]; r2InR[7] = q2k.rR[1]; r2InR[11] = q2k.rR[2]; r2InR[12] = q2k.rR[3];
+          r2InI[7] = q2k.rI[1]; r2InI[11] = q2k.rI[2];
+          s2Init = Math.random() < q2k.rR[0] ? 1 : 2;
+          [r1InR, r1InI] = dm5(0);
+        } else { [r1InR, r1InI] = dm5(0); [r2InR, r2InI] = dm5(0); }
+
+        shot = this._mcShot(this._rhoProbs(), phys, p, 60.0, 0.4, 0.030, 1, s1Init);
+        shotQ2 = this._mcShot([0, 1, 2, 3, 4].map(i => r2InR[i * 5 + i]), phys, p, 60.0, 0.4, 0.030, 2, s2Init);
+        this.lastShot = shot; this.lastShotQ2 = shotQ2;
+
+        const r1Ev = this._evolve(r1InR, r1InI, 60.0, 48, mu, phys, p, false, null, 1);
+        const r2Ev = this._evolve(r2InR, r2InI, 60.0, 48, mu, phys, p, false, null, 2);
+        const q1End = this._rho5To2x2(r1Ev.rhoR, r1Ev.rhoI);
+        const q2End = this._rho5To2x2(r2Ev.rhoR, r2Ev.rhoI);
+        const dn = { rR: [1, 0, 0, 0], rI: [0, 0, 0, 0] };
+        this.chargeState = (q1End.occ > 0.15 ? "1" : "0") + (q2End.occ > 0.15 ? "1" : "0");
+        this._kron2x2To6(q1End.occ > 0.15 ? q1End : dn, q2End.occ > 0.15 ? q2End : dn);
+        this._syncDot1FromShared();
+        const b1 = shot.true_up ? "↑" : (shot.init_empty ? "0" : "↓");
+        const b2 = shotQ2.true_up ? "↑" : (shotQ2.init_empty ? "0" : "↓");
+        this.stageLabel = `DUAL RO: |${b1}${b2}⟩ (${shot.detected ? "B" : "F"}/${shotQ2.detected ? "B" : "F"})`;
+        const N = 48, tf = linspace(0, 1, N), env = tf.map(t => Math.pow(Math.sin(Math.PI * t), 0.6));
+        const p10a = interpArr(tf, shot.p0_t), p1da = interpArr(tf, shot.pdn_t), p1ua = interpArr(tf, shot.pup_t);
+        const p20a = interpArr(tf, shotQ2.p0_t), p2da = interpArr(tf, shotQ2.pdn_t), p2ua = interpArr(tf, shotQ2.pup_t);
+        this._appendHist(p10a, p1da, p1ua, Array(N).fill(0));
+        anim = {
+          kind: "readout_both",
+          label: `PARALLEL ELZERMAN (SET_L & SET_R): Joint sample |${b1}${b2}⟩ → Q1=${shot.detected ? "BLIP" : "FLAT"}, Q2=${shotQ2.detected ? "BLIP" : "FLAT"}!`,
+          p0: roundArr(p10a, 3), pdn: roundArr(p1da, 3), pup: roundArr(p1ua, 3),
+          p1_dn: roundArr(p1da, 3), p1_up: roundArr(p1ua, 3),
+          p2_dn: roundArr(p2da, 3), p2_up: roundArr(p2ua, 3), p2_0: roundArr(p20a, 3),
+          q1_rx: Array(N).fill(0), q1_ry: Array(N).fill(0), q1_rz: roundArr(p1da.map((v, i) => v - p1ua[i]), 3),
+          q2_rx: Array(N).fill(0), q2_ry: Array(N).fill(0), q2_rz: roundArr(p2da.map((v, i) => v - p2ua[i]), 3),
+          dv_p1: roundArr(env.map(e => -0.22 * e), 3), dv_bres: roundArr(env.map(e => 0.12 * e), 3),
+          dv_p2: roundArr(env.map(e => -0.22 * e), 3), dv_bres_r: roundArr(env.map(e => 0.12 * e), 3), dv_bm: Array(N).fill(0),
+          bridge: roundArr(env.map(e => 0.5 * e), 3), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(mu),
+          charge: this.chargeState, shot_frac: roundArr(tf, 3), shot_q2_frac: roundArr(tf, 3),
+        };
       } else if (kind === "load_11") {
-        // Context-aware loading into (1,1) using PURE solved dynamics (4-state LZ shuttle + 5-level reservoir load)
+        // Context-aware loading into (1,1) using PURE solved dynamics (parallel dual-reservoir or LZ shuttle)
         const prevCharge = this.chargeState;
         const [zR, zI] = dm5(0);
         if (prevCharge === "11") {
-          notice = "Already in (1,1) — unload D1 to (0,1) or Reset (0,0) to reload.";
+          notice = "Already in (1,1) — unload D1/D2 or Reset (0,0) to reload.";
+        } else if (prevCharge === "10" && this.dualReservoir) {
+          const q1Keep = this._traceOutQ2();
+          const b1 = this._qBloch(q1Keep);
+          const s2 = this._evolve(zR, zI, 70.0, 28, 0, phys, p, false, null, 2);
+          const q2New = this._rho5To2x2(s2.rhoR, s2.rhoI);
+          this._kron2x2To6(q1Keep, q2New);
+          this.chargeState = "11";
+          this._syncDot1FromShared();
+          this.lastMu = 0; this.stageLabel = "LOADED (1,0) → (1,1)";
+          const N = s2.p0.length, env = linspace(0, 1, N).map(t => Math.sin(Math.PI * t));
+          anim = {
+            kind: "load_q2",
+            label: "LOAD (1,0) → (1,1) via Res_R: kept Q1 untouched in D1, loaded Q2 directly from right reservoir!",
+            p0: Array(N).fill(0),
+            pdn: Array(N).fill(roundVal(b1.pdn, 3)), pup: Array(N).fill(roundVal(b1.pup, 3)),
+            p1_dn: Array(N).fill(roundVal(b1.pdn, 3)), p1_up: Array(N).fill(roundVal(b1.pup, 3)),
+            p2_dn: roundArr(s2.pdn, 3), p2_up: roundArr(s2.pup, 3), p2_0: roundArr(s2.p0, 3),
+            q1_rx: Array(N).fill(roundVal(b1.rx, 3)), q1_ry: Array(N).fill(roundVal(b1.ry, 3)), q1_rz: Array(N).fill(roundVal(b1.rz, 3)),
+            q2_rx: roundArr(s2.rx, 3), q2_ry: roundArr(s2.ry, 3), q2_rz: roundArr(s2.rz, 3),
+            dv_p1: Array(N).fill(0), dv_bres: Array(N).fill(0),
+            dv_p2: roundArr(env.map(e => 0.18 * e), 3), dv_bres_r: roundArr(env.map(e => 0.22 * e), 3), dv_bm: Array(N).fill(0),
+            bridge: Array(N).fill(0), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(0),
+            charge: "11", shot_frac: null,
+          };
         } else if (prevCharge === "10") {
           const q1Prev = this._traceOutQ2();
           const sh = this._evolveShuttle(q1Prev, phys, p, true, 24, 4.0);
@@ -1770,6 +2032,31 @@
             dv_p1: roundArr(env.map(e => 0.18 * e), 3), dv_bres: roundArr(env.map(e => 0.22 * e), 3),
             dv_p2: Array(N).fill(0), dv_bm: Array(N).fill(0),
             bridge: roundArr(env.map(e => 0.95 * e), 3), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(0), charge: "11", shot_frac: null,
+          };
+        } else if (this.dualReservoir) {
+          const s1 = this._evolve(zR, zI, 70.0, 28, 0, phys, p, false, null, 1);
+          const s2 = this._evolve(zR, zI, 70.0, 28, 0, phys, p, false, null, 2);
+          const q1New = this._rho5To2x2(s1.rhoR, s1.rhoI);
+          const q2New = this._rho5To2x2(s2.rhoR, s2.rhoI);
+          this._kron2x2To6(q1New, q2New);
+          this.chargeState = "11"; this.pValley2q = 0;
+          this._syncDot1FromShared();
+          this.lastMu = 0; this.stageLabel = "LOADED (1,1) PARALLEL";
+          this._appendHist(s1.p0, s1.pdn, s1.pup, s1.pvu);
+          const N = s1.p0.length, env = linspace(0, 1, N).map(t => Math.sin(Math.PI * t));
+          anim = {
+            kind: "load_11",
+            label: "LOAD (0,0) → (1,1) PARALLEL: Q1 loaded from Res_L & Q2 loaded from Res_R simultaneously!",
+            p0: roundArr(s1.p0, 3), pdn: roundArr(s1.pdn, 3), pup: roundArr(s1.pup, 3),
+            p1_dn: roundArr(s1.pdn, 3), p1_up: roundArr(s1.pup, 3),
+            p2_dn: roundArr(s2.pdn, 3), p2_up: roundArr(s2.pup, 3), p2_0: roundArr(s2.p0, 3),
+            coh_dn: Array(N).fill(0), coh_up: Array(N).fill(0),
+            q1_rx: roundArr(s1.rx, 3), q1_ry: roundArr(s1.ry, 3), q1_rz: roundArr(s1.rz, 3),
+            q2_rx: roundArr(s2.rx, 3), q2_ry: roundArr(s2.ry, 3), q2_rz: roundArr(s2.rz, 3),
+            dv_p1: roundArr(env.map(e => 0.18 * e), 3), dv_bres: roundArr(env.map(e => 0.22 * e), 3),
+            dv_p2: roundArr(env.map(e => 0.18 * e), 3), dv_bres_r: roundArr(env.map(e => 0.22 * e), 3), dv_bm: Array(N).fill(0),
+            bridge: roundArr(env.map(e => 0.95 * e), 3), edsr_rf: Array(N).fill(0), mu_trace: Array(N).fill(0),
+            charge: "11", shot_frac: null,
           };
         } else {
           const s1 = this._evolve(zR, zI, 70.0, 20, 0, phys, p, false);
@@ -1925,7 +2212,7 @@
       if (anim && kind !== "mag_on" && kind !== "mag_off" && phys.E_Z_lo < 5) {
         anim.label = "B_z is OFF (E_down = E_up degenerate). " + anim.label;
       }
-      return this._buildSnapshot(p, anim, shot, notice);
+      return this._buildSnapshot(p, anim, shot, notice, shotQ2);
     }
 
     runExpPoint(mode, value, shots = 24, updates = null) {
@@ -2008,6 +2295,7 @@
       this.history = { t: [0.0], ps11: [0.0], ps02: [0.0], pt0: [0.0], ptm: [0.0], ptp: [0.0], iset: [this.I_SET_00] };
       this.tCursor = 0.0;
       this.lastShot = null;
+      this.lastShotQ2 = null;
     }
 
     _updateHysteresis(B0) {

@@ -395,8 +395,11 @@
         </div>
         <div class="seq-step" data-step="1" data-tone="cyan">
           <div style="width:100%;display:flex;flex-direction:column;gap:4px">
-            <button class="load" id="btnLoad10" onclick="sendPulse('load_sel')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Load Dot 1 from reservoir into (1,0), or into (1,1) keeping Q2">Load (1,0)<span class="s-hint">Fill Dot 1 from reservoir</span></button>
-            <button class="load" id="btnLoad11" onclick="sendPulse('load_11')" style="background:#0a3245;border-color:#0ea5e9;color:#e0f2fe" title="Context-aware: from (1,0) keeps Q1, shuttles D1→D2, and loads D1">Load (1,0) → (1,1)<span class="s-hint">Keep Q1, shuttle D1→D2, load D1</span></button>
+            <div class="seq-row">
+              <button class="load" id="btnLoad10" onclick="sendPulse('load_sel')" style="background:#0c3b50;border-color:#0891b2;color:#e0f2fe" title="Load Dot 1 from left reservoir Res_L">Load Q1 (Res<sub>L</sub>)</button>
+              <button class="load" id="btnLoadQ2" onclick="sendPulse('load_q2')" style="background:#0c3b50;border-color:#06b6d4;color:#e0f2fe" title="Load Dot 2 from right reservoir Res_R keeping Q1 untouched">Load Q2 (Res<sub>R</sub>)</button>
+            </div>
+            <button class="load" id="btnLoad11" onclick="sendPulse('load_11')" style="background:#0a3245;border-color:#0ea5e9;color:#e0f2fe" title="Context-aware: from (1,0) keeps Q1 and loads Q2 from Res_R; from (0,0) loads both in parallel">Load (1,0) → (1,1)<span class="s-hint">Keep Q1, load Q2 from Res<sub>R</sub></span></button>
           </div>
         </div>
         <div class="seq-step" data-step="2" data-tone="purple">
@@ -423,8 +426,12 @@
         </div>
         <div class="seq-step" data-step="4" data-tone="green">
           <div style="width:100%;display:flex;flex-direction:column;gap:4px">
-            <button class="ro" onclick="sendPulse('readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1" title="Single-shot Elzerman readout on Q1 (preserves Q2 in (1,1))">Elzerman (Q1)<span class="s-hint">Single-shot |↑⟩ blip via SET</span></button>
-            <button class="ro" onclick="sendPulse('psb_readout')" style="background:#093330;border-color:#0d9488;color:#ccfbf1" title="Pauli Spin Blockade readout: S(1,1) to S(0,2), triplets blockaded">PSB Readout<span class="s-hint">Parity S(1,1) → S(0,2) via SET</span></button>
+            <div class="seq-row">
+              <button class="ro" onclick="sendPulse('readout')" style="background:#0b3c39;border-color:#14b8a6;color:#ccfbf1" title="Independent single-shot Elzerman readout on Q1 via Res_L and SET_L (preserves Q2)">Elz Q1 (SET<sub>L</sub>)</button>
+              <button class="ro" onclick="sendPulse('readout_q2')" style="background:#0a3842;border-color:#06b6d4;color:#cffafe" title="Independent single-shot Elzerman readout on Q2 via Res_R and SET_R (preserves Q1)">Elz Q2 (SET<sub>R</sub>)</button>
+            </div>
+            <button class="ro" onclick="sendPulse('readout_both')" style="background:#083f36;border-color:#10b981;color:#d1fae5" title="Simultaneous parallel Elzerman readout on both Q1 and Q2 (correlated joint sampling for Bell states)">Read Both (Q1+Q2)<span class="s-hint">Parallel SET<sub>L</sub> &amp; SET<sub>R</sub> joint shots</span></button>
+            <button class="ro" onclick="sendPulse('psb_readout')" style="background:#093330;border-color:#0d9488;color:#ccfbf1" title="Pauli Spin Blockade readout: S(1,1) to S(0,2), triplets blockaded">PSB Readout<span class="s-hint">Parity S(1,1) → S(0,2)</span></button>
           </div>
         </div>
         <div class="seq-step" data-step="5" data-tone="slate">
@@ -433,7 +440,10 @@
               <button class="load" onclick="sendPulse('shuttle_12')" style="background:#1e293b;border-color:#475569;color:#e2e8f0" title="Coherently shuttle electron from Dot 1 to Dot 2 across BM">D1 → D2</button>
               <button class="load" onclick="sendPulse('shuttle_21')" style="background:#1e293b;border-color:#475569;color:#e2e8f0" title="Coherently shuttle electron from Dot 2 back to Dot 1 across BM">D2 → D1</button>
             </div>
-            <button class="unload" id="btnUnloadD1" onclick="sendPulse('unload')">Unload D1 to Reservoir<span class="s-hint">Empty Dot 1 (keep Q2 if (1,1))</span></button>
+            <div class="seq-row">
+              <button class="unload" id="btnUnloadD1" onclick="sendPulse('unload')" title="Empty Dot 1 into Res_L (keeps Q2 if (1,1))">Unload D1</button>
+              <button class="unload" id="btnUnloadD2" onclick="sendPulse('unload_q2')" title="Empty Dot 2 into Res_R (keeps Q1 if (1,1))">Unload D2</button>
+            </div>
           </div>
         </div>
       </div>
@@ -487,15 +497,18 @@
         <div class="ht-row"><span>f<sub>Rabi</sub></span><span><b id="st_fr">11.3</b> MHz</span></div>
         <div class="ht-row"><span>J</span><span><b id="st_j" style="color:var(--amber)">0.2</b> MHz</span></div>
         <div class="ht-row"><span>τ<sub>res</sub></span><span><b id="st_tau">8.0</b> µs</span></div>
-        <div class="ht-row"><span>I<sub>SET</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
+        <div class="ht-row"><span>I<sub>SET,L</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
+        <div class="ht-row"><span>I<sub>SET,R</sub></span><span><b id="st_isetr" style="color:var(--cyan)">1.15</b> nA</span></div>
       </div>
       <div class="hero-overlay">
         <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
         <div>ΔV<sub>B-RES</sub>: <b id="ov_br">+0.000</b> V</div>
+        <div>ΔV<sub>B-RES,R</sub>: <b id="ov_brr">+0.000</b> V</div>
         <div>EDSR RF: <b id="ov_rf" style="color:var(--purple)">OFF</b></div>
-        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">0.18</b> nA</div>
+        <div>I<sub>SET,L</sub>: <b id="ov_iset" style="color:var(--green)">1.15</b> nA</div>
+        <div>I<sub>SET,R</sub>: <b id="ov_isetr" style="color:var(--cyan)">1.15</b> nA</div>
         <div>M<sub>Co</sub>: <b id="ov_M">+1.00</b></div>
-        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.65</b> mT/nm</div>
+        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.59</b> mT/nm</div>
       </div>
     </section>
 
@@ -542,11 +555,13 @@
     <span class="bus-pill" id="bus_RF_LINE"><span class="dot" style="background:#d946ef"></span>VSG RF → Bias-T → P1</span>
     <span class="bus-sep">│</span>
     <span class="bus-pill" id="bus_ACC_RES"><span class="dot" style="background:#06b6d4"></span>DC1 → ACC<sub>RES</sub></span>
-    <span class="bus-pill" id="bus_ISO"><span class="dot" style="background:#b91c1c"></span>DC2 → ISO</span>
-    <span class="bus-pill" id="bus_P_SET"><span class="dot" style="background:#3b82f6"></span>DC3 → P<sub>SET</sub></span>
-    <span class="bus-pill"><span class="dot" style="background:#64748b"></span>BR/BL/BR<sub>SET</sub>/SCR</span>
+    <span class="bus-pill" id="bus_B_RES_R"><span class="dot" style="background:#f59e0b"></span>DC2 → B<sub>RES,R</sub></span>
+    <span class="bus-pill" id="bus_SCR_MID"><span class="dot" style="background:#475569"></span>SCR<sub>MID</sub></span>
+    <span class="bus-pill" id="bus_P_SET_L"><span class="dot" style="background:#3b82f6"></span>DC3 → P<sub>SET,L</sub></span>
+    <span class="bus-pill" id="bus_P_SET_R"><span class="dot" style="background:#22d3ee"></span>DC4 → P<sub>SET,R</sub></span>
     <span class="bus-sep">│</span>
-    <span class="bus-pill" id="bus_SET_OUT"><span class="dot" style="background:#10b981"></span>SET → TIA + Digitizer (I<sub>SET</sub>)</span>
+    <span class="bus-pill" id="bus_SET_L_OUT"><span class="dot" style="background:#10b981"></span>SET<sub>L</sub> → I<sub>SET,L</sub></span>
+    <span class="bus-pill" id="bus_SET_R_OUT"><span class="dot" style="background:#06b6d4"></span>SET<sub>R</sub> → I<sub>SET,R</sub></span>
   </div>
 
   <footer>
@@ -608,11 +623,12 @@ const SLIDERS = [
   { grp: "grpVsg",  ch: "LO",  chCol: "#c084fc", gate: "RF_LINE", id: "df_MHz",      label: "Δf (MHz)",    min: -25.0, max: 25.0, step: 0.5,  fmt: 1 },
   { grp: "grpVsg",  ch: "VAL", chCol: "#fb923c", gate: null,      id: "E_v_uEV",     label: "E_v (µeV)",   min:  40.0, max: 350., step: 10.0, fmt: 0 },
 
-  // DC Bias Rack + SET Digitizer (wired via back busbar + green TIA coax)
-  { grp: "grpDc",   ch: "DC1", chCol: "#06b6d4", gate: "ACC_RES", id: "ACC_RES",     label: "ACC_RES (V)", min:  0.00, max: 0.30, step: 0.01, fmt: 2 },
-  { grp: "grpDc",   ch: "DC2", chCol: "#b91c1c", gate: "ISO",     id: "ISO",         label: "ISO (V)",     min: -0.55, max: 0.20, step: 0.02, fmt: 2 },
-  { grp: "grpDc",   ch: "DC3", chCol: "#3b82f6", gate: "P_SET",   id: "P_SET",       label: "P_SET (V)",   min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
-  { grp: "grpDc",   ch: "2D",  chCol: "#10b981", gate: "SET_OUT", id: "E_F_3d",      label: "3D E_F (meV)",min: -35.0, max: 15.0, step: 1.0,  fmt: 0 },
+  // DC Bias Rack + Dual SET Digitizers (Res_L / Res_R + parallel SET_L / SET_R)
+  { grp: "grpDc",   ch: "DC1", chCol: "#06b6d4", gate: "ACC_RES",   id: "ACC_RES",     label: "ACC_RES (V)",  min:  0.00, max: 0.30, step: 0.01, fmt: 2 },
+  { grp: "grpDc",   ch: "DC2", chCol: "#f59e0b", gate: "B_RES_R",   id: "B_RES_R",     label: "B_RES,R (V)",  min: -0.85, max:-0.25, step: 0.01, fmt: 2 },
+  { grp: "grpDc",   ch: "DC3", chCol: "#3b82f6", gate: "P_SET_L",   id: "P_SET_L",     label: "P_SET,L (V)",  min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "DC4", chCol: "#22d3ee", gate: "P_SET_R",   id: "P_SET_R",     label: "P_SET,R (V)",  min:  0.30, max: 1.40, step: 0.02, fmt: 2 },
+  { grp: "grpDc",   ch: "2D",  chCol: "#10b981", gate: "SET_L_OUT", id: "E_F_3d",      label: "3D E_F (meV)", min: -35.0, max: 15.0, step: 1.0,  fmt: 0 },
 
   // Cryostat / Magnet / Decoherence parameters
   { grp: "grpCryo", ch: "B0",  chCol: "#38bdf8", gate: null,      id: "B0_T",        label: "B0 (T)",      min: -0.60, max: 0.60, step: 0.02, fmt: 2 },
@@ -631,16 +647,16 @@ const ROLE_META = {
 };
 
 const cams = {
-  "3d": { eye: { x: -0.96, y: -1.22, z: 0.68 }, up: { x: 0, y: 0, z: 1 } },
-  "xz": { eye: { x:  0.00, y: -2.08, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
-  "xy": { eye: { x:  0.00, y: -0.01, z: 2.05 }, up: { x: 0, y: 1, z: 0 } },
+  "3d": { eye: { x: -0.78, y: -1.48, z: 0.72 }, up: { x: 0, y: 0, z: 1 } },
+  "xz": { eye: { x:  0.00, y: -2.18, z: 0.14 }, up: { x: 0, y: 0, z: 1 } },
+  "xy": { eye: { x:  0.00, y: -0.01, z: 2.10 }, up: { x: 0, y: 1, z: 0 } },
 };
 let bFieldVisible = false;
 let wiringVisible = true;
 
 let meta = null;
 let idxU = 0, idxPud = 1, idxEf = 2, idxCloudDn = 3, idxCloudUp = 4;
-let idxSetFlow = -1, idxCones = -1, idxBz = -1, idxBx = -1, idxRfRing = -1;
+let idxSetFlow = -1, idxSetFlowR = -1, idxCones = -1, idxBz = -1, idxBx = -1, idxRfRing = -1;
 let gateIdx = {};
 let wireIdx = {};      // gate/line name -> Plotly trace index
 let wireBaseCol = {};  // gate/line name -> default coax color
@@ -649,10 +665,10 @@ let wireGlowTimer = null;
 let activeTab = "elz";
 let blochQ1 = null, blochQ2 = null;
 let didReadout = false, didCharacterize = false;
-let lastShot = null, lastRabi = null, lastSpec = null;
+let lastShot = null, lastShotQ2 = null, lastRabi = null, lastSpec = null;
 let currentBase = null;
 let animTimer = null, debounceTimer = null;
-let setPhase = 0.0, currentIset = 0.18, isUserDragging = false, isMagnetRamping = false;
+let setPhase = 0.0, setPhaseR = 0.0, currentIset = 1.15, currentIsetR = 1.15, isUserDragging = false, isMagnetRamping = false;
 let expRunning = false, expAbort = false;
 let lastHistLen = 1;
 const SET_ELECTRONS = 14;
@@ -672,12 +688,13 @@ function boxMesh(x0, x1, y0, y1, z0, z1, color, opacity, name, showlegend=false,
   };
 }
 
-function updateInstrumentReadouts(iSet, dvP1=0.0, dvBr=0.0, rf=0.0) {
-  const pct = Math.max(4, Math.min(100, (iSet / 1.35) * 100));
+function updateInstrumentReadouts(iSet, dvP1=0.0, dvBr=0.0, rf=0.0, iSetR=null, dvBrR=0.0) {
+  const ir = iSetR !== null ? iSetR : currentIsetR;
+  const pct = Math.max(4, Math.min(100, (Math.max(iSet, ir) / 1.35) * 100));
   const fill = document.getElementById("isetFill");
   if (fill) fill.style.width = pct.toFixed(0) + "%";
   const dr = document.getElementById("digReadout");
-  if (dr) dr.textContent = iSet.toFixed(2) + " nA";
+  if (dr) dr.textContent = `L ${iSet.toFixed(2)} · R ${ir.toFixed(2)} nA`;
   const awgR = document.getElementById("awgReadout");
   if (awgR) awgR.textContent = `ΔP1 ${dvP1>=0?"+":""}${dvP1.toFixed(2)}V · ΔBR ${dvBr>=0?"+":""}${dvBr.toFixed(2)}V`;
   const vsgR = document.getElementById("vsgReadout");
@@ -685,11 +702,13 @@ function updateInstrumentReadouts(iSet, dvP1=0.0, dvBr=0.0, rf=0.0) {
   const ledVsg = document.getElementById("ledVsg");
   if (ledVsg) ledVsg.className = rf > 0.1 ? "led on-purple" : "led";
   const ledDig = document.getElementById("ledDig");
-  if (ledDig) ledDig.className = iSet > 0.65 ? "led on-green" : "led on-cyan";
+  if (ledDig) ledDig.className = Math.max(iSet, ir) > 0.65 ? "led on-green" : "led on-cyan";
   setBusLit("P1", Math.abs(dvP1) > 0.04);
   setBusLit("B_RES", Math.abs(dvBr) > 0.04);
+  setBusLit("B_RES_R", Math.abs(dvBrR) > 0.04);
   setBusLit("RF_LINE", rf > 0.15);
-  setBusLit("SET_OUT", iSet > 0.65);
+  setBusLit("SET_L_OUT", iSet > 0.65);
+  setBusLit("SET_R_OUT", ir > 0.65);
 }
 
 function setBusLit(name, active) {
@@ -702,7 +721,8 @@ function highlightWire(name, active=true) {
   if (!name || wireIdx[name] === undefined || !wiringVisible) return;
   const tid = wireIdx[name];
   const col = active ? "#fef08a" : wireBaseCol[name];
-  const w = active ? 6.5 : (name === "SET_OUT" || name === "RF_LINE" ? 4.2 : 3.2);
+  const isThick = name === "SET_L_OUT" || name === "SET_R_OUT" || name === "RF_LINE";
+  const w = active ? 6.5 : (isThick ? 4.2 : 3.2);
   Plotly.restyle("plot3d", { "line.color": [col], "line.width": [w] }, [tid]);
 }
 
@@ -716,7 +736,7 @@ function pulseWireFlash(name) {
     const keys = Object.keys(wireIdx);
     Plotly.restyle("plot3d", {
       "line.color": keys.map(k => wireBaseCol[k]),
-      "line.width": keys.map(k => (k === "SET_OUT" || k === "RF_LINE" ? 4.2 : 3.2)),
+      "line.width": keys.map(k => (k === "SET_L_OUT" || k === "SET_R_OUT" || k === "RF_LINE" ? 4.2 : 3.2)),
     }, keys.map(k => wireIdx[k]));
   }, 520);
 }
@@ -805,23 +825,24 @@ function addWiringAndInstruments(traces3d, gates) {
   wireAllIdx = [];
   const pushW = (tr) => { wireAllIdx.push(traces3d.length); traces3d.push(tr); return traces3d.length - 1; };
 
-  // Minimal perimeter port stubs for ALL 12 gates in GATE_DEFS (stay under z <= 40 nm)
+  // Perimeter port stubs for all 15 Design #1 gates (dual-reservoir + parallel SET_L/SET_R)
   const routes = {
-    // Front edge (AWG-1 fast pulse ports + GND)
-    P1:      { side: "front", px: -165, py: -85,  end: [-165, -142, 39], col: "#38bdf8", tag: "CH1", ch: "AWG CH1 + Bias-Tee RF → P1" },
-    B_RES:   { side: "front", px: -220, py: -110, end: [-220, -142, 25], col: "#f59e0b", tag: "CH2", ch: "AWG CH2 → B_RES" },
-    BM:      { side: "front", px: -110, py: -110, end: [-110, -142, 25], col: "#ef4444", tag: "CH3", ch: "AWG CH3 → BM" },
-    P2:      { side: "front", px:  -55, py:  -85, end: [ -55, -142, 39], col: "#60a5fa", tag: "CH4", ch: "AWG CH4 → P2" },
-    SCR_S:   { side: "front", px:  -32, py: -125, end: [ -32, -142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_S" },
+    // Back edge (qubit row gates + Res_L / Res_R)
+    ACC_RES:   { side: "back",  px: -261, py:  115, end: [-261,  138, 12], col: "#06b6d4", tag: "DC1",  ch: "DC1 -> ACC_RES (Res_L)" },
+    B_RES:     { side: "back",  px: -220, py:   68, end: [-220,  138, 25], col: "#f59e0b", tag: "CH2",  ch: "AWG CH2 -> B_RES" },
+    P1:        { side: "back",  px: -165, py:   52, end: [-165,  138, 39], col: "#38bdf8", tag: "CH1",  ch: "AWG CH1 + Bias-Tee RF -> P1" },
+    BM:        { side: "back",  px: -110, py:   68, end: [-110,  138, 25], col: "#ef4444", tag: "CH3",  ch: "AWG CH3 -> BM" },
+    P2:        { side: "back",  px:  -55, py:   52, end: [ -55,  138, 39], col: "#60a5fa", tag: "CH4",  ch: "AWG CH4 -> P2" },
+    B_RES_R:   { side: "back",  px:    0, py:   68, end: [   0,  138, 25], col: "#fbbf24", tag: "DC2",  ch: "DC2 -> B_RES_R" },
+    ACC_RES_R: { side: "back",  px:   41, py:  115, end: [  41,  138, 12], col: "#22d3ee", tag: "ResR", ch: "DC -> ACC_RES_R (Res_R)" },
 
-    // Back edge (DC Bias Rack ports)
-    ACC_RES: { side: "back",  px: -261, py:  125, end: [-261,  142, 11], col: "#06b6d4", tag: "DC1", ch: "DC1 → ACC_RES" },
-    SCR_N:   { side: "back",  px: -130, py:  125, end: [-130,  142, 11], col: "#64748b", tag: "GND", ch: "GND → SCR_N" },
-    BR:      { side: "back",  px:    0, py:  110, end: [   0,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR" },
-    ISO:     { side: "back",  px:   48, py:  110, end: [  48,  142, 25], col: "#b91c1c", tag: "DC2", ch: "DC2 → ISO" },
-    BL_SET:  { side: "back",  px:  105, py:  110, end: [ 105,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BL_SET" },
-    P_SET:   { side: "back",  px:  160, py:   85, end: [ 160,  142, 39], col: "#3b82f6", tag: "DC3", ch: "DC3 → P_SET" },
-    BR_SET:  { side: "back",  px:  215, py:  110, end: [ 215,  142, 25], col: "#f87171", tag: "DC",  ch: "DC → BR_SET" },
+    // Front edge (parallel SET_L and SET_R row)
+    BL_SET_L:  { side: "front", px: -207, py: -205, end: [-207, -238, 24], col: "#f87171", tag: "BL",   ch: "DC -> BL_SET_L" },
+    P_SET_L:   { side: "front", px: -165, py: -200, end: [-165, -238, 38], col: "#3b82f6", tag: "DC3",  ch: "DC3 -> P_SET_L" },
+    BR_SET_L:  { side: "front", px: -123, py: -205, end: [-123, -238, 24], col: "#f87171", tag: "BR",   ch: "DC -> BR_SET_L" },
+    BL_SET_R:  { side: "front", px:  -97, py: -205, end: [ -97, -238, 24], col: "#f87171", tag: "BL",   ch: "DC -> BL_SET_R" },
+    P_SET_R:   { side: "front", px:  -55, py: -200, end: [ -55, -238, 38], col: "#22d3ee", tag: "DC4",  ch: "DC4 -> P_SET_R" },
+    BR_SET_R:  { side: "front", px:  -13, py: -205, end: [ -13, -238, 24], col: "#f87171", tag: "BR",   ch: "DC -> BR_SET_R" },
   };
 
   const byName = Object.fromEntries(gates.map(g => [g.name, g]));
@@ -843,7 +864,7 @@ function addWiringAndInstruments(traces3d, gates) {
     firstLeg = false;
     padX.push(rt.end[0]); padY.push(rt.end[1]); padZ.push(rt.end[2]); padC.push(rt.col);
     tagX.push(rt.end[0]);
-    tagY.push(rt.end[1] + (rt.side === "front" ? -8 : 8));
+    tagY.push(rt.end[1] + (rt.side === "front" ? -10 : 10));
     tagZ.push(rt.end[2]);
     tagT.push(rt.tag);
   }
@@ -852,23 +873,34 @@ function addWiringAndInstruments(traces3d, gates) {
   wireBaseCol["RF_LINE"] = "#d946ef";
   wireIdx["RF_LINE"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [-184, -165], y: [-148, -134], z: [41, 39],
+    x: [-184, -165], y: [144, 130], z: [41, 39],
     line: { color: "#d946ef", width: 4.0, dash: "dot" },
-    name: "VSG EDSR RF → Bias-T (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+    name: "VSG EDSR RF -> Bias-T (P1)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
-  padX.push(-184); padY.push(-148); padZ.push(41); padC.push("#d946ef");
-  tagX.push(-188); tagY.push(-152); tagZ.push(43); tagT.push("RF");
+  padX.push(-184); padY.push(144); padZ.push(41); padC.push("#d946ef");
+  tagX.push(-188); tagY.push(148); tagZ.push(44); tagT.push("RF");
 
-  // Short SET Drain (D) output pin toward external TIA + Digitizer
-  wireBaseCol["SET_OUT"] = "#10b981";
-  wireIdx["SET_OUT"] = pushW({
+  // Parallel SET_L and SET_R output taps
+  const setY = meta.set_y !== undefined ? meta.set_y : -165.0;
+  wireBaseCol["SET_L_OUT"] = "#10b981";
+  wireIdx["SET_L_OUT"] = pushW({
     type: "scatter3d", mode: "lines",
-    x: [160, 244], y: [122, 122], z: [12, 18],
+    x: [-232, -278], y: [setY, setY], z: [14, 18],
     line: { color: "#10b981", width: 4.0 },
-    name: "SET Drain → External TIA + Digitizer (I_SET)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+    name: "SET_L -> External TIA (I_SET,L)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
   });
-  padX.push(244); padY.push(122); padZ.push(18); padC.push("#34d399");
-  tagX.push(248); tagY.push(122); tagZ.push(21); tagT.push("I_SET");
+  padX.push(-278); padY.push(setY); padZ.push(18); padC.push("#34d399");
+  tagX.push(-284); tagY.push(setY); tagZ.push(23); tagT.push("I_SET,L");
+
+  wireBaseCol["SET_R_OUT"] = "#06b6d4";
+  wireIdx["SET_R_OUT"] = pushW({
+    type: "scatter3d", mode: "lines",
+    x: [12, 58], y: [setY, setY], z: [14, 18],
+    line: { color: "#06b6d4", width: 4.0 },
+    name: "SET_R -> External TIA (I_SET,R)", legendgroup: "wiring", showlegend: false, hoverinfo: "name",
+  });
+  padX.push(58); padY.push(setY); padZ.push(18); padC.push("#22d3ee");
+  tagX.push(64); tagY.push(setY); tagZ.push(23); tagT.push("I_SET,R");
 
   // Compact pin dots + channel tags at chip perimeter
   pushW({
@@ -902,12 +934,14 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   const z2 = meta.z_2deg;
   const dvP2 = waveOpts && waveOpts.dvP2 ? waveOpts.dvP2 : 0.0;
   const dvBm = waveOpts && waveOpts.dvBm ? waveOpts.dvBm : 0.0;
+  const dvBresR = waveOpts && waveOpts.dvBresR ? waveOpts.dvBresR : 0.0;
   const psiDot2 = waveOpts && waveOpts.psiDot2 ? waveOpts.psiDot2 : null;
   const p2dn = waveOpts && waveOpts.p2dn !== undefined ? waveOpts.p2dn : 0.0;
   const p2up = waveOpts && waveOpts.p2up !== undefined ? waveOpts.p2up : 0.0;
   const U = baseU.map((row, j) => row.map((u, i) =>
     u + dvP1 * meta.du_p1_xy[j][i]
       + dvBres * meta.du_bres_xy[j][i]
+      + (meta.du_bres_r_xy ? dvBresR * meta.du_bres_r_xy[j][i] : 0.0)
       + (meta.du_p2_xy ? dvP2 * meta.du_p2_xy[j][i] : 0.0)
       + (meta.du_bm_xy ? dvBm * meta.du_bm_xy[j][i] : 0.0)
   ));
@@ -919,6 +953,9 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   const xs = meta.x_disp, ys = meta.y_disp;
   const fluxDn = waveOpts && waveOpts.fluxDn ? waveOpts.fluxDn : 0.0;
   const fluxUp = waveOpts && waveOpts.fluxUp ? waveOpts.fluxUp : 0.0;
+  const bridgeRXY = waveOpts && waveOpts.bridgeRXY ? waveOpts.bridgeRXY : null;
+  const flux2Dn = waveOpts && waveOpts.flux2Dn ? waveOpts.flux2Dn : 0.0;
+  const flux2Up = waveOpts && waveOpts.flux2Up ? waveOpts.flux2Up : 0.0;
   const bridge12XY = waveOpts && waveOpts.bridge12XY ? waveOpts.bridge12XY : null;
   const cohDn = waveOpts && waveOpts.cohDn ? waveOpts.cohDn : 0.0;
   const cohUp = waveOpts && waveOpts.cohUp ? waveOpts.cohUp : 0.0;
@@ -929,13 +966,16 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
     for (let i = 0; i < xs.length; i++) {
       // Pure solved probability density ONLY (zero hardcoded Gaussians!):
       //   - Exact 2D Schrödinger |ψ₁(x,y)|² and |ψ₂(x,y)|² weighted by solver probabilities
-      //   - Exact WKB reservoir bridge across B_RES weighted by total dot-reservoir flux ΔN_tot
-      //   - Exact WKB inter-dot bridge across BM weighted by solver coherence 2·Re(ρ₁₂) / singlet hybridization
+      //   - Exact WKB left reservoir bridge across B_RES weighted strictly by Dot 1 <-> Res_L flux
+      //   - Exact WKB right reservoir bridge across B_RES_R weighted strictly by Dot 2 <-> Res_R flux
+      //   - Exact WKB inter-dot bridge across BM weighted by solver coherence / singlet hybridization
       let valDn = pdn * psiDot1[j][i] + (psiDot2 ? p2dn * psiDot2[j][i] : 0.0)
                 + fluxDn * bridgeXY[j][i]
+                + (bridgeRXY ? flux2Dn * bridgeRXY[j][i] : 0.0)
                 + (bridge12XY ? cohDn * bridge12XY[j][i] : 0.0);
       let valUp = pup * psiDot1[j][i] + (psiDot2 ? p2up * psiDot2[j][i] : 0.0)
                 + fluxUp * bridgeXY[j][i]
+                + (bridgeRXY ? flux2Up * bridgeRXY[j][i] : 0.0)
                 + (bridge12XY ? cohUp * bridge12XY[j][i] : 0.0);
       rowDn.push(valDn > 0.04 ? (zU[j][i] + 1.2 + valDn * 26.0) : null);
       rowUp.push(valUp > 0.04 ? (zU[j][i] + 1.6 + valUp * 26.0) : null);
@@ -946,32 +986,38 @@ function buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBres, p0, pdn,
   return { U, zU, zEf, zPud, nPud, zDn, zUp };
 }
 
-// Compute live SET conduction electron positions streaming through x = 160 nm
+// Compute live parallel SET_L / SET_R conduction electron streams along y = -165 nm
 function historyIset(p0Arr) {
   return p0Arr.map(v => +(0.18 + (1.15 - 0.18) * Math.max(0.0, Math.min(1.0, v))).toFixed(3));
 }
-function updateSetReadout(iSet) {
-  currentIset = iSet;
+function updateSetReadout(iSetL, iSetR=null) {
+  currentIset = iSetL;
+  if (iSetR !== null) currentIsetR = iSetR;
   const ov = document.getElementById("ov_iset");
   const stEl = document.getElementById("st_iset");
-  if (ov) { ov.textContent = iSet.toFixed(2); ov.style.color = iSet > 0.55 ? "#34d399" : "#64748b"; }
-  if (stEl) { stEl.textContent = iSet.toFixed(2); stEl.style.color = iSet > 0.55 ? "#34d399" : "#64748b"; }
+  const ovR = document.getElementById("ov_isetr");
+  const stElR = document.getElementById("st_isetr");
+  if (ov) { ov.textContent = iSetL.toFixed(2); ov.style.color = iSetL > 0.55 ? "#34d399" : "#64748b"; }
+  if (stEl) { stEl.textContent = iSetL.toFixed(2); stEl.style.color = iSetL > 0.55 ? "#34d399" : "#64748b"; }
+  if (ovR) { ovR.textContent = currentIsetR.toFixed(2); ovR.style.color = currentIsetR > 0.55 ? "#22d3ee" : "#64748b"; }
+  if (stElR) { stElR.textContent = currentIsetR.toFixed(2); stElR.style.color = currentIsetR > 0.55 ? "#22d3ee" : "#64748b"; }
 }
-function setElectronCoords(phase, iSet) {
+function setElectronCoords(phase, iSet, x0=-224.0, x1=-108.0, hiCol="#34d399", loCol="#0f766e") {
   const norm = Math.max(0.0, Math.min(1.0, (iSet - 0.18) / 0.97));
+  const setY = meta && meta.set_y !== undefined ? meta.set_y : -165.0;
   const xs = [], ys = [], zs = [];
   for (let k = 0; k < SET_ELECTRONS; k++) {
     const u = (k / SET_ELECTRONS + phase) % 1.0;
-    const y = -112.0 + 224.0 * u;
-    const lane = (k % 3 - 1) * 9.0;
-    xs.push(160.0 + lane + 3.0 * Math.sin(u * Math.PI * 2 + k));
-    ys.push(y);
+    const x = x0 + (x1 - x0) * u;
+    const lane = (k % 3 - 1) * 7.5;
+    xs.push(x);
+    ys.push(setY + lane + 2.5 * Math.sin(u * Math.PI * 2 + k));
     zs.push(meta.z_2deg + 10.0 + norm * 10.0);
   }
   return {
     xs, ys, zs,
-    color: norm > 0.40 ? "#34d399" : "#0f766e",
-    size: 2.8 + norm * 5.8,
+    color: norm > 0.40 ? hiCol : loCol,
+    size: 2.6 + norm * 5.2,
     opacity: 0.18 + norm * 0.82,
   };
 }
@@ -991,7 +1037,9 @@ function initPlots(m) {
     0.0, 0.0, st.state_probs.p0, st.state_probs.pdn, st.state_probs.pup
   );
   currentIset = 1.15 - (1.15 - 0.18) * (1.0 - st.state_probs.p0);
-  const ec0 = setElectronCoords(0.0, currentIset);
+  currentIsetR = 1.15;
+  const ec0L = setElectronCoords(0.0, currentIset, -220.0, -110.0, "#34d399", "#0f766e");
+  const ec0R = setElectronCoords(0.0, currentIsetR, -108.0, 2.0, "#22d3ee", "#155e75");
 
   const traces3d = [
     // [0] Live 3D Potential U(x,y)
@@ -1033,30 +1081,38 @@ function initPlots(m) {
     },
   ];
 
-  // Live SET conduction-electron current stream (speed & brightness ~ live I_SET!)
+  // Live parallel SET_L and SET_R conduction-electron current streams along y = -165 nm
   idxSetFlow = traces3d.length;
   traces3d.push({
     type: "scatter3d", mode: "markers",
-    x: ec0.xs, y: ec0.ys, z: ec0.zs,
-    marker: { size: ec0.size, color: ec0.color, opacity: ec0.opacity },
-    name: "SET Current I_SET (S→D)", hoverinfo: "name",
+    x: ec0L.xs, y: ec0L.ys, z: ec0L.zs,
+    marker: { size: ec0L.size, color: ec0L.color, opacity: ec0L.opacity },
+    name: "SET_L Current I_SET,L (Q1)", hoverinfo: "name",
+  });
+  idxSetFlowR = traces3d.length;
+  traces3d.push({
+    type: "scatter3d", mode: "markers",
+    x: ec0R.xs, y: ec0R.ys, z: ec0R.zs,
+    marker: { size: ec0R.size, color: ec0R.color, opacity: ec0R.opacity },
+    name: "SET_R Current I_SET,R (Q2)", hoverinfo: "name",
   });
 
-  // Physical SET Source (S) & Drain (D) n+ ohmic contacts reaching from 2DEG to surface pads
-  const sx = m.set_x !== undefined ? m.set_x : 160.0;
-  traces3d.push(boxMesh(sx - 24, sx + 24, -134, -110, m.z_2deg - 1, 12, "#10b981", 0.72, "SET Ohmic S / D", true, "set_sd"));
-  traces3d.push(boxMesh(sx - 24, sx + 24,  110,  134, m.z_2deg - 1, 12, "#10b981", 0.72, "SET Drain (D)", false, "set_sd"));
+  // Physical SET_L & SET_R Source/Drain n+ ohmic contacts on the parallel sensor row (y = -165 nm)
+  const setY = m.set_y !== undefined ? m.set_y : -165.0;
+  traces3d.push(boxMesh(-242, -220, setY - 26, setY + 26, m.z_2deg - 1, 12, "#10b981", 0.72, "SET Ohmic S / M / D", true, "set_sd"));
+  traces3d.push(boxMesh(-118, -102, setY - 26, setY + 26, m.z_2deg - 1, 12, "#14b8a6", 0.68, "SET Mid Ohmic", false, "set_sd"));
+  traces3d.push(boxMesh(   0,   22, setY - 26, setY + 26, m.z_2deg - 1, 12, "#06b6d4", 0.72, "SET_R Drain (D)", false, "set_sd"));
   traces3d.push({
     type: "scatter3d", mode: "lines",
-    x: [sx, sx], y: [-110, 110], z: [m.z_2deg + 14, m.z_2deg + 14],
+    x: [-220, -110, 0], y: [setY, setY, setY], z: [m.z_2deg + 14, m.z_2deg + 14, m.z_2deg + 14],
     line: { color: "rgba(52,211,153,0.45)", width: 4, dash: "dot" },
     legendgroup: "set_sd", showlegend: false, hoverinfo: "skip",
   });
   traces3d.push({
     type: "scatter3d", mode: "text",
-    x: [sx, sx], y: [-122, 122], z: [18, 18],
-    text: ["S (V_SD)", "D (I_SET)"],
-    textfont: { size: 9.2, color: "#6ee7b7" },
+    x: [-231, -110, 11], y: [setY, setY, setY], z: [18, 18, 18],
+    text: ["SET_L S", "S/D", "SET_R D"],
+    textfont: { size: 9.0, color: "#6ee7b7" },
     legendgroup: "set_sd", showlegend: false, hoverinfo: "skip",
   });
 
@@ -1141,10 +1197,10 @@ function initPlots(m) {
     showlegend: false,
     scene: {
       uirevision: "keep",
-      xaxis: { title: "x (nm)", range: [-296, 260], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      yaxis: { title: "y (nm)", range: [-158, 158], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      xaxis: { title: "x (nm)", range: [m.bounds.x[0] - 20, m.bounds.x[1] + 22], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
+      yaxis: { title: "y (nm)", range: [m.bounds.y[0] - 32, m.bounds.y[1] + 32], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
       zaxis: { title: "z (nm, U @ QW / B @ wall)", range: [-80, 114], backgroundcolor: "#0a1020", gridcolor: "#1e293b" },
-      aspectmode: "manual", aspectratio: { x: 2.25, y: 1.24, z: 0.94 },
+      aspectmode: "manual", aspectratio: { x: 1.92, y: 1.82, z: 0.96 },
       camera: cams["3d"],
     },
   }, { responsive: true, displaylogo: false });
@@ -1242,6 +1298,8 @@ function renderState(st) {
     document.getElementById("st_pup").textContent = sp.pup.toFixed(2);
     document.getElementById("ov_p1").textContent = "+0.000";
     document.getElementById("ov_br").textContent = "+0.000";
+    const ovBrrRst = document.getElementById("ov_brr");
+    if (ovBrrRst) ovBrrRst.textContent = "+0.000";
     document.getElementById("ov_rf").textContent = "OFF";
   }
   document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
@@ -1275,32 +1333,30 @@ function renderState(st) {
   const btnU1 = document.getElementById("btnUnloadD1");
   if (btnL10) {
     if (chg === "00") {
-      btnL10.innerHTML = 'Load (1,0)<span class="s-hint">Fill Dot 1 from reservoir</span>';
+      btnL10.innerHTML = 'Load Q1 (Res<sub>L</sub>)';
     } else if (chg === "01") {
-      btnL10.innerHTML = 'Load (0,1) → (1,1)<span class="s-hint">Fill Dot 1 (keep Q2)</span>';
+      btnL10.innerHTML = 'Load Q1 → (1,1)';
     } else {
-      btnL10.innerHTML = `Re-thermalize D1<span class="s-hint">Equilibrate D1 (${chg[0]},${chg[1]}) at μ₁=0</span>`;
+      btnL10.innerHTML = 'Re-therm Q1';
     }
   }
   if (btnL11) {
     if (chg === "10") {
-      btnL11.innerHTML = 'Load (1,0) → (1,1)<span class="s-hint">Keep Q1, shuttle D1→D2, load D1</span>';
+      btnL11.innerHTML = 'Load (1,0) → (1,1)<span class="s-hint">Keep Q1, load Q2 from Res<sub>R</sub></span>';
       btnL11.style.opacity = "1";
     } else if (chg === "01") {
-      btnL11.innerHTML = 'Load (0,1) → (1,1)<span class="s-hint">Keep Q2 in D2, load D1</span>';
+      btnL11.innerHTML = 'Load (0,1) → (1,1)<span class="s-hint">Keep Q2, load Q1 from Res<sub>L</sub></span>';
       btnL11.style.opacity = "1";
     } else if (chg === "11") {
       btnL11.innerHTML = '(1,1) Loaded<span class="s-hint">Both dots occupied</span>';
       btnL11.style.opacity = "0.65";
     } else {
-      btnL11.innerHTML = 'Load (0,0) → (1,1)<span class="s-hint">Load D1, shuttle D1→D2, load D1</span>';
+      btnL11.innerHTML = 'Load (0,0) → (1,1)<span class="s-hint">Parallel Q1 (Res<sub>L</sub>) &amp; Q2 (Res<sub>R</sub>)</span>';
       btnL11.style.opacity = "1";
     }
   }
   if (btnU1) {
-    btnU1.innerHTML = chg === "11"
-      ? 'Unload D1 → (0,1)<span class="s-hint">Empty Dot 1, keep Q2 intact</span>'
-      : 'Unload D1 to Reservoir<span class="s-hint">Empty Dot 1 back to (0,0)</span>';
+    btnU1.innerHTML = chg === "11" ? 'Unload D1 → (0,1)' : 'Unload D1';
   }
 
   const sb = document.getElementById("stateBadge");
@@ -1336,15 +1392,23 @@ function renderState(st) {
       0.0, 0.0, sp.p0, showD1 ? d1dn : 0.0, showD1 ? d1up : 0.0,
       showD2 ? { psiDot2: st.scene_3d.psi_dot2, p2dn: tq.p2_dn, p2up: tq.p2_up } : null
     );
-    const p0Eff = tq.charge === "11" || tq.charge === "10" ? 0.0 : (tq.charge === "01" ? 1.0 : sp.p0);
-    updateSetReadout(1.15 - (1.15 - 0.18) * (1.0 - p0Eff));
-    updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+    const p0L = (tq.charge === "10" || tq.charge === "11") ? 0.0 : 1.0;
+    const p0R = (tq.charge === "01" || tq.charge === "11") ? 0.0 : 1.0;
+    updateSetReadout(1.15 - (1.15 - 0.18) * (1.0 - p0L), 1.15 - (1.15 - 0.18) * (1.0 - p0R));
+    updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0, currentIsetR, 0.0);
+    const ecL = setElectronCoords(setPhase, currentIset, -220.0, -110.0, "#34d399", "#0f766e");
+    const ecR = setElectronCoords(setPhaseR, currentIsetR, -108.0, 2.0, "#22d3ee", "#155e75");
     Plotly.restyle("plot3d", {
       z: [f.zU, f.zPud, [[f.zEf, f.zEf], [f.zEf, f.zEf]], f.zDn, f.zUp],
       surfacecolor: [clip2d(f.U, -48, 48), f.nPud, [[0,0],[0,0]],
                      f.zDn.map(r => r.map(v => v !== null ? 1 : null)),
                      f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
     }, [idxU, idxPud, idxEf, idxCloudDn, idxCloudUp]);
+    Plotly.restyle("plot3d", {
+      "marker.color": [ecL.color, ecR.color],
+      "marker.size": [ecL.size, ecR.size],
+      "marker.opacity": [ecL.opacity, ecR.opacity],
+    }, [idxSetFlow, idxSetFlowR]);
   }
 
   // Energy ladder (dashed magenta overlay makes exact degeneracy visible at B_z = 0!)
@@ -1391,9 +1455,11 @@ function renderState(st) {
     Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
     lastHistLen = h.t.length;
     lastShot = st.shot;
+    if (st.shot_q2 !== undefined) lastShotQ2 = st.shot_q2;
     if (activeTab === "elz") renderExpPanel();
   } else {
     if (st.shot) lastShot = st.shot;
+    if (st.shot_q2) lastShotQ2 = st.shot_q2;
     playRealTimePulse(st, st.anim);
   }
 }
@@ -1426,23 +1492,28 @@ function playRealTimePulse(st, anim) {
   const baseU = st.scene_3d.U_xy;
   const psiDot1 = st.scene_3d.psi_dot1;
   const bridgeXY = st.scene_3d.bridge_xy;
+  const bridgeRXY = st.scene_3d.bridge_r_xy || null;
   const ef = st.params.E_F_3d;
-  const wfX = [], wfP1 = [], wfBr = [], wfRf = [], wfIset = [];
-  let fluxDnMem = 0.0, fluxUpMem = 0.0, elzInitialized = false;
+  const wfX = [], wfP1 = [], wfBr = [], wfRf = [], wfIset = [], wfIsetR = [];
+  let fluxDnMem = 0.0, fluxUpMem = 0.0, flux2DnMem = 0.0, flux2UpMem = 0.0, elzInitialized = false;
   let k = 0;
 
   animTimer = setInterval(() => {
     if (k >= N) {
       clearInterval(animTimer);
       isMagnetRamping = false;
-      Plotly.restyle("plot3d", { color: [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color],
-                                 opacity: [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity] },
-                               [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+      const gRestoreIds = [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]];
+      const gRestoreCol = [ROLE_META.plunger.color, ROLE_META.res_barrier.color, ROLE_META.barrier.color, ROLE_META.plunger.color];
+      const gRestoreOp = [ROLE_META.plunger.opacity, ROLE_META.res_barrier.opacity, ROLE_META.barrier.opacity, ROLE_META.plunger.opacity];
+      if (gateIdx["B_RES_R"] !== undefined) {
+        gRestoreIds.push(gateIdx["B_RES_R"]); gRestoreCol.push(ROLE_META.res_barrier.color); gRestoreOp.push(ROLE_META.res_barrier.opacity);
+      }
+      Plotly.restyle("plot3d", { color: gRestoreCol, opacity: gRestoreOp }, gRestoreIds);
       Plotly.restyle("plot3d", { opacity: [0.0] }, [idxRfRing]);
       // Snap cleanly to final exact history, energy ladder & header numbers
       Plotly.restyle("plotHist", { x: [h.t, h.t, h.t, h.t], y: [h.p0, h.pdn, h.pup, h.pvu] }, [0, 1, 2, 3]);
       lastHistLen = hLen;
-      const isShotEnd = (anim.kind === "readout" || anim.kind === "full");
+      const isShotEnd = (anim.kind === "readout" || anim.kind === "readout_both" || anim.kind === "full");
       const endP0 = isShotEnd ? anim.p0[N - 1] : st.state_probs.p0;
       const endPdn = isShotEnd ? anim.pdn[N - 1] : st.state_probs.pdn;
       const endPup = isShotEnd ? anim.pup[N - 1] : st.state_probs.pup;
@@ -1489,13 +1560,15 @@ function playRealTimePulse(st, anim) {
       }, [idxBz, idxBx]);
       document.getElementById("ov_p1").textContent = "+0.000";
       document.getElementById("ov_br").textContent = "+0.000";
+      const ovBrr = document.getElementById("ov_brr");
+      if (ovBrr) ovBrr.textContent = "+0.000";
       document.getElementById("ov_rf").textContent = "OFF";
-      updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+      updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0, currentIsetR, 0.0);
       if (wiringVisible) {
         Plotly.restyle("plot3d", {
-          "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["RF_LINE"], wireBaseCol["SET_OUT"]],
-          "line.width": [3.2, 3.2, 4.2, 4.2],
-        }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+          "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["B_RES_R"], wireBaseCol["RF_LINE"], wireBaseCol["SET_L_OUT"], wireBaseCol["SET_R_OUT"]],
+          "line.width": [3.2, 3.2, 3.2, 4.2, 4.2, 4.2],
+        }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["B_RES_R"], wireIdx["RF_LINE"], wireIdx["SET_L_OUT"], wireIdx["SET_R_OUT"]]);
       }
       return;
     }
@@ -1504,6 +1577,7 @@ function playRealTimePulse(st, anim) {
     if (isUserDragging) return;
 
     const dvP1 = anim.dv_p1[k], dvBr = anim.dv_bres[k], rf = anim.edsr_rf[k];
+    const dvBrR = anim.dv_bres_r ? anim.dv_bres_r[k] : 0.0;
     const dvP2 = anim.dv_p2 ? anim.dv_p2[k] : 0.0;
     const dvBm = anim.dv_bm ? anim.dv_bm[k] : 0.0;
     const psiDot2 = st.scene_3d.psi_dot2;
@@ -1517,46 +1591,66 @@ function playRealTimePulse(st, anim) {
     const cohDnF = anim.coh_dn ? anim.coh_dn[k] : 0.0;
     const cohUpF = anim.coh_up ? anim.coh_up[k] : 0.0;
 
-    // Reservoir WKB bridge lights up STRICTLY from total dot-reservoir electron flux ΔN_tot
-    // (NOT from inter-dot shuttling where N_tot is conserved!)
+    // Gate left/right WKB reservoir bridges STRICTLY on their respective real reservoir flux!
     const prevP1dn = k > 0 ? (anim.p1_dn ? anim.p1_dn[k - 1] : anim.pdn[k - 1]) : p1dnF;
     const prevP1up = k > 0 ? (anim.p1_up ? anim.p1_up[k - 1] : anim.pup[k - 1]) : p1upF;
     const prevP2dn = k > 0 ? (anim.p2_dn ? anim.p2_dn[k - 1] : 0.0) : p2dnF;
     const prevP2up = k > 0 ? (anim.p2_up ? anim.p2_up[k - 1] : 0.0) : p2upF;
-    const dnTot = (p1dnF + p1upF + p2dnF + p2upF) - (prevP1dn + prevP1up + prevP2dn + prevP2up);
-    const dP1dn = p1dnF - prevP1dn;
-    const dP1up = p1upF - prevP1up;
-    const rawDn = Math.abs(dnTot) > 0.005 ? Math.min(0.95, Math.abs(dP1dn) * 5.0) : 0.0;
-    const rawUp = Math.abs(dnTot) > 0.005 ? Math.min(0.95, Math.abs(dP1up) * 5.0) : 0.0;
-    // Brief RC fade only for single-step discrete Gillespie jumps (no artificial glow during shuttling/CZ)
-    fluxDnMem = Math.abs(dnTot) > 0.005 || anim.kind === "readout" || anim.kind === "full" ? Math.max(rawDn, fluxDnMem * 0.65) : 0.0;
-    fluxUpMem = Math.abs(dnTot) > 0.005 || anim.kind === "readout" || anim.kind === "full" ? Math.max(rawUp, fluxUpMem * 0.65) : 0.0;
+    const isLeftResOp = anim.kind === "load" || anim.kind === "unload" || anim.kind === "readout" || anim.kind === "readout_both" || anim.kind === "load_11" || anim.kind === "full";
+    const isRightResOp = anim.kind === "load_q2" || anim.kind === "unload_q2" || anim.kind === "readout_q2" || anim.kind === "readout_both" || (anim.kind === "load_11" && Math.abs(dvBrR) > 0.001);
+    const dn1Tot = (p1dnF + p1upF) - (prevP1dn + prevP1up);
+    const dn2Tot = (p2dnF + p2upF) - (prevP2dn + prevP2up);
+    const dP1dn = p1dnF - prevP1dn, dP1up = p1upF - prevP1up;
+    const dP2dn = p2dnF - prevP2dn, dP2up = p2upF - prevP2up;
+    const rawDn = (isLeftResOp && Math.abs(dn1Tot) > 0.005) ? Math.min(0.95, Math.abs(dP1dn) * 5.0) : 0.0;
+    const rawUp = (isLeftResOp && Math.abs(dn1Tot) > 0.005) ? Math.min(0.95, Math.abs(dP1up) * 5.0) : 0.0;
+    const raw2Dn = (isRightResOp && Math.abs(dn2Tot) > 0.005) ? Math.min(0.95, Math.abs(dP2dn) * 5.0) : 0.0;
+    const raw2Up = (isRightResOp && Math.abs(dn2Tot) > 0.005) ? Math.min(0.95, Math.abs(dP2up) * 5.0) : 0.0;
+    fluxDnMem = isLeftResOp ? Math.max(rawDn, fluxDnMem * 0.65) : 0.0;
+    fluxUpMem = isLeftResOp ? Math.max(rawUp, fluxUpMem * 0.65) : 0.0;
+    flux2DnMem = isRightResOp ? Math.max(raw2Dn, flux2DnMem * 0.65) : 0.0;
+    flux2UpMem = isRightResOp ? Math.max(raw2Up, flux2UpMem * 0.65) : 0.0;
     const fluxDn = fluxDnMem > 0.03 ? fluxDnMem : 0.0;
     const fluxUp = fluxUpMem > 0.03 ? fluxUpMem : 0.0;
+    const flux2Dn = flux2DnMem > 0.03 ? flux2DnMem : 0.0;
+    const flux2Up = flux2UpMem > 0.03 ? flux2UpMem : 0.0;
 
-    const waveOpts = { psiDot2, bridge12XY, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, fluxDn, fluxUp, cohDn: cohDnF, cohUp: cohUpF };
+    const waveOpts = { psiDot2, bridgeRXY, bridge12XY, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, dvBresR, fluxDn, fluxUp, flux2Dn, flux2Up, cohDn: cohDnF, cohUp: cohUpF };
 
     const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], p1dnF, p1upF, waveOpts);
 
-    // Sync LIVE SET current (bright fast stream when Dot 1 empties, STOPS on Coulomb blockade!)
-    let liveIset;
-    if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
+    // Sync LIVE parallel SET_L (Q1) and SET_R (Q2) currents!
+    let liveIsetL, liveIsetR;
+    if (anim.shot_frac && lastShot && anim.kind !== "readout_q2" && anim.shot_frac[k] > 0) {
       const si = Math.min(lastShot.i_nA.length - 1, Math.floor(anim.shot_frac[k] * (lastShot.i_nA.length - 1)));
-      liveIset = Math.max(0.05, lastShot.i_nA[si]);
+      liveIsetL = Math.max(0.05, lastShot.i_nA[si]);
     } else {
-      liveIset = 1.15 - (1.15 - 0.18) * (1.0 - anim.p0[k]);
+      const p0L = anim.p1_dn ? Math.max(0, 1 - p1dnF - p1upF) : anim.p0[k];
+      liveIsetL = 1.15 - (1.15 - 0.18) * (1.0 - p0L);
     }
-    updateSetReadout(liveIset);
+    if (anim.shot_q2_frac && lastShotQ2 && anim.shot_q2_frac[k] > 0) {
+      const siR = Math.min(lastShotQ2.i_nA.length - 1, Math.floor(anim.shot_q2_frac[k] * (lastShotQ2.i_nA.length - 1)));
+      liveIsetR = Math.max(0.05, lastShotQ2.i_nA[siR]);
+    } else if (anim.p2_0) {
+      liveIsetR = 1.15 - (1.15 - 0.18) * (1.0 - anim.p2_0[k]);
+    } else {
+      const occ2 = anim.p2_dn ? Math.min(1, p2dnF + p2upF) : ((st.two_q && (st.two_q.charge === "01" || st.two_q.charge === "11")) ? 1 : 0);
+      liveIsetR = 1.15 - (1.15 - 0.18) * occ2;
+    }
+    updateSetReadout(liveIsetL, liveIsetR);
 
-    // Advance live SET conduction-electron stream (near-stopped when electron occupies Dot 1!)
-    const flowNorm = Math.max(0.0, Math.min(1.0, (currentIset - 0.22) / 0.93));
-    const speed = 0.002 + 0.083 * flowNorm;
-    setPhase = (setPhase + speed) % 1.0;
-    const ec = setElectronCoords(setPhase, currentIset);
+    // Advance BOTH live SET conduction-electron streams independently!
+    const flowNormL = Math.max(0.0, Math.min(1.0, (currentIset - 0.22) / 0.93));
+    const flowNormR = Math.max(0.0, Math.min(1.0, (currentIsetR - 0.22) / 0.93));
+    setPhase = (setPhase + (0.002 + 0.083 * flowNormL)) % 1.0;
+    setPhaseR = (setPhaseR + (0.002 + 0.083 * flowNormR)) % 1.0;
+    const ecL = setElectronCoords(setPhase, currentIset, -220.0, -110.0, "#34d399", "#0f766e");
+    const ecR = setElectronCoords(setPhaseR, currentIsetR, -108.0, 2.0, "#22d3ee", "#155e75");
 
     // Minimal typed Plotly.restyle calls (only during active pulse, paused on drag/wheel)
     const p1Col = (rf > 0.15 && Math.abs(dvP1) > 0.02) ? "#d946ef" : (dvP1 > 0.04 ? "#38bdf8" : (dvP1 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
     const brCol = dvBr > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
+    const brRCol = dvBrR > 0.04 ? "#fde047" : ROLE_META.res_barrier.color;
     const bmCol = dvBm > 0.04 ? "#fde047" : ROLE_META.barrier.color;
     const p2Col = (rf > 0.15 && Math.abs(dvP2) > 0.02) ? "#d946ef" : (dvP2 > 0.04 ? "#38bdf8" : (dvP2 < -0.04 ? "#f97316" : ROLE_META.plunger.color));
     Plotly.restyle("plot3d", {
@@ -1566,33 +1660,39 @@ function playRealTimePulse(st, anim) {
                      f.zUp.map(r => r.map(v => v !== null ? 1 : null))],
     }, [idxU, idxPud, idxCloudDn, idxCloudUp]);
     Plotly.restyle("plot3d", {
-      x: [ec.xs], y: [ec.ys], z: [ec.zs],
-      "marker.color": [ec.color],
-      "marker.size": [ec.size],
-      "marker.opacity": [ec.opacity],
-    }, [idxSetFlow]);
+      x: [ecL.xs, ecR.xs], y: [ecL.ys, ecR.ys], z: [ecL.zs, ecR.zs],
+      "marker.color": [ecL.color, ecR.color],
+      "marker.size": [ecL.size, ecR.size],
+      "marker.opacity": [ecL.opacity, ecR.opacity],
+    }, [idxSetFlow, idxSetFlowR]);
 
-    Plotly.restyle("plot3d", {
-      color: [p1Col, brCol, bmCol, p2Col],
-      opacity: [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
-                dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity,
-                dvBm > 0.04 ? 0.92 : ROLE_META.barrier.opacity,
-                (rf > 0.15 && Math.abs(dvP2) > 0.02) || Math.abs(dvP2) > 0.04 ? 0.88 : ROLE_META.plunger.opacity],
-    }, [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]]);
+    const gAnimIds = [gateIdx["P1"], gateIdx["B_RES"], gateIdx["BM"], gateIdx["P2"]];
+    const gAnimCol = [p1Col, brCol, bmCol, p2Col];
+    const gAnimOp = [rf > 0.15 || Math.abs(dvP1) > 0.04 ? 0.88 : ROLE_META.plunger.opacity,
+                     dvBr > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity,
+                     dvBm > 0.04 ? 0.92 : ROLE_META.barrier.opacity,
+                     (rf > 0.15 && Math.abs(dvP2) > 0.02) || Math.abs(dvP2) > 0.04 ? 0.88 : ROLE_META.plunger.opacity];
+    if (gateIdx["B_RES_R"] !== undefined) {
+      gAnimIds.push(gateIdx["B_RES_R"]); gAnimCol.push(brRCol); gAnimOp.push(dvBrR > 0.04 ? 0.92 : ROLE_META.res_barrier.opacity);
+    }
+    Plotly.restyle("plot3d", { color: gAnimCol, opacity: gAnimOp }, gAnimIds);
     Plotly.restyle("plot3d", { opacity: [rf * 0.92] }, [idxRfRing]);
 
-    // Sync live 3D coax wire glow (AWG -> P1/B_RES, VSG -> Bias-Tee, SET -> Digitizer)!
-    updateInstrumentReadouts(currentIset, dvP1, dvBr, rf);
+    // Sync live 3D coax wire glow!
+    updateInstrumentReadouts(currentIset, dvP1, dvBr, rf, currentIsetR, dvBrR);
     if (wiringVisible) {
-      const setWireCol = currentIset > 0.65 ? "#4ade80" : "#0f766e";
+      const setWireColL = currentIset > 0.65 ? "#4ade80" : "#0f766e";
+      const setWireColR = currentIsetR > 0.65 ? "#22d3ee" : "#155e75";
       const rfWireCol = rf > 0.15 ? "#f0abfc" : wireBaseCol["RF_LINE"];
       Plotly.restyle("plot3d", {
-        "line.color": [p1Col, brCol, rfWireCol, setWireCol],
+        "line.color": [p1Col, brCol, brRCol, rfWireCol, setWireColL, setWireColR],
         "line.width": [Math.abs(dvP1) > 0.04 || rf > 0.15 ? 6.0 : 3.2,
                        dvBr > 0.04 ? 6.0 : 3.2,
+                       dvBrR > 0.04 ? 6.0 : 3.2,
                        rf > 0.15 ? 6.5 : 4.2,
-                       currentIset > 0.65 ? 6.5 : 4.0],
-      }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+                       currentIset > 0.65 ? 6.5 : 4.0,
+                       currentIsetR > 0.65 ? 6.5 : 4.0],
+      }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["B_RES_R"], wireIdx["RF_LINE"], wireIdx["SET_L_OUT"], wireIdx["SET_R_OUT"]]);
     }
 
     // Live growing 5-level Lindblad population history!
@@ -1602,13 +1702,14 @@ function playRealTimePulse(st, anim) {
       y: [h.p0.slice(0, endIdx), h.pdn.slice(0, endIdx), h.pup.slice(0, endIdx), h.pvu.slice(0, endIdx)],
     }, [0, 1, 2, 3]);
 
-    // Live growing pulse waveform + live I_SET!
-    wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25); wfIset.push(+currentIset.toFixed(3));
+    // Live growing pulse waveform + live I_SET,L / I_SET,R!
+    wfX.push(k); wfP1.push(dvP1); wfBr.push(dvBr); wfRf.push(rf * 0.25);
+    wfIset.push(+currentIset.toFixed(3)); wfIsetR.push(+currentIsetR.toFixed(3));
     Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
 
     if (blochQ1 && blochQ2) {
       if (anim.q1_rx && anim.q1_ry && anim.q1_rz) {
-        const isRot = anim.kind === "edsr_q1" || anim.kind === "edsr_q2" || anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "z_gate" || anim.kind === "shuttle_12" || anim.kind === "shuttle_21" || anim.kind === "load_11";
+        const isRot = anim.kind === "edsr_q1" || anim.kind === "edsr_q2" || anim.kind === "cz_gate" || anim.kind === "entangle_bell" || anim.kind === "z_gate" || anim.kind === "shuttle_12" || anim.kind === "shuttle_21" || anim.kind === "load_11" || anim.kind === "load_q2" || anim.kind === "unload_q2";
         const q1Empty = anim.p1_dn ? ((anim.p1_dn[k] + anim.p1_up[k]) < 0.08) : (anim.p0[k] > 0.92);
         const q2Empty = anim.p2_dn ? ((anim.p2_dn[k] + anim.p2_up[k]) < 0.08) : false;
         blochQ1.setState(anim.q1_rx[k], anim.q1_ry[k], anim.q1_rz[k], { clearTrail: (isRot && k === 0) || q1Empty, pushTrail: isRot && !q1Empty, tag: q1Empty ? "empty" : "" });
@@ -1628,6 +1729,8 @@ function playRealTimePulse(st, anim) {
     document.getElementById("st_pup").textContent = anim.pup[k].toFixed(2);
     document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
     document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
+    const ovBrr2 = document.getElementById("ov_brr");
+    if (ovBrr2) ovBrr2.textContent = (dvBrR >= 0 ? "+" : "") + dvBrR.toFixed(3);
     document.getElementById("ov_rf").textContent = rf > 0.1 ? `ON (${(rf*100).toFixed(0)}%)` : "OFF";
 
     // Sync live Energy Ladder (E↓, E↑, v+) sliding across f(E) AND splitting with B_z!
@@ -1683,32 +1786,21 @@ function playRealTimePulse(st, anim) {
       Plotly.restyle("plotPulseWave", { x: [wfX, wfX, wfX], y: [wfP1, wfBr, wfRf] }, [0, 1, 2]);
     }
 
-    // Sync growing Elzerman trace live during readout (and live I_SET on non-readout ops)!
+    // Only animate the shot trace belonging to the active readout pulse!
     if (activeTab === "elz") {
-      if (anim.shot_frac && lastShot && anim.shot_frac[k] > 0) {
-        const upto = Math.max(2, Math.floor(anim.shot_frac[k] * lastShot.t_us.length));
-        if (!elzInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
-          elzInitialized = true;
-          renderExpPanel(upto);
-        } else {
-          Plotly.restyle("plotExp", {
-            x: [lastShot.t_us.slice(0, upto)],
-            y: [lastShot.i_nA.slice(0, upto)],
-          }, [0]);
-        }
-      } else if (!anim.shot_frac) {
+      if ((anim.shot_frac && lastShot && anim.kind !== "readout_q2" && anim.shot_frac[k] > 0) || (anim.shot_q2_frac && lastShotQ2 && anim.shot_q2_frac[k] > 0)) {
+        const fL = anim.kind === "readout_q2" ? anim.shot_q2_frac[k] : (anim.shot_frac ? anim.shot_frac[k] : anim.shot_q2_frac[k]);
+        const refShot = anim.kind === "readout_q2" ? lastShotQ2 : (lastShot || lastShotQ2);
+        const upto = Math.max(2, Math.floor(fL * refShot.t_us.length));
+        renderExpPanel(upto);
+      } else if (!anim.shot_frac && !anim.shot_q2_frac) {
         const tx = wfX.map(i => +(i * 60 / Math.max(N - 1, 1)).toFixed(2));
-        if (!elzInitialized || !document.getElementById("plotExp").data || document.getElementById("plotExp").data.length < 2) {
-          elzInitialized = true;
-          document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`);
-          Plotly.react("plotExp", [
-            { x: tx, y: wfIset, line: { color: "#22c55e", width: 2.0, shape: "hv" } },
-            { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-          ], { ...DARK, showlegend: false, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
-        } else {
-          document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET · ${anim.kind.toUpperCase()} (${currentIset.toFixed(2)} nA)`);
-          Plotly.restyle("plotExp", { x: [tx], y: [wfIset] }, [0]);
-        }
+        document.getElementById("expNote").innerHTML = fmtSubs(`Live I_SET,L=${currentIset.toFixed(2)} · I_SET,R=${currentIsetR.toFixed(2)} nA`);
+        Plotly.react("plotExp", [
+          { x: tx, y: wfIset, name: "I<sub>SET,L</sub> (Q1)", line: { color: "#22c55e", width: 2.0, shape: "hv" } },
+          { x: tx, y: wfIsetR, name: "I<sub>SET,R</sub> (Q2)", line: { color: "#22d3ee", width: 1.8, shape: "hv" } },
+          { x: [0, 60], y: [0.665, 0.665], name: "Thresh", line: { color: "#f87171", width: 1.1, dash: "dash" } },
+        ], { ...DARK, legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.2 } }, xaxis: { title: "Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
       }
     }
     k++;
@@ -1751,8 +1843,8 @@ function renderExpPanel(elzLen=null) {
   }
   note.style.color = "var(--green)";
   if (activeTab === "elz") {
-    if (!lastShot) {
-      // Always show live baseline I_SET current from real Dot 1 charge state (never blank!)
+    if (!lastShot && !lastShotQ2) {
+      // Always show live baseline I_SET,L / I_SET,R current from real dot charge states
       const h = currentBase && currentBase.history ? currentBase.history : { t: [0], p0: [1] };
       const hi = historyIset(h.p0);
       const tx = h.t.length > 1
@@ -1760,24 +1852,35 @@ function renderExpPanel(elzLen=null) {
         : [0, 60];
       const iy = hi.length > 1 ? hi : [hi[0], hi[0]];
       const iNow = iy[iy.length - 1];
-      note.innerHTML = fmtSubs(iNow > 0.55 ? `Live I_SET=${iNow.toFixed(2)} nA (EMPTY · flowing)` : `Live I_SET=${iNow.toFixed(2)} nA (OCCUPIED · blocked)`);
+      const iR = currentIsetR;
+      note.innerHTML = fmtSubs(`Live I_SET,L=${iNow.toFixed(2)} · I_SET,R=${iR.toFixed(2)} nA`);
       Plotly.react("plotExp", [
-        { x: tx, y: iy, line: { color: "#22c55e", width: 1.9, shape: "hv" } },
-        { x: [0, 60], y: [0.665, 0.665], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-      ], { ...DARK, showlegend: false, xaxis: { title: "Readout / Live Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+        { x: tx, y: iy, name: "I<sub>SET,L</sub> (Q1)", line: { color: "#22c55e", width: 1.9, shape: "hv" } },
+        { x: [0, 60], y: [iR, iR], name: "I<sub>SET,R</sub> (Q2)", line: { color: "#22d3ee", width: 1.8, shape: "hv" } },
+        { x: [0, 60], y: [0.665, 0.665], name: "Thresh", line: { color: "#f87171", width: 1.1, dash: "dash" } },
+      ], { ...DARK, legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.2 } }, xaxis: { title: "Readout / Live Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
       return;
     }
-    const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
-    const iy = elzLen ? lastShot.i_nA.slice(0, elzLen) : lastShot.i_nA;
-    note.textContent = lastShot.init_empty
-      ? "Started EMPTY · reservoir fills"
-      : (lastShot.detected
-          ? (lastShot.true_up ? "True=UP · Det=BLIP" : "True=DN · Det=THERMAL SPIKE")
-          : `True=${lastShot.true_up ? "UP" : "DN"} · Det=FLAT`);
-    Plotly.react("plotExp", [
-      { x: tx, y: iy, line: { color: "#22c55e", width: 1.8, shape: "hv" } },
-      { x: [0, 60], y: [lastShot.threshold, lastShot.threshold], line: { color: "#f87171", width: 1.2, dash: "dash" } },
-    ], { ...DARK, showlegend: false, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
+    const traces = [];
+    const notes = [];
+    let thresh = 0.665;
+    if (lastShot) {
+      const tx = elzLen ? lastShot.t_us.slice(0, elzLen) : lastShot.t_us;
+      const iy = elzLen ? lastShot.i_nA.slice(0, elzLen) : lastShot.i_nA;
+      thresh = lastShot.threshold;
+      traces.push({ x: tx, y: iy, name: "I<sub>SET,L</sub> (Q1)", line: { color: "#22c55e", width: 1.8, shape: "hv" } });
+      notes.push(`Q1:${lastShot.init_empty ? "0" : (lastShot.detected ? "BLIP" : "FLAT")}`);
+    }
+    if (lastShotQ2) {
+      const tx2 = elzLen ? lastShotQ2.t_us.slice(0, elzLen) : lastShotQ2.t_us;
+      const iy2 = elzLen ? lastShotQ2.i_nA.slice(0, elzLen) : lastShotQ2.i_nA;
+      thresh = lastShotQ2.threshold;
+      traces.push({ x: tx2, y: iy2, name: "I<sub>SET,R</sub> (Q2)", line: { color: "#22d3ee", width: 1.8, shape: "hv" } });
+      notes.push(`Q2:${lastShotQ2.init_empty ? "0" : (lastShotQ2.detected ? "BLIP" : "FLAT")}`);
+    }
+    traces.push({ x: [0, 60], y: [thresh, thresh], name: "Thresh", line: { color: "#f87171", width: 1.1, dash: "dash" } });
+    note.innerHTML = fmtSubs(notes.join(" · "));
+    Plotly.react("plotExp", traces, { ...DARK, legend: { orientation: "h", x: 0.01, y: 1.10, font: { size: 8.2 } }, xaxis: { title: "Readout Time (µs)", range: [0, 60] }, yaxis: { title: "I<sub>SET</sub> (nA)", range: [0, 1.4] } }, { responsive: true, displaylogo: false });
   } else if (activeTab === "rabi") {
     if (!lastRabi) {
       note.textContent = "Click Run Rabi";
@@ -1826,11 +1929,11 @@ async function sendPulse(kind) {
     const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
     if (slB && vlB) { slB.value = params.B0_T; vlB.textContent = params.B0_T.toFixed(2); }
   }
-  if (kind === "readout" || kind === "full") {
+  if (kind === "readout" || kind === "readout_q2" || kind === "readout_both" || kind === "full") {
     didReadout = true;
     switchTab("elz");
   }
-  if (["shuttle_12", "shuttle_21", "load_11", "edsr_q1", "edsr_q2", "edsr_q1_rx2", "edsr_q2_rx2", "z_q1", "z_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
+  if (["shuttle_12", "shuttle_21", "load_11", "load_q2", "unload_q2", "edsr_q1", "edsr_q2", "edsr_q1_rx2", "edsr_q2_rx2", "z_q1", "z_q2", "cz_gate", "entangle_bell", "psb_readout"].includes(kind)) {
     activeTab = "twoq";
     ["elz", "rabi", "spec", "twoq"].forEach(t =>
       document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === "twoq")
@@ -1868,12 +1971,12 @@ function flash3dExpPoint(pt, phaseIdx) {
   Plotly.restyle("plot3d", { color: ["#d946ef"], opacity: [0.90] }, [gateIdx["P1"]]);
   Plotly.restyle("plot3d", { color: [dvBr > 0 ? "#fde047" : ROLE_META.res_barrier.color] }, [gateIdx["B_RES"]]);
   Plotly.restyle("plot3d", { opacity: [0.85] }, [idxRfRing]);
-  updateInstrumentReadouts(currentIset, dvP1, dvBr, 1.0);
+  updateInstrumentReadouts(currentIset, dvP1, dvBr, 1.0, currentIsetR, 0.0);
   if (wiringVisible) {
     Plotly.restyle("plot3d", {
       "line.color": ["#e879f9", dvBr > 0 ? "#fde047" : wireBaseCol["B_RES"], "#f0abfc", currentIset > 0.65 ? "#4ade80" : "#0f766e"],
       "line.width": [6.0, dvBr > 0 ? 6.0 : 3.2, 6.5, currentIset > 0.65 ? 6.5 : 4.0],
-    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_L_OUT"]]);
   }
   document.getElementById("ov_p1").textContent = (dvP1 >= 0 ? "+" : "") + dvP1.toFixed(3);
   document.getElementById("ov_br").textContent = (dvBr >= 0 ? "+" : "") + dvBr.toFixed(3);
@@ -1893,12 +1996,12 @@ function restore3dGates() {
   document.getElementById("ov_p1").textContent = "+0.000";
   document.getElementById("ov_br").textContent = "+0.000";
   document.getElementById("ov_rf").textContent = "OFF";
-  updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0);
+  updateInstrumentReadouts(currentIset, 0.0, 0.0, 0.0, currentIsetR, 0.0);
   if (wiringVisible) {
     Plotly.restyle("plot3d", {
-      "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["RF_LINE"], wireBaseCol["SET_OUT"]],
+      "line.color": [wireBaseCol["P1"], wireBaseCol["B_RES"], wireBaseCol["RF_LINE"], wireBaseCol["SET_L_OUT"]],
       "line.width": [3.2, 3.2, 4.2, 4.2],
-    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_OUT"]]);
+    }, [wireIdx["P1"], wireIdx["B_RES"], wireIdx["RF_LINE"], wireIdx["SET_L_OUT"]]);
   }
 }
 
@@ -2005,7 +2108,7 @@ function buildHeroLegend(traces3d) {
       { id: "ef",   text: "E_F",    title: "Fermi Plane E_F", color: "#22c55e", idxs: [2] },
       { id: "dn",   text: "|↓⟩",    title: "Electron |↓⟩ |ψ↓(x,y)|² (moves IN)", color: "#38bdf8", idxs: [3] },
       { id: "up",   text: "|↑⟩",    title: "Electron |↑⟩ |ψ↑(x,y)|² (moves OUT)", color: "#e879f9", idxs: [4] },
-      { id: "iset", text: "I_SET",  title: "SET Current I_SET (S→D)", color: "#34d399", idxs: [idxSetFlow] },
+      { id: "iset", text: "I_SET", title: "Parallel SET_L (Q1) and SET_R (Q2) Currents", color: "#34d399", idxs: [idxSetFlow, idxSetFlowR] },
     ]},
     { label: "Gates", items: [
       { id: "acc",  text: "ACC",    title: ROLE_META.reservoir.label, color: ROLE_META.reservoir.color, idxs: byGroup("reservoir") },
@@ -2072,9 +2175,9 @@ function toggleWiring() {
 
 async function boot() {
   const statusEl = document.getElementById("animStatus");
-  if (statusEl) statusEl.textContent = "Loading precomputed 3D field maps (fields_2q.json)...";
-  const r = await fetch("./fields_2q.json");
-  if (!r.ok) throw new Error("Failed to load fields_2q.json: HTTP " + r.status);
+  if (statusEl) statusEl.textContent = "Loading precomputed 3D field maps (fields_2q_dual.json)...";
+  const r = await fetch("./fields_2q_dual.json");
+  if (!r.ok) throw new Error("Failed to load fields_2q_dual.json: HTTP " + r.status);
   const fieldData = await r.json();
   simEngine = new SpinQubitEngine(fieldData);
   meta = simEngine.getInitPayload();

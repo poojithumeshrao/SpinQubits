@@ -38,6 +38,12 @@ from device_params_1q import (
     X_MIN as X_MIN_1Q, X_MAX as X_MAX_1Q,
     GATE_DEFS_1Q, MICROMAGNET_SPECS_1Q, FIELDS_1Q_NPZ_PATH,
 )
+from device_params_2q_dual import (
+    X_MIN as X_MIN_2Q, X_MAX as X_MAX_2Q,
+    Y_MIN as Y_MIN_2Q, Y_MAX as Y_MAX_2Q,
+    SET_Y_ROW, SET_L_X, SET_R_X,
+    GATE_DEFS_2Q_DUAL, MICROMAGNET_SPECS_2Q_DUAL, FIELDS_2Q_DUAL_NPZ_PATH,
+)
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
@@ -82,17 +88,20 @@ def solve_1d_ground_prob(coords, pot_meV):
     return prob
 
 
-def compute_real_dot1_clouds(x, y, U_xy, E_F):
+def compute_real_dot1_clouds(x, y, U_xy, E_F, y_q_min=None):
     """
-    Computes:
-      1. Exact separable 2D Schrödinger ground-state density |psi_0(x,y)|^2
-         inside the real Dot 1 potential well (masked left of BM so it represents
-         the Dot 1 localized orbital).
-      2. Real WKB evanescent tunneling bridge density across B_RES connecting
-         the 2DEG reservoir (x < -225 nm) to Dot 1.
+    Computes (restricted to qubit row y >= y_q_min so parallel SET wells never capture |psi|):
+      1. Exact separable 2D Schrödinger ground-state density |psi_1(x,y)|^2 (Dot 1)
+         and |psi_2(x,y)|^2 (Dot 2).
+      2. Real WKB evanescent tunneling bridges:
+         - bridge_xy    : Left reservoir (-258 nm) <-> Dot 1 across B_RES
+         - bridge_r_xy  : Dot 2 <-> Right reservoir (+38 nm) across B_RES_R
+         - bridge_12_xy : Dot 1 <-> Dot 2 across BM
     """
-    # Restrict 1D x solve to the Dot 1 pocket [-228, -110] nm
     iy0 = int(np.argmin(np.abs(y)))
+    my_q = (y >= y_q_min) if y_q_min is not None else np.ones(len(y), dtype=bool)
+    y_q = y[my_q]
+
     mx = (x >= -228.0) & (x <= -110.0)
     x_sub = x[mx]
     u_x_sub = U_xy[iy0, mx]
@@ -103,31 +112,28 @@ def compute_real_dot1_clouds(x, y, U_xy, E_F):
     px_full = np.zeros_like(x)
     px_full[mx] = px_sub
 
-    # Exact 1D y ground state sliced through the actual Dot 1 peak x
-    u_y = U_xy[:, ix_full]
-    py = solve_1d_ground_prob(y, u_y)
+    py = np.zeros_like(y)
+    py[my_q] = solve_1d_ground_prob(y_q, U_xy[my_q, ix_full])
 
     psi_dot1 = np.outer(py, px_full)
     psi_dot1 /= max(float(np.max(psi_dot1)), 1e-12)
 
-    # Real WKB evanescent tunneling density bridging reservoir (-255) <-> Dot 1 peak
+    def _wkb_x(x_lo, x_hi):
+        bm = (x >= x_lo) & (x <= x_hi)
+        xb = x[bm]
+        w = np.zeros_like(x)
+        if len(xb) > 1:
+            kappa = np.sqrt(np.maximum(U_xy[iy0, bm] - E_F, 0.5) / HBAR2_OVER_2M)
+            dx_b = xb[1] - xb[0]
+            decay_l = np.exp(-0.35 * np.cumsum(kappa) * dx_b)
+            decay_r = np.exp(-0.35 * np.cumsum(kappa[::-1])[::-1] * dx_b)
+            w[bm] = np.maximum(decay_l, decay_r)
+        return w
+
     x_d1 = float(x_sub[ix_peak])
-    bridge_mask = (x >= -258.0) & (x <= x_d1)
-    xb = x[bridge_mask]
-    ub = U_xy[iy0, bridge_mask]
-    # Kappa(x) = sqrt(2m* * max(U - E_F, 0)) / hbar
-    kappa = np.sqrt(np.maximum(ub - E_F, 0.5) / HBAR2_OVER_2M)
-    # Smooth symmetric tunneling profile peaking at both reservoir and Dot 1
-    dx_b = xb[1] - xb[0] if len(xb) > 1 else 1.0
-    decay_l = np.exp(-0.35 * np.cumsum(kappa) * dx_b)
-    decay_r = np.exp(-0.35 * np.cumsum(kappa[::-1])[::-1] * dx_b)
-    wkb_x = np.zeros_like(x)
-    wkb_x[bridge_mask] = np.maximum(decay_l, decay_r)
-    # Normalize & shape smoothly in y matching the 1D channel
-    bridge_xy = np.outer(py / max(float(np.max(py)), 1e-12), wkb_x)
+    bridge_xy = np.outer(py / max(float(np.max(py)), 1e-12), _wkb_x(-258.0, x_d1))
     bridge_xy /= max(float(np.max(bridge_xy)), 1e-12)
 
-    # Exact separable 2D Schrödinger ground-state density |psi_2(x,y)|^2 inside Dot 2 pocket [-110, -8] nm
     mx2 = (x >= -110.0) & (x <= -8.0)
     x_sub2 = x[mx2]
     px_sub2 = solve_1d_ground_prob(x_sub2, U_xy[iy0, mx2])
@@ -135,28 +141,27 @@ def compute_real_dot1_clouds(x, y, U_xy, E_F):
     ix_full2 = int(np.where(mx2)[0][ix_peak2])
     px_full2 = np.zeros_like(x)
     px_full2[mx2] = px_sub2
-    py2 = solve_1d_ground_prob(y, U_xy[:, ix_full2])
+    py2 = np.zeros_like(y)
+    py2[my_q] = solve_1d_ground_prob(y_q, U_xy[my_q, ix_full2])
     psi_dot2 = np.outer(py2, px_full2)
     psi_dot2 /= max(float(np.max(psi_dot2)), 1e-12)
 
-    # Real WKB inter-dot evanescent tunneling bridge between Dot 1 peak and Dot 2 peak across BM
     x_d2 = float(x_sub2[ix_peak2])
-    b12_mask = (x >= x_d1) & (x <= x_d2)
-    xb12 = x[b12_mask]
-    ub12 = U_xy[iy0, b12_mask]
-    if len(xb12) > 1:
-        k12 = np.sqrt(np.maximum(ub12 - E_F, 0.5) / HBAR2_OVER_2M)
-        dx12 = xb12[1] - xb12[0]
-        d12_l = np.exp(-0.35 * np.cumsum(k12) * dx12)
-        d12_r = np.exp(-0.35 * np.cumsum(k12[::-1])[::-1] * dx12)
-        wkb12_x = np.zeros_like(x)
-        wkb12_x[b12_mask] = np.maximum(d12_l, d12_r)
-        py_mid = 0.5 * (py / max(float(np.max(py)), 1e-12) + py2 / max(float(np.max(py2)), 1e-12))
-        bridge_12_xy = np.outer(py_mid, wkb12_x)
-        bridge_12_xy /= max(float(np.max(bridge_12_xy)), 1e-12)
+    py_mid = 0.5 * (py / max(float(np.max(py)), 1e-12) + py2 / max(float(np.max(py2)), 1e-12))
+    bridge_12_xy = np.outer(py_mid, _wkb_x(x_d1, x_d2))
+    b12m = float(np.max(bridge_12_xy))
+    if b12m > 1e-12:
+        bridge_12_xy /= b12m
+
+    if float(x[-1]) >= 20.0:
+        bridge_r_xy = np.outer(py2 / max(float(np.max(py2)), 1e-12), _wkb_x(x_d2, min(float(x[-1]) - 4.0, 38.0)))
+        brm = float(np.max(bridge_r_xy))
+        if brm > 1e-12:
+            bridge_r_xy /= brm
     else:
-        bridge_12_xy = np.zeros_like(psi_dot1)
-    return psi_dot1, psi_dot2, bridge_xy, bridge_12_xy, x_d1, x_d2
+        bridge_r_xy = np.zeros_like(psi_dot1)
+
+    return psi_dot1, psi_dot2, bridge_xy, bridge_r_xy, bridge_12_xy, x_d1, x_d2
 
 
 def exchange_coupling_MHz(v_bm):
@@ -273,16 +278,21 @@ class MultiLayerSpinQubitEngine:
         self.single_dot = bool(single_dot)
         if self.single_dot:
             self.x_min, self.x_max = X_MIN_1Q, X_MAX_1Q
+            self.y_min, self.y_max = Y_MIN, Y_MAX
+            self.dual_reservoir = False
             self.gate_defs = GATE_DEFS_1Q
             self.micromagnets = MICROMAGNET_SPECS_1Q
             self.npz_path = Path(npz_path) if npz_path else (ROOT_DIR / FIELDS_1Q_NPZ_PATH)
         else:
-            self.x_min, self.x_max = X_MIN, X_MAX
-            self.gate_defs = GATE_DEFS
-            self.micromagnets = MICROMAGNET_SPECS
-            self.npz_path = Path(npz_path) if npz_path else (ROOT_DIR / FIELDS_NPZ_PATH)
+            self.x_min, self.x_max = X_MIN_2Q, X_MAX_2Q
+            self.y_min, self.y_max = Y_MIN_2Q, Y_MAX_2Q
+            self.dual_reservoir = True
+            self.gate_defs = GATE_DEFS_2Q_DUAL
+            self.micromagnets = MICROMAGNET_SPECS_2Q_DUAL
+            self.npz_path = Path(npz_path) if npz_path else (ROOT_DIR / FIELDS_2Q_DUAL_NPZ_PATH)
         if not self.npz_path.exists():
-            raise FileNotFoundError(f"{self.npz_path} not found. Run build_3d_fields{'_1q' if self.single_dot else ''}.py first.")
+            script = "build_3d_fields_1q.py" if self.single_dot else "build_3d_fields_2q_dual.py"
+            raise FileNotFoundError(f"{self.npz_path} not found. Run {script} first.")
 
         data = np.load(self.npz_path)
         self.x3d = data["x"]
@@ -303,7 +313,7 @@ class MultiLayerSpinQubitEngine:
 
         # Crisp 3D display grid
         self.x_disp = np.linspace(self.x_min, self.x_max, 72)
-        self.y_disp = np.linspace(Y_MIN, Y_MAX, 32)
+        self.y_disp = np.linspace(self.y_min, self.y_max, 34 if self.dual_reservoir else 32)
         Yd, Xd = np.meshgrid(self.y_disp, self.x_disp, indexing="ij")
         pts_xy = np.stack([Yd, Xd], axis=-1)
         self.unit_phi_xy = {
@@ -325,10 +335,14 @@ class MultiLayerSpinQubitEngine:
         self.params = {
             "ACC_RES":     self.default_v["ACC_RES"],
             "B_RES":       self.default_v["B_RES"],
+            "B_RES_R":     self.default_v.get("B_RES_R", -0.58),
+            "ACC_RES_R":   self.default_v.get("ACC_RES_R", 0.14),
             "BM":          self.default_v.get("BM", self.default_v.get("B_RIGHT", -0.42)),
             "P2":          self.default_v.get("P2", 0.0),
-            "ISO":         self.default_v["ISO"],
-            "P_SET":       self.default_v["P_SET"],
+            "ISO":         self.default_v.get("ISO", self.default_v.get("SCR_MID", -0.22)),
+            "P_SET":       self.default_v.get("P_SET", self.default_v.get("P_SET_L", 0.96)),
+            "P_SET_L":     self.default_v.get("P_SET_L", 0.96),
+            "P_SET_R":     self.default_v.get("P_SET_R", 0.96),
             "E_F_3d":      -14.0,
             "mu_read_uEV": 0.0,
             "T_e_mK":      60.0,
@@ -353,6 +367,7 @@ class MultiLayerSpinQubitEngine:
         self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
         self.t_cursor = 0.0
         self.last_shot = None
+        self.last_shot_q2 = None
 
     def _compute_edsr_sensitivity(self, dV=0.05):
         mask1 = (self.x3d >= -215) & (self.x3d < -115)
@@ -399,6 +414,9 @@ class MultiLayerSpinQubitEngine:
 
         E_Z_lo = g1_lo * MU_B_UEV_T * Btot1
         E_Z_up = g1_up * MU_B_UEV_T * Btot1
+        g2_up = g2_lo + 0.015
+        E_Z2_lo = g2_lo * MU_B_UEV_T * Btot2
+        E_Z2_up = g2_up * MU_B_UEV_T * Btot2
         theta_b = np.arctan2(Bx1, Bz1)
         theta_b2 = np.arctan2(Bx2, Bz2)
         eff_dxdv = max(abs(self.dx_dV), 10.0)
@@ -408,6 +426,7 @@ class MultiLayerSpinQubitEngine:
         dBx_drive2_T = abs(eff_dxdv * (p["V_mw_mV"] * 1e-3) * eff_grad2)
         f_rabi2_MHz = 0.5 * g2_lo * MU_B_UEV_T * (dBx_drive2_T * np.cos(theta_b2)) / H_UEV_GHZ * 1e3
         gamma_res = reservoir_tunnel_rate_us(p["B_RES"])
+        gamma_res_r = reservoir_tunnel_rate_us(p.get("B_RES_R", p["B_RES"]))
         t_c_ueV, J_MHz = exchange_coupling_MHz(p["BM"])
 
         return {
@@ -416,9 +435,11 @@ class MultiLayerSpinQubitEngine:
             "dBx2_dx_mT_nm": grad_Bx2 * 1e3,
             "dBz_mT": (Bz1 - Bz2) * 1e3,
             "E_Z_lo": E_Z_lo, "E_Z_up": E_Z_up,
+            "E_Z2_lo": E_Z2_lo, "E_Z2_up": E_Z2_up,
             "f_L1_GHz": E_Z_lo / H_UEV_GHZ,
-            "f_L2_GHz": g2_lo * MU_B_UEV_T * Btot2 / H_UEV_GHZ,
+            "f_L2_GHz": E_Z2_lo / H_UEV_GHZ,
             "df_valley_GHz": (E_Z_up - E_Z_lo) / H_UEV_GHZ,
+            "df_valley2_GHz": (E_Z2_up - E_Z2_lo) / H_UEV_GHZ,
             "f_rabi_MHz": f_rabi_MHz,
             "pi_time_ns": (500.0 / f_rabi_MHz) if f_rabi_MHz > 1e-3 else 0.0,
             "f_rabi2_MHz": f_rabi2_MHz,
@@ -428,22 +449,25 @@ class MultiLayerSpinQubitEngine:
             "t_cz_ns": (500.0 / J_MHz) if J_MHz > 0.05 else 0.0,
             "gamma_res_us": gamma_res,
             "tau_res_us": 1.0 / max(gamma_res, 1e-9),
+            "gamma_res_r_us": gamma_res_r,
+            "tau_res_r_us": 1.0 / max(gamma_res_r, 1e-9),
             "alpha_p1": self.alpha_p1,
         }
 
-    def _levels(self, mu_1, phys, E_v):
-        ezl, ezu = phys["E_Z_lo"], phys["E_Z_up"]
+    def _levels(self, mu_1, phys, E_v, dot=1):
+        ezl = phys["E_Z2_lo"] if dot == 2 else phys["E_Z_lo"]
+        ezu = phys["E_Z2_up"] if dot == 2 else phys["E_Z_up"]
         return [mu_1 - 0.5 * ezl, mu_1 + 0.5 * ezl, mu_1 + E_v - 0.5 * ezu, mu_1 + E_v + 0.5 * ezu]
 
-    def _evolve(self, rho0, t_span_us, n_pts, mu_1, phys, p, edsr=False, df_override=None, noise_df=0.0):
+    def _evolve(self, rho0, t_span_us, n_pts, mu_1, phys, p, edsr=False, df_override=None, noise_df=0.0, dot=1):
         tlist = np.linspace(0.0, t_span_us, n_pts)
-        energies = self._levels(mu_1, phys, p["E_v_uEV"])
+        energies = self._levels(mu_1, phys, p["E_v_uEV"], dot=dot)
         f_occ = [float(fermi_dirac(E, p["T_e_mK"])) for E in energies]
-        g_res = phys["gamma_res_us"]
+        g_res = phys["gamma_res_r_us"] if dot == 2 else phys["gamma_res_us"]
         df = p["df_MHz"] if df_override is None else df_override
         dw = 2.0 * np.pi * (df + noise_df)
-        dw_v = 2.0 * np.pi * phys["df_valley_GHz"] * 1e3
-        omega_r = (2.0 * np.pi * phys["f_rabi_MHz"]) if edsr else 0.0
+        dw_v = 2.0 * np.pi * (phys["df_valley2_GHz"] if dot == 2 else phys["df_valley_GHz"]) * 1e3
+        omega_r = (2.0 * np.pi * (phys["f_rabi2_MHz"] if dot == 2 else phys["f_rabi_MHz"])) if edsr else 0.0
 
         H = 0.5 * dw * (P1 - P2) + 0.5 * (dw + dw_v) * (P3 - P4) + 0.5 * omega_r * (SX_LO + SX_HI)
         c_ops = []
@@ -457,7 +481,8 @@ class MultiLayerSpinQubitEngine:
 
         g1 = 1.0 / max(p["T1_us"], 0.1)
         kT = max(KB_UEV_MK * p["T_e_mK"], 0.2)
-        bf_s = float(np.exp(-np.clip(phys["E_Z_lo"] / kT, 0.0, 40.0)))
+        ez_spin = phys["E_Z2_lo"] if dot == 2 else phys["E_Z_lo"]
+        bf_s = float(np.exp(-np.clip(ez_spin / kT, 0.0, 40.0)))
         c_ops.extend([np.sqrt(g1) * SM_SPIN_LO, np.sqrt(g1) * SM_SPIN_HI])
         if bf_s > 1e-8:
             c_ops.extend([np.sqrt(g1 * bf_s) * SM_SPIN_LO.dag(), np.sqrt(g1 * bf_s) * SM_SPIN_HI.dag()])
@@ -493,22 +518,23 @@ class MultiLayerSpinQubitEngine:
             "energies": energies, "f_occ": f_occ,
         }
 
-    def _mc_shot(self, probs_in, phys, p, t_ro_us=60.0, dt_us=0.4, noise_std=0.030):
+    def _mc_shot(self, probs_in, phys, p, t_ro_us=60.0, dt_us=0.4, noise_std=0.030, dot=1, init_state=None):
         t_axis = np.arange(0.0, t_ro_us, dt_us)
         probs = np.clip(np.asarray(probs_in, dtype=np.float64), 0.0, 1.0)
         probs /= max(probs.sum(), 1e-12)
-        state = int(np.random.choice(5, p=probs))
+        state = int(np.random.choice(5, p=probs)) if init_state is None else int(init_state)
         true_up = state in (2, 4)
 
-        energies = self._levels(p["mu_read_uEV"], phys, p["E_v_uEV"])
+        energies = self._levels(p["mu_read_uEV"], phys, p["E_v_uEV"], dot=dot)
         f_occ = [float(fermi_dirac(E, p["T_e_mK"])) for E in energies]
-        g_res = phys["gamma_res_us"]
+        g_res = phys["gamma_res_r_us"] if dot == 2 else phys["gamma_res_us"]
         r_out = [g_res * (1.0 - f) for f in f_occ]
         r_in = [g_res * f for f in f_occ]
         g1 = 1.0 / max(p["T1_us"], 0.1)
         gv = 1.0 / max(p["T1_v_us"], 0.005)
         kT = max(KB_UEV_MK * p["T_e_mK"], 0.2)
-        g1_u = g1 * float(np.exp(-np.clip(phys["E_Z_lo"] / kT, 0.0, 40.0)))
+        ez_spin = phys["E_Z2_lo"] if dot == 2 else phys["E_Z_lo"]
+        g1_u = g1 * float(np.exp(-np.clip(ez_spin / kT, 0.0, 40.0)))
         gv_u = gv * float(np.exp(-np.clip(p["E_v_uEV"] / kT, 0.0, 40.0)))
 
         t_cur = 0.0
@@ -582,9 +608,13 @@ class MultiLayerSpinQubitEngine:
 
     def _scene_3d(self, p):
         v = dict(self.default_v)
-        for k in ("ACC_RES", "B_RES", "ISO", "P_SET"):
-            if k in v:
+        for k in ("ACC_RES", "B_RES", "ACC_RES_R", "B_RES_R", "ISO", "P_SET", "P_SET_L", "P_SET_R"):
+            if k in v and k in p:
                 v[k] = p[k]
+        if self.dual_reservoir and "ISO" in p and "SCR_MID" in v:
+            v["SCR_MID"] = p["ISO"]
+        if self.dual_reservoir and "P_SET" in p and "P_SET_L" in v:
+            v["P_SET_L"] = p["P_SET"]
         if self.single_dot:
             v["B_RIGHT"] = p["BM"]
         else:
@@ -592,11 +622,15 @@ class MultiLayerSpinQubitEngine:
             v["P2"] = p["P2"]
         phi_xy = sum(v[n] * self.unit_phi_xy[n] for n in self.gate_names)
         U_xy, n_xy = apply_tf_screening_2d(-1000.0 * phi_xy, E_F=p["E_F_3d"])
-        psi_dot1, psi_dot2, bridge_xy, bridge_12_xy, x_d1, x_d2 = compute_real_dot1_clouds(self.x_disp, self.y_disp, U_xy, p["E_F_3d"])
+        y_q_min = -75.0 if self.dual_reservoir else None
+        psi_dot1, psi_dot2, bridge_xy, bridge_r_xy, bridge_12_xy, x_d1, x_d2 = compute_real_dot1_clouds(
+            self.x_disp, self.y_disp, U_xy, p["E_F_3d"], y_q_min=y_q_min
+        )
         if self.single_dot:
             psi_dot2 = np.zeros_like(psi_dot1)
+            bridge_r_xy = np.zeros_like(psi_dot1)
             bridge_12_xy = np.zeros_like(psi_dot1)
-        return U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, bridge_12_xy, x_d1, x_d2, v
+        return U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, bridge_r_xy, bridge_12_xy, x_d1, x_d2, v
 
     def _evolve_2q(self, rho0, t_ns, n_pts, phys, p, om1_MHz=0.0, om2_MHz=0.0, df1_MHz=0.0, df2_MHz=0.0,
                    t_c_uEV=0.0, eps_uEV=0.0, axis="x", phi_v_deg=25.0):
@@ -1026,10 +1060,10 @@ class MultiLayerSpinQubitEngine:
             "p_transfer": float(out[-1, 1] if to_d2 else out[-1, 0]),
         }
 
-    def _build_snapshot(self, p, anim=None, shot=None, notice=None):
+    def _build_snapshot(self, p, anim=None, shot=None, shot_q2=None, notice=None):
         phys = self.extract_physics(p)
         probs = self._rho_probs()
-        U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, bridge_12_xy, _, _, v_3d = self._scene_3d(p)
+        U_xy, n_xy, psi_dot1, psi_dot2, bridge_xy, bridge_r_xy, bridge_12_xy, _, _, v_3d = self._scene_3d(p)
         e_grid = np.linspace(-150.0, 220.0, 120)
         e_cur = self._levels(self.last_mu, phys, p["E_v_uEV"])
         f_cur = [float(fermi_dirac(E, p["T_e_mK"])) for E in e_cur]
@@ -1054,6 +1088,7 @@ class MultiLayerSpinQubitEngine:
                 "dBx_dx_mT_nm": round(phys["dBx_dx_mT_nm"], 2),
                 "dBz_mT": round(phys["dBz_mT"], 1),
                 "E_Z_uEV": round(phys["E_Z_lo"], 1),
+                "E_Z2_uEV": round(phys["E_Z2_lo"], 1),
                 "f_L1_GHz": round(phys["f_L1_GHz"], 3),
                 "f_L2_GHz": round(phys["f_L2_GHz"], 3),
                 "f_rabi_MHz": round(phys["f_rabi_MHz"], 2),
@@ -1064,6 +1099,7 @@ class MultiLayerSpinQubitEngine:
                 "J_MHz": round(phys["J_MHz"], 2),
                 "t_cz_ns": round(phys["t_cz_ns"], 1),
                 "tau_res_us": round(phys["tau_res_us"], 2),
+                "tau_res_r_us": round(phys["tau_res_r_us"], 2),
                 "alpha_p1": round(phys["alpha_p1"], 3),
                 "elz_aligned": bool(phys["E_Z_lo"] >= 5.0 and e_cur[0] < 0.0 < e_cur[1]),
                 "zeeman_ready": bool(phys["E_Z_lo"] >= 10.0),
@@ -1077,6 +1113,7 @@ class MultiLayerSpinQubitEngine:
             "history": {k: _r(v, 4) for k, v in self.history.items()},
             "two_q": self._twoq_snapshot(),
             "shot": shot if shot is not None else self.last_shot,
+            "shot_q2": shot_q2 if shot_q2 is not None else self.last_shot_q2,
             "anim": anim,
             "scene_3d": {
                 "U_xy": _r(U_xy, 1),
@@ -1084,6 +1121,7 @@ class MultiLayerSpinQubitEngine:
                 "psi_dot1": _r(psi_dot1, 3),
                 "psi_dot2": _r(psi_dot2, 3),
                 "bridge_xy": _r(bridge_xy, 3),
+                "bridge_r_xy": _r(bridge_r_xy, 3),
                 "bridge_12_xy": _r(bridge_12_xy, 3),
                 "v": {k: round(float(val), 3) for k, val in v_3d.items()},
                 "Bz_1d": _r(phys["Bz_1d"], 4),
@@ -1137,6 +1175,7 @@ class MultiLayerSpinQubitEngine:
             self._update_hysteresis(p["B0_T"])
             phys = self.extract_physics(p)
             shot = None
+            shot_q2 = None
             anim = None
             notice = None
 
@@ -1150,6 +1189,7 @@ class MultiLayerSpinQubitEngine:
                 self.t_cursor = 0.0
                 self.history = {"t": [0.0], "p0": [1.0], "pdn": [0.0], "pup": [0.0], "pvu": [0.0]}
                 self.last_shot = None
+                self.last_shot_q2 = None
                 notice = "Reset to EMPTY (0,0)." if not self.single_dot else "Reset to EMPTY |0⟩."
 
             elif kind in ("mag_on", "mag_off"):
@@ -1747,10 +1787,276 @@ class MultiLayerSpinQubitEngine:
                     anim["q1_rx"] = _r(sh["q1_rx"], 3); anim["q1_ry"] = _r(sh["q1_ry"], 3); anim["q1_rz"] = _r(sh["q1_rz"], 3)
                     anim["q2_rx"] = _r(sh["q2_rx"], 3); anim["q2_ry"] = _r(sh["q2_ry"], 3); anim["q2_rz"] = _r(sh["q2_rz"], 3)
 
+            elif kind == "load_q2":
+                # Independent Dot 2 load from RIGHT reservoir (Res_R across B_RES_R) — keeps Q1 untouched!
+                prev_charge = self.charge_state
+                if prev_charge in ("00", "10"):
+                    r2_start = _proj(0)
+                else:
+                    r2_blk, _ = self._trace_out_q1_18(self.rho_2q)
+                    m2 = np.zeros((5, 5), dtype=np.complex128)
+                    m2[1:5, 1:5] = r2_blk
+                    r2_start = qt.Qobj(m2)
+                r2 = self._evolve(r2_start, 70.0, 32, 0.0, phys, p, edsr=False, dot=2)
+                r2_end_4, _ = self._rho5_to_4x4(r2["rho_end"])
+                if prev_charge in ("10", "11"):
+                    r1_keep, _ = self._trace_out_q2_18(self.rho_2q)
+                    rx1, ry1, rz1, pdn1, pup1 = self._r1_bloch(r1_keep)
+                    self.rho_2q = self._kron_4x4_to_18(r1_keep, r2_end_4)
+                    self.charge_state = "11"
+                else:
+                    rx1 = ry1 = rz1 = pdn1 = pup1 = 0.0
+                    self.rho_2q = self._kron_4x4_to_18(np.diag([1.0, 0.0, 0.0, 0.0]), r2_end_4)
+                    self.charge_state = "01"
+                self._sync_dot1_from_shared()
+                N = len(r2["p0"])
+                env = np.sin(np.pi * np.linspace(0, 1, N))
+                pdn_end = float(r2["pdn"][-1])
+                pup_end = float(r2["pup"][-1])
+                self.stage_label = f"({self.charge_state[0]},{self.charge_state[1]}) Q2 {pdn_end*100:.0f}% |↓⟩"
+                lbl = (
+                    f"LOAD Q2 (1,0) → (1,1) via Res_R: kept Q1 untouched, filled D2 (P(|↓⟩)={pdn_end:.2f}, P(|↑⟩)={pup_end:.2f})"
+                    if prev_charge == "10"
+                    else f"LOAD Q2 via Res_R → ({self.charge_state[0]},{self.charge_state[1]}): P(|↓⟩)={pdn_end:.2f}, P(|↑⟩)={pup_end:.2f}"
+                )
+                anim = {
+                    "kind": "load_q2",
+                    "label": lbl,
+                    "p0": _r(np.zeros(N) if self.charge_state == "11" else np.ones(N), 3),
+                    "pdn": _r(np.full(N, pdn1), 3), "pup": _r(np.full(N, pup1), 3),
+                    "p1_dn": _r(np.full(N, pdn1), 3), "p1_up": _r(np.full(N, pup1), 3),
+                    "p2_dn": _r(r2["pdn"], 3), "p2_up": _r(r2["pup"], 3),
+                    "p2_0": _r(r2["p0"], 3),
+                    "q1_rx": _r(np.full(N, rx1), 3), "q1_ry": _r(np.full(N, ry1), 3), "q1_rz": _r(np.full(N, rz1), 3),
+                    "q2_rx": _r(r2["rx"], 3), "q2_ry": _r(r2["ry"], 3), "q2_rz": _r(r2["rz"], 3),
+                    "dv_p1": _r(np.zeros(N), 3), "dv_bres": _r(np.zeros(N), 3),
+                    "dv_p2": _r(+0.18 * env, 3), "dv_bres_r": _r(+0.22 * env, 3), "dv_bm": _r(np.zeros(N), 3),
+                    "bridge": _r(np.zeros(N), 3), "edsr_rf": _r(np.zeros(N), 3),
+                    "mu_trace": _r(np.full(N, self.last_mu), 1),
+                    "charge": self.charge_state,
+                    "shot_frac": None,
+                }
+
+            elif kind == "unload_q2":
+                # Independent Dot 2 unload into RIGHT reservoir (Res_R across B_RES_R) — keeps Q1 untouched!
+                prev_charge = self.charge_state
+                if prev_charge not in ("01", "11"):
+                    notice = f"Dot 2 is already empty ({prev_charge[0]},{prev_charge[1]})."
+                else:
+                    mu = max(70.0, 1.4 * phys["E_Z2_lo"])
+                    r2_blk, _ = self._trace_out_q1_18(self.rho_2q)
+                    m2 = np.zeros((5, 5), dtype=np.complex128)
+                    m2[1:5, 1:5] = r2_blk
+                    r2 = self._evolve(qt.Qobj(m2), 70.0, 32, mu, phys, p, edsr=False, dot=2)
+                    if prev_charge == "11":
+                        r1_keep, _ = self._trace_out_q2_18(self.rho_2q)
+                        rx1, ry1, rz1, pdn1, pup1 = self._r1_bloch(r1_keep)
+                        self.rho_2q = self._kron_4x4_to_18(r1_keep, np.diag([1.0, 0.0, 0.0, 0.0]))
+                        self.charge_state = "10"
+                        lbl = "UNLOAD D2 (1,1) → (1,0) via Res_R: Dot 2 drains right · Q1 preserved intact!"
+                    else:
+                        rx1 = ry1 = rz1 = pdn1 = pup1 = 0.0
+                        self.rho_2q = Q_P_DD
+                        self.charge_state = "00"
+                        lbl = "UNLOAD D2 (0,1) → (0,0) via Res_R: Dot 2 drains into right reservoir"
+                    self._sync_dot1_from_shared()
+                    self.stage_label = f"UNLOAD D2 → ({self.charge_state[0]},{self.charge_state[1]})"
+                    N = len(r2["p0"])
+                    env = np.sin(np.pi * np.linspace(0, 1, N))
+                    anim = {
+                        "kind": "unload_q2",
+                        "label": lbl,
+                        "p0": _r(np.zeros(N) if self.charge_state == "10" else np.ones(N), 3),
+                        "pdn": _r(np.full(N, pdn1), 3), "pup": _r(np.full(N, pup1), 3),
+                        "p1_dn": _r(np.full(N, pdn1), 3), "p1_up": _r(np.full(N, pup1), 3),
+                        "p2_dn": _r(r2["pdn"], 3), "p2_up": _r(r2["pup"], 3),
+                        "p2_0": _r(r2["p0"], 3),
+                        "q1_rx": _r(np.full(N, rx1), 3), "q1_ry": _r(np.full(N, ry1), 3), "q1_rz": _r(np.full(N, rz1), 3),
+                        "q2_rx": _r(r2["rx"], 3), "q2_ry": _r(r2["ry"], 3), "q2_rz": _r(r2["rz"], 3),
+                        "dv_p1": _r(np.zeros(N), 3), "dv_bres": _r(np.zeros(N), 3),
+                        "dv_p2": _r(-0.30 * env, 3), "dv_bres_r": _r(+0.24 * env, 3), "dv_bm": _r(np.zeros(N), 3),
+                        "bridge": _r(np.zeros(N), 3), "edsr_rf": _r(np.zeros(N), 3),
+                        "mu_trace": _r(np.full(N, self.last_mu), 1),
+                        "charge": self.charge_state,
+                        "shot_frac": None,
+                    }
+
+            elif kind == "readout_q2":
+                # Independent single-shot Gillespie Elzerman readout on Q2 via RIGHT reservoir + SET_R!
+                # Leaves Q1 completely untouched (for product states)!
+                mu = p["mu_read_uEV"]
+                prev_q1 = self.charge_state in ("10", "11")
+                has_q2 = self.charge_state in ("01", "11")
+                if prev_q1:
+                    r1_keep, _ = self._trace_out_q2_18(self.rho_2q)
+                    rx1, ry1, rz1, pdn1, pup1 = self._r1_bloch(r1_keep)
+                else:
+                    r1_keep = np.diag([1.0, 0.0, 0.0, 0.0]).astype(np.complex128)
+                    rx1 = ry1 = rz1 = pdn1 = pup1 = 0.0
+                if has_q2:
+                    r2_blk, _ = self._trace_out_q1_18(self.rho_2q)
+                    m2 = np.zeros((5, 5), dtype=np.complex128)
+                    m2[1:5, 1:5] = r2_blk
+                    rho2_in = qt.Qobj(m2)
+                else:
+                    rho2_in = _proj(0)
+                probs2 = [float(np.real(rho2_in[i, i])) for i in range(5)]
+                shot_q2 = self._mc_shot(probs2, phys, p, t_ro_us=60.0, dt_us=0.4, dot=2)
+                self.last_shot_q2 = shot_q2
+                r2_ev = self._evolve(rho2_in, 60.0, 48, mu, phys, p, edsr=False, dot=2)
+                r2_end_4, occ2_end = self._rho5_to_4x4(r2_ev["rho_end"])
+                if occ2_end > 0.15:
+                    self.charge_state = "11" if prev_q1 else "01"
+                    self.rho_2q = self._kron_4x4_to_18(r1_keep, r2_end_4)
+                else:
+                    self.charge_state = "10" if prev_q1 else "00"
+                    self.rho_2q = self._kron_4x4_to_18(r1_keep, np.diag([1.0, 0.0, 0.0, 0.0]))
+                self._sync_dot1_from_shared()
+                self.stage_label = "READOUT Q2 (SET_R)"
+                N = 48
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f) ** 0.6
+                idx_src = np.linspace(0.0, 1.0, len(shot_q2["p0_t"]))
+                p2_0_a = np.interp(t_f, idx_src, shot_q2["p0_t"])
+                p2_dn_a = np.interp(t_f, idx_src, shot_q2["pdn_t"])
+                p2_up_a = np.interp(t_f, idx_src, shot_q2["pup_t"])
+                if shot_q2["init_empty"]:
+                    lbl = "Q2 ELZERMAN (SET_R, started EMPTY): I_SET,R starts HIGH (1.15 nA), Res_R fills D2!"
+                elif shot_q2["detected"] and shot_q2["true_up"]:
+                    lbl = "Q2 ELZERMAN BLIP (SET_R): |↑⟩ jumped to Res_R · Q1 untouched!"
+                elif shot_q2["detected"]:
+                    lbl = "Q2 THERMAL SPIKE (SET_R): false blip · Q1 untouched!"
+                else:
+                    lbl = "Q2 ELZERMAN FLAT (SET_R): electron stayed in D2 · Q1 untouched!"
+                anim = {
+                    "kind": "readout_q2",
+                    "label": lbl,
+                    "p0": _r(np.zeros(N) if prev_q1 else np.ones(N), 3),
+                    "pdn": _r(np.full(N, pdn1), 3), "pup": _r(np.full(N, pup1), 3),
+                    "p1_dn": _r(np.full(N, pdn1), 3), "p1_up": _r(np.full(N, pup1), 3),
+                    "p2_dn": _r(p2_dn_a, 3), "p2_up": _r(p2_up_a, 3), "p2_0": _r(p2_0_a, 3),
+                    "q1_rx": _r(np.full(N, rx1), 3), "q1_ry": _r(np.full(N, ry1), 3), "q1_rz": _r(np.full(N, rz1), 3),
+                    "q2_rx": _r(np.zeros(N), 3), "q2_ry": _r(np.zeros(N), 3), "q2_rz": _r(p2_dn_a - p2_up_a, 3),
+                    "dv_p1": _r(np.zeros(N), 3), "dv_bres": _r(np.zeros(N), 3),
+                    "dv_p2": _r(-0.22 * env, 3), "dv_bres_r": _r(+0.12 * env, 3), "dv_bm": _r(np.zeros(N), 3),
+                    "bridge": _r(np.zeros(N), 3), "edsr_rf": _r(np.zeros(N), 3),
+                    "mu_trace": _r(np.full(N, self.last_mu), 1),
+                    "charge": self.charge_state,
+                    "shot_frac": _r(t_f, 3),
+                    "shot_q2_frac": _r(t_f, 3),
+                }
+
+            elif kind == "readout_both":
+                # Simultaneous parallel independent Elzerman readout: Q1 (Res_L/SET_L) + Q2 (Res_R/SET_R)!
+                # Samples (s1, s2) JOINTLY from rho_2q's exact diagonal so Bell states show correlated blips!
+                mu = p["mu_read_uEV"]
+                diag = np.clip(np.real(np.diag(self.rho_2q.full()[:16, :16])), 0.0, 1.0)
+                if self.charge_state == "11":
+                    ds = float(diag.sum())
+                    p_joint = diag / ds if ds > 1e-12 else np.eye(1, 16, 0).ravel()
+                    idx_ab = int(np.random.choice(16, p=p_joint))
+                    s1_init = (idx_ab // 4) + 1
+                    s2_init = (idx_ab % 4) + 1
+                    rho1_in = self.rho
+                    r2_blk, _ = self._trace_out_q1_18(self.rho_2q)
+                    m2 = np.zeros((5, 5), dtype=np.complex128); m2[1:5, 1:5] = r2_blk
+                    rho2_in = qt.Qobj(m2)
+                elif self.charge_state == "10":
+                    probs1 = self._rho_probs()
+                    s1_init = int(np.random.choice(5, p=np.clip(probs1, 0, 1) / max(sum(probs1), 1e-12)))
+                    s2_init = 0
+                    rho1_in, rho2_in = self.rho, _proj(0)
+                elif self.charge_state == "01":
+                    r2_blk, _ = self._trace_out_q1_18(self.rho_2q)
+                    m2 = np.zeros((5, 5), dtype=np.complex128); m2[1:5, 1:5] = r2_blk
+                    rho2_in = qt.Qobj(m2)
+                    p2d = [float(np.real(rho2_in[i, i])) for i in range(5)]
+                    s1_init = 0
+                    s2_init = int(np.random.choice(5, p=np.clip(p2d, 0, 1) / max(sum(p2d), 1e-12)))
+                    rho1_in = _proj(0)
+                else:
+                    s1_init = s2_init = 0
+                    rho1_in = rho2_in = _proj(0)
+
+                shot = self._mc_shot(self._rho_probs(), phys, p, t_ro_us=60.0, dt_us=0.4, dot=1, init_state=s1_init)
+                shot_q2 = self._mc_shot([float(np.real(rho2_in[i, i])) for i in range(5)], phys, p, t_ro_us=60.0, dt_us=0.4, dot=2, init_state=s2_init)
+                self.last_shot = shot
+                self.last_shot_q2 = shot_q2
+
+                r1_ev = self._evolve(rho1_in, 60.0, 48, mu, phys, p, edsr=False, dot=1)
+                r2_ev = self._evolve(rho2_in, 60.0, 48, mu, phys, p, edsr=False, dot=2)
+                r1_end, o1 = self._rho5_to_4x4(r1_ev["rho_end"])
+                r2_end, o2 = self._rho5_to_4x4(r2_ev["rho_end"])
+                self.charge_state = ("1" if o1 > 0.15 else "0") + ("1" if o2 > 0.15 else "0")
+                self.rho_2q = self._kron_4x4_to_18(
+                    r1_end if o1 > 0.15 else np.diag([1.0, 0.0, 0.0, 0.0]),
+                    r2_end if o2 > 0.15 else np.diag([1.0, 0.0, 0.0, 0.0]),
+                )
+                self._sync_dot1_from_shared()
+                b1 = "↑" if shot["true_up"] else ("0" if shot["init_empty"] else "↓")
+                b2 = "↑" if shot_q2["true_up"] else ("0" if shot_q2["init_empty"] else "↓")
+                self.stage_label = f"DUAL RO: |{b1}{b2}⟩ ({'B' if shot['detected'] else 'F'}/{'B' if shot_q2['detected'] else 'F'})"
+                N = 48
+                t_f = np.linspace(0, 1, N)
+                env = np.sin(np.pi * t_f) ** 0.6
+                idx_s = np.linspace(0.0, 1.0, len(shot["p0_t"]))
+                p1_0_a = np.interp(t_f, idx_s, shot["p0_t"])
+                p1_dn_a = np.interp(t_f, idx_s, shot["pdn_t"])
+                p1_up_a = np.interp(t_f, idx_s, shot["pup_t"])
+                p2_0_a = np.interp(t_f, idx_s, shot_q2["p0_t"])
+                p2_dn_a = np.interp(t_f, idx_s, shot_q2["pdn_t"])
+                p2_up_a = np.interp(t_f, idx_s, shot_q2["pup_t"])
+                self._append_hist(p1_0_a, p1_dn_a, p1_up_a, np.zeros(N))
+                anim = {
+                    "kind": "readout_both",
+                    "label": f"PARALLEL ELZERMAN (SET_L & SET_R): Joint sample |{b1}{b2}⟩ → Q1={'BLIP' if shot['detected'] else 'FLAT'}, Q2={'BLIP' if shot_q2['detected'] else 'FLAT'}!",
+                    "p0": _r(p1_0_a, 3), "pdn": _r(p1_dn_a, 3), "pup": _r(p1_up_a, 3),
+                    "p1_dn": _r(p1_dn_a, 3), "p1_up": _r(p1_up_a, 3),
+                    "p2_dn": _r(p2_dn_a, 3), "p2_up": _r(p2_up_a, 3), "p2_0": _r(p2_0_a, 3),
+                    "q1_rx": _r(np.zeros(N), 3), "q1_ry": _r(np.zeros(N), 3), "q1_rz": _r(p1_dn_a - p1_up_a, 3),
+                    "q2_rx": _r(np.zeros(N), 3), "q2_ry": _r(np.zeros(N), 3), "q2_rz": _r(p2_dn_a - p2_up_a, 3),
+                    "dv_p1": _r(-0.22 * env, 3), "dv_bres": _r(+0.12 * env, 3),
+                    "dv_p2": _r(-0.22 * env, 3), "dv_bres_r": _r(+0.12 * env, 3), "dv_bm": _r(np.zeros(N), 3),
+                    "bridge": _r(0.5 * env, 3), "edsr_rf": _r(np.zeros(N), 3),
+                    "mu_trace": _r(np.full(N, mu), 1),
+                    "charge": self.charge_state,
+                    "shot_frac": _r(t_f, 3),
+                    "shot_q2_frac": _r(t_f, 3),
+                }
+
             elif kind == "load_11":
                 prev_charge = self.charge_state
                 if prev_charge == "11":
-                    notice = "Already in (1,1) — unload D1 to (0,1) or Reset (0,0) to reload."
+                    notice = "Already in (1,1) — unload D1/D2 or Reset (0,0) to reload."
+                elif prev_charge == "10" and self.dual_reservoir:
+                    # Design #1: keep Q1 right in Dot 1 and load Q2 directly from RIGHT reservoir (Res_R)!
+                    r1_keep, _ = self._trace_out_q2_18(self.rho_2q)
+                    rx1, ry1, rz1, pdn1, pup1 = self._r1_bloch(r1_keep)
+                    s2 = self._evolve(_proj(0), 70.0, 28, 0.0, phys, p, edsr=False, dot=2)
+                    r2_new, _ = self._rho5_to_4x4(s2["rho_end"])
+                    self.rho_2q = self._kron_4x4_to_18(r1_keep, r2_new)
+                    self.charge_state = "11"
+                    self._sync_dot1_from_shared()
+                    self.last_mu = 0.0
+                    self.stage_label = "LOADED (1,0) → (1,1)"
+                    N = len(s2["p0"])
+                    env = np.sin(np.pi * np.linspace(0, 1, N))
+                    anim = {
+                        "kind": "load_q2",
+                        "label": f"LOAD (1,0) → (1,1) via Res_R: kept Q1 untouched in D1, loaded Q2 directly from right reservoir!",
+                        "p0": _r(np.zeros(N), 3),
+                        "pdn": _r(np.full(N, pdn1), 3), "pup": _r(np.full(N, pup1), 3),
+                        "p1_dn": _r(np.full(N, pdn1), 3), "p1_up": _r(np.full(N, pup1), 3),
+                        "p2_dn": _r(s2["pdn"], 3), "p2_up": _r(s2["pup"], 3), "p2_0": _r(s2["p0"], 3),
+                        "q1_rx": _r(np.full(N, rx1), 3), "q1_ry": _r(np.full(N, ry1), 3), "q1_rz": _r(np.full(N, rz1), 3),
+                        "q2_rx": _r(s2["rx"], 3), "q2_ry": _r(s2["ry"], 3), "q2_rz": _r(s2["rz"], 3),
+                        "dv_p1": _r(np.zeros(N), 3), "dv_bres": _r(np.zeros(N), 3),
+                        "dv_p2": _r(+0.18 * env, 3), "dv_bres_r": _r(+0.22 * env, 3), "dv_bm": _r(np.zeros(N), 3),
+                        "bridge": _r(np.zeros(N), 3), "edsr_rf": _r(np.zeros(N), 3),
+                        "mu_trace": _r(np.full(N, 0.0), 1),
+                        "charge": "11",
+                        "shot_frac": None,
+                    }
                 elif prev_charge == "10":
                     r1_prev, _ = self._trace_out_q2_18(self.rho_2q)
                     sh = self._evolve_shuttle(r1_prev, phys, p, to_d2=True, n_pts=24, t_shuttle_ns=4.0)
@@ -1821,6 +2127,36 @@ class MultiLayerSpinQubitEngine:
                         "q2_rx": _r(np.full(N, rx_k), 3), "q2_ry": _r(np.full(N, ry_k), 3), "q2_rz": _r(np.full(N, rz_k), 3),
                         "dv_p1": _r(+0.18 * env, 3), "dv_bres": _r(+0.22 * env, 3),
                         "dv_p2": _r(np.zeros(N), 3), "dv_bm": _r(np.zeros(N), 3),
+                        "bridge": _r(0.95 * env, 3), "edsr_rf": _r(np.zeros(N), 3),
+                        "mu_trace": _r(np.full(N, 0.0), 1),
+                        "charge": "11",
+                        "shot_frac": None,
+                    }
+                elif self.dual_reservoir:
+                    # Design #1 parallel dual-reservoir load: Q1 from Res_L & Q2 from Res_R simultaneously!
+                    s1 = self._evolve(_proj(0), 70.0, 28, 0.0, phys, p, edsr=False, dot=1)
+                    s2 = self._evolve(_proj(0), 70.0, 28, 0.0, phys, p, edsr=False, dot=2)
+                    r1_new, _ = self._rho5_to_4x4(s1["rho_end"])
+                    r2_new, _ = self._rho5_to_4x4(s2["rho_end"])
+                    self.rho_2q = self._kron_4x4_to_18(r1_new, r2_new)
+                    self.charge_state = "11"
+                    self._sync_dot1_from_shared()
+                    self.last_mu = 0.0
+                    self.stage_label = "LOADED (1,1) PARALLEL"
+                    self._append_hist(s1["p0"], s1["pdn"], s1["pup"], s1["pvu"])
+                    N = len(s1["p0"])
+                    env = np.sin(np.pi * np.linspace(0, 1, N))
+                    anim = {
+                        "kind": "load_11",
+                        "label": "LOAD (0,0) → (1,1) PARALLEL: Q1 loaded from Res_L & Q2 loaded from Res_R simultaneously!",
+                        "p0": _r(s1["p0"], 3), "pdn": _r(s1["pdn"], 3), "pup": _r(s1["pup"], 3),
+                        "p1_dn": _r(s1["pdn"], 3), "p1_up": _r(s1["pup"], 3),
+                        "p2_dn": _r(s2["pdn"], 3), "p2_up": _r(s2["pup"], 3), "p2_0": _r(s2["p0"], 3),
+                        "coh_dn": _r(np.zeros(N), 3), "coh_up": _r(np.zeros(N), 3),
+                        "q1_rx": _r(s1["rx"], 3), "q1_ry": _r(s1["ry"], 3), "q1_rz": _r(s1["rz"], 3),
+                        "q2_rx": _r(s2["rx"], 3), "q2_ry": _r(s2["ry"], 3), "q2_rz": _r(s2["rz"], 3),
+                        "dv_p1": _r(+0.18 * env, 3), "dv_bres": _r(+0.22 * env, 3),
+                        "dv_p2": _r(+0.18 * env, 3), "dv_bres_r": _r(+0.22 * env, 3), "dv_bm": _r(np.zeros(N), 3),
                         "bridge": _r(0.95 * env, 3), "edsr_rf": _r(np.zeros(N), 3),
                         "mu_trace": _r(np.full(N, 0.0), 1),
                         "charge": "11",
@@ -2025,7 +2361,7 @@ class MultiLayerSpinQubitEngine:
             # Honest warning prefix when pulsing at degenerate B_z ≈ 0
             if anim is not None and kind not in ("mag_on", "mag_off") and phys["E_Z_lo"] < 5.0:
                 anim["label"] = "[NO B_z: E↓=E↑ degenerate!] " + anim["label"]
-            return self._build_snapshot(p, anim=anim, shot=shot, notice=notice)
+            return self._build_snapshot(p, anim=anim, shot=shot, shot_q2=shot_q2, notice=notice)
 
     def run_exp_point(self, mode, value, shots=24, updates=None):
         """
@@ -2169,8 +2505,12 @@ class MultiLayerSpinQubitEngine:
             "z_2deg": float(Z_2DEG),
             "dot1_x": round(self.dot1_x0, 2),
             "dot2_x": round(self.dot2_x0, 2),
-            "set_x": 48.0 if self.single_dot else 160.0,
-            "bounds": {"x": [self.x_min, self.x_max], "y": [Y_MIN, Y_MAX], "z": [Z_MIN, 114.0]},
+            "set_x": 48.0 if self.single_dot else SET_L_X,
+            "set_l_x": SET_L_X,
+            "set_r_x": SET_R_X,
+            "set_y": SET_Y_ROW if self.dual_reservoir else 0.0,
+            "dual_reservoir": self.dual_reservoir,
+            "bounds": {"x": [self.x_min, self.x_max], "y": [self.y_min, self.y_max], "z": [Z_MIN, 114.0]},
             "gates": [
                 {"name": n, "role": role, "layer": layer,
                  "x0": xl, "x1": xr, "y0": ym, "y1": yp, "z0": zb, "z1": zt}
@@ -2184,6 +2524,7 @@ class MultiLayerSpinQubitEngine:
             # Unit-gate response surfaces (meV/V) so the browser warps 3D U(x,y) LIVE at 30+ FPS!
             "du_p1_xy": _r(-1000.0 * self.unit_phi_xy["P1"], 2),
             "du_bres_xy": _r(-1000.0 * self.unit_phi_xy["B_RES"], 2),
+            "du_bres_r_xy": _r(-1000.0 * self.unit_phi_xy["B_RES_R"], 2) if "B_RES_R" in self.unit_phi_xy else None,
             "du_p2_xy": _r(-1000.0 * self.unit_phi_xy["P2"], 2) if "P2" in self.unit_phi_xy else None,
             "du_bm_xy": _r(-1000.0 * self.unit_phi_xy["BM"], 2) if "BM" in self.unit_phi_xy else None,
             # Unit Co micromagnet 1D profiles (T per M_mag) for live B_z ramp animation
