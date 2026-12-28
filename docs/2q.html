@@ -1615,7 +1615,7 @@ function playRealTimePulse(st, anim) {
     const flux2Dn = flux2DnMem > 0.03 ? flux2DnMem : 0.0;
     const flux2Up = flux2UpMem > 0.03 ? flux2UpMem : 0.0;
 
-    const waveOpts = { psiDot2, bridgeRXY, bridge12XY, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, dvBresR, fluxDn, fluxUp, flux2Dn, flux2Up, cohDn: cohDnF, cohUp: cohUpF };
+    const waveOpts = { psiDot2, bridgeRXY, bridge12XY, p2dn: p2dnF, p2up: p2upF, dvP2, dvBm, dvBresR: dvBrR, fluxDn, fluxUp, flux2Dn, flux2Up, cohDn: cohDnF, cohUp: cohUpF };
 
     const f = buildFrameSurfaces(baseU, ef, psiDot1, bridgeXY, dvP1, dvBr, anim.p0[k], p1dnF, p1upF, waveOpts);
 
