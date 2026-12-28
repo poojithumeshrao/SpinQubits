@@ -456,28 +456,25 @@
       <div id="heroLegend" class="hero-legend" aria-label="3D Scene Legend"></div>
       <div id="plot3d" class="plot"></div>
       <div class="hero-telemetry" aria-label="Live Qubit Telemetry">
-        <div class="ht-head">Live Telemetry</div>
-        <div class="ht-row"><span>P(|0⟩) empty</span><b id="st_p0">1.00</b></div>
+        <div class="ht-head">Live</div>
+        <div class="ht-row"><span>P(|0⟩)</span><b id="st_p0">1.00</b></div>
         <div class="ht-row"><span>P(|↓⟩)</span><b id="st_pdn" style="color:var(--blue)">0.00</b></div>
         <div class="ht-row"><span>P(|↑⟩)</span><b id="st_pup" style="color:var(--purple)">0.00</b></div>
         <div class="ht-sep"></div>
-        <div class="ht-row"><span>E<sub>Z</sub></span><span><b id="st_ez">47.5</b> µeV</span></div>
-        <div class="ht-row"><span>f<sub>L1</sub></span><span><b id="st_fl1">11.25</b> GHz</span></div>
-        <div class="ht-row"><span>f<sub>Rabi</sub></span><span><b id="st_fr">11.3</b> MHz</span></div>
+        <div class="ht-row"><span>E<sub>Z</sub></span><span><b id="st_ez">0.0</b> µeV</span></div>
+        <div class="ht-row"><span>f<sub>L1</sub></span><span><b id="st_fl1">0.000</b> GHz</span></div>
+        <div class="ht-row"><span>f<sub>Rabi</sub></span><span><b id="st_fr">0.00</b> MHz</span></div>
         <div class="ht-row"><span>J</span><span><b id="st_j" style="color:var(--amber)">0.2</b> MHz</span></div>
-        <div class="ht-row"><span>τ<sub>res</sub></span><span><b id="st_tau">8.0</b> µs</span></div>
+        <div class="ht-row"><span>τ<sub>res</sub></span><span><b id="st_tau">14.0</b> µs</span></div>
+        <div class="ht-row"><span>dB<sub>x</sub>/dx</span><span><b id="ov_grad">0.00</b> mT/nm</span></div>
+        <div class="ht-row"><span>M<sub>Co</sub></span><b id="ov_M">+0.00</b></div>
+        <div class="ht-sep"></div>
+        <div class="ht-row"><span>ΔV<sub>P1</sub></span><span><b id="ov_p1">+0.000</b> V</span></div>
+        <div class="ht-row"><span>ΔV<sub>B-RES</sub></span><span><b id="ov_br">+0.000</b> V</span></div>
+        <div class="ht-row"><span>ΔV<sub>B-RES,R</sub></span><span><b id="ov_brr">+0.000</b> V</span></div>
+        <div class="ht-row"><span>RF</span><b id="ov_rf" style="color:var(--purple)">OFF</b></div>
         <div class="ht-row"><span>I<sub>SET,L</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
         <div class="ht-row"><span>I<sub>SET,R</sub></span><span><b id="st_isetr" style="color:var(--cyan)">1.15</b> nA</span></div>
-      </div>
-      <div class="hero-overlay">
-        <div>ΔV<sub>P1</sub>: <b id="ov_p1">+0.000</b> V</div>
-        <div>ΔV<sub>B-RES</sub>: <b id="ov_br">+0.000</b> V</div>
-        <div>ΔV<sub>B-RES,R</sub>: <b id="ov_brr">+0.000</b> V</div>
-        <div>EDSR RF: <b id="ov_rf" style="color:var(--purple)">OFF</b></div>
-        <div>I<sub>SET,L</sub>: <b id="ov_iset" style="color:var(--green)">1.15</b> nA</div>
-        <div>I<sub>SET,R</sub>: <b id="ov_isetr" style="color:var(--cyan)">1.15</b> nA</div>
-        <div>M<sub>Co</sub>: <b id="ov_M">+1.00</b></div>
-        <div>dB<sub>x</sub>/dx: <b id="ov_grad">-0.59</b> mT/nm</div>
       </div>
     </section>
 
@@ -1516,6 +1513,9 @@ function playRealTimePulse(st, anim) {
         }
       }
       document.getElementById("st_fl1").textContent = st.physics.f_L1_GHz.toFixed(3);
+      document.getElementById("st_fr").textContent = st.physics.f_rabi_MHz.toFixed(2);
+      document.getElementById("st_j").textContent = (st.physics.J_MHz || 0).toFixed(1);
+      document.getElementById("st_tau").textContent = st.physics.tau_res_us.toFixed(1);
       document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
       document.getElementById("ov_grad").textContent = st.physics.dBx_dx_mT_nm.toFixed(2);
       const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");
@@ -1701,6 +1701,11 @@ function playRealTimePulse(st, anim) {
     const ovBrr2 = document.getElementById("ov_brr");
     if (ovBrr2) ovBrr2.textContent = (dvBrR >= 0 ? "+" : "") + dvBrR.toFixed(3);
     document.getElementById("ov_rf").textContent = rf > 0.1 ? `ON (${(rf*100).toFixed(0)}%)` : "OFF";
+    const tcLive = 0.6 * Math.exp(11.2 * ((st.params.BM + dvBm) - (-0.45)));
+    const jLive = (4.0 * tcLive * tcLive / 2000.0) / 4.135667 * 1e3;
+    document.getElementById("st_j").textContent = jLive >= 1000 ? `${(jLive/1000).toFixed(1)}k` : jLive.toFixed(1);
+    const tauLive = 14.0 * Math.exp(-18.0 * ((st.params.B_RES + dvBr) - (-0.58)));
+    document.getElementById("st_tau").textContent = tauLive >= 100 ? tauLive.toFixed(0) : tauLive.toFixed(1);
 
     // Sync live Energy Ladder (E↓, E↑, v+) sliding across f(E) AND splitting with B_z!
     if (anim.mu_trace) {
@@ -1747,6 +1752,7 @@ function playRealTimePulse(st, anim) {
       }, [idxBz, idxBx]);
       document.getElementById("st_ez").textContent = ezNow.toFixed(1);
       document.getElementById("st_fl1").textContent = flNow.toFixed(3);
+      document.getElementById("st_fr").textContent = (st.physics.f_rabi_MHz * Math.abs(mNow)).toFixed(2);
       document.getElementById("ov_M").textContent = (mNow >= 0 ? "+" : "") + mNow.toFixed(2);
       document.getElementById("ov_grad").textContent = grNow.toFixed(2);
       const slB = document.getElementById("sl_B0_T"), vlB = document.getElementById("val_B0_T");

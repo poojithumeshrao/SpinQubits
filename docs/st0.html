@@ -436,27 +436,21 @@
       <div id="heroLegend" class="hero-legend" aria-label="3D Scene Legend"></div>
       <div id="plot3d" class="plot"></div>
       <div class="hero-telemetry" aria-label="Live S-T0 Telemetry">
-        <div class="ht-head">S–T₀ Telemetry</div>
+        <div class="ht-head">Live S–T₀</div>
         <div class="ht-row"><span>Charge</span><b id="st_chg" style="color:var(--cyan)">(0,0)</b></div>
-        <div class="ht-row"><span>P(|S⟩) total</span><b id="st_ps" style="color:var(--blue)">0.00</b></div>
+        <div class="ht-row"><span>P(|S⟩)</span><b id="st_ps" style="color:var(--blue)">0.00</b></div>
         <div class="ht-row"><span>P(|S(0,2)⟩)</span><b id="st_ps02" style="color:var(--cyan)">0.00</b></div>
         <div class="ht-row"><span>P(|T0⟩)</span><b id="st_pt0" style="color:var(--purple)">0.00</b></div>
         <div class="ht-row"><span>P(|T±⟩)</span><b id="st_ptpm" style="color:var(--amber)">0.00</b></div>
         <div class="ht-sep"></div>
-        <div class="ht-row"><span>ε detuning</span><span><b id="st_eps">+300</b> µeV</span></div>
-        <div class="ht-row"><span>J(ε)</span><span><b id="st_j" style="color:var(--amber)">—</b> MHz</span></div>
+        <div class="ht-row"><span>ε</span><span><b id="st_eps">+300</b> µeV</span></div>
+        <div class="ht-row"><span>t<sub>c</sub></span><span><b id="st_tc">1.8</b> µeV</span></div>
+        <div class="ht-row"><span>J(ε)</span><b id="st_j" style="color:var(--amber)">—</b></div>
         <div class="ht-row"><span>f<sub>ΔBz</sub></span><span><b id="st_fdbz" style="color:var(--purple)">0.0</b> MHz</span></div>
         <div class="ht-row"><span>E<sub>Z</sub></span><span><b id="st_ez">0.0</b> µeV</span></div>
-        <div class="ht-row"><span>t<sub>c</sub></span><span><b id="st_tc">1.8</b> µeV</span></div>
+        <div class="ht-row"><span>ΔB<sub>z,eff</sub></span><span><b id="ov_dbz">0.00</b> mT</span></div>
+        <div class="ht-row"><span>M<sub>Co</sub></span><b id="ov_M">+0.00</b></div>
         <div class="ht-row"><span>I<sub>SET</sub></span><span><b id="st_iset" style="color:var(--green)">1.15</b> nA</span></div>
-      </div>
-      <div class="hero-overlay">
-        <div>ε: <b id="ov_eps">+300</b> µeV</div>
-        <div>t<sub>c</sub>: <b id="ov_tc">1.8</b> µeV</div>
-        <div>J(ε): <b id="ov_j" style="color:var(--amber)">—</b> MHz</div>
-        <div>I<sub>SET</sub>: <b id="ov_iset" style="color:var(--green)">1.15</b> nA</div>
-        <div>M<sub>Co</sub>: <b id="ov_M">+0.00</b></div>
-        <div>ΔB<sub>z,eff</sub>: <b id="ov_dbz">0.00</b> mT</div>
       </div>
     </section>
 
@@ -1052,6 +1046,9 @@ function setAlertChip(msg, cls = "err") {
   if (msg) { chip.innerHTML = fmtSubs(msg); chip.className = `badge ${cls}`; chip.style.display = "inline-flex"; }
   else { chip.style.display = "none"; }
 }
+function fmtJ(jMHz) {
+  return Math.abs(jMHz) >= 1000 ? `${(jMHz / 1000).toFixed(2)} GHz` : `${jMHz.toFixed(1)} MHz`;
+}
 function renderState(st) {
   currentBase = st;
   const ph = st.physics, sp = st.state_probs;
@@ -1065,13 +1062,10 @@ function renderState(st) {
     document.getElementById("st_pt0").textContent = sp.pt0.toFixed(2);
     document.getElementById("st_ptpm").textContent = (sp.ptm + sp.ptp).toFixed(2);
     document.getElementById("st_eps").textContent = (st.params.eps_uEV >= 0 ? "+" : "") + st.params.eps_uEV.toFixed(0);
-    document.getElementById("st_j").textContent = ph.J_MHz.toFixed(1);
+    document.getElementById("st_j").textContent = fmtJ(ph.J_MHz);
     document.getElementById("st_fdbz").textContent = ph.f_dbz_MHz.toFixed(1);
     document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
     document.getElementById("st_tc").textContent = ph.t_c_uEV.toFixed(1);
-    document.getElementById("ov_eps").textContent = (st.params.eps_uEV >= 0 ? "+" : "") + st.params.eps_uEV.toFixed(0);
-    document.getElementById("ov_tc").textContent = ph.t_c_uEV.toFixed(1);
-    document.getElementById("ov_j").textContent = ph.J_MHz.toFixed(1);
     document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
     document.getElementById("ov_dbz").textContent = ph.dBz_eff_mT.toFixed(2);
     ["B0_T", "eps_uEV"].forEach(id => {
@@ -1181,7 +1175,8 @@ function playRealTimePulse(st, anim) {
       document.getElementById("st_pt0").textContent = sp.pt0.toFixed(2);
       document.getElementById("st_ptpm").textContent = (sp.ptm + sp.ptp).toFixed(2);
       document.getElementById("st_eps").textContent = (st.params.eps_uEV >= 0 ? "+" : "") + st.params.eps_uEV.toFixed(0);
-      document.getElementById("st_j").textContent = ph.J_MHz.toFixed(1);
+      document.getElementById("st_tc").textContent = ph.t_c_uEV.toFixed(1);
+      document.getElementById("st_j").textContent = fmtJ(ph.J_MHz);
       document.getElementById("st_fdbz").textContent = ph.f_dbz_MHz.toFixed(1);
       document.getElementById("st_ez").textContent = ph.E_Z_uEV.toFixed(1);
       document.getElementById("ov_M").textContent = (st.M_mag >= 0 ? "+" : "") + st.M_mag.toFixed(2);
@@ -1254,10 +1249,17 @@ function playRealTimePulse(st, anim) {
     document.getElementById("st_ps02").textContent = pS02.toFixed(2);
     document.getElementById("st_pt0").textContent = anim.pt0[k].toFixed(2);
     document.getElementById("st_ptpm").textContent = (anim.ptm[k] + anim.ptp[k]).toFixed(2);
-    document.getElementById("ov_eps").textContent = (epsNow >= 0 ? "+" : "") + epsNow.toFixed(0);
-    // Live S energy dot moving on the S–T diagram!
-    const tcNow = st.physics.t_c_uEV;
+    document.getElementById("st_eps").textContent = (epsNow >= 0 ? "+" : "") + epsNow.toFixed(0);
+    // Live t_c(BM + dV_BM), J(ε, t_c), and S energy dot moving on the S–T diagram!
+    const vBmNow = st.params.BM + dvBm;
+    const tcNow = Math.max(0.2, Math.min(40.0, 1.8 * Math.exp(10.5 * (vBmNow - (-0.42)))));
     const eSNow = 0.5 * (-epsNow - Math.sqrt(epsNow * epsNow + 8 * tcNow * tcNow));
+    const jNowMHz = (-eSNow / 4.135667) * 1e3;
+    document.getElementById("st_tc").textContent = tcNow.toFixed(1);
+    document.getElementById("st_j").textContent = fmtJ(jNowMHz);
+    if (chgEl && anim.kind !== "load_2e") {
+      chgEl.textContent = st.charge_state === "00" ? "(0,0)" : (pS02 > 0.7 ? "(0,2)" : "(1,1)");
+    }
     renderEnergyDiagram(st.levels, st.physics, epsNow, eSNow);
 
     if (anim.kind === "magnet" && anim.b0_trace && meta.bz_unit_1d) {
